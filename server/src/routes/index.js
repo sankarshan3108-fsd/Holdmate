@@ -15,6 +15,8 @@ const bookings = require('../controllers/bookings.controller');
 const vehicles = require('../controllers/vehicles.controller');
 const captain = require('../controllers/captain.controller');
 const admin = require('../controllers/admin.controller');
+const upload = require('../controllers/upload.controller');
+const payment = require('../controllers/payment.controller');
 
 const router = express.Router();
 const empty = z.object({}).strict();
@@ -75,6 +77,35 @@ router.post('/bookings', requireAuth, validate({ body: createBooking }), a(booki
 router.get('/bookings', requireAuth, validate({ query: z.object({}).passthrough() }), a(bookings.listMine));
 router.get('/bookings/:id', requireAuth, validate({ params: s.bookingIdParam }), a(bookings.getMine));
 router.patch('/bookings/:id/cancel', requireAuth, validate({ params: s.bookingIdParam, body: z.object({}).passthrough() }), a(bookings.cancelMine));
+
+/* ---------- Photo Uploads (Seal & Luggage Photos) ---------- */
+router.post('/upload', requireAuth, a(upload.uploadPhoto));
+
+/* ---------- Razorpay Payments ---------- */
+router.post(
+  '/payments/create-order',
+  requireAuth,
+  validate({
+    body: z.object({
+      bookingId: z.string().trim().toUpperCase().regex(/^HM-\d{4}$/, 'Invalid booking ID format')
+    }).strict()
+  }),
+  a(payment.createOrder)
+);
+router.post(
+  '/payments/verify',
+  requireAuth,
+  validate({
+    body: z.object({
+      bookingId: z.string().trim().toUpperCase().regex(/^HM-\d{4}$/, 'Invalid booking ID format'),
+      razorpay_order_id: z.string().optional(),
+      razorpay_payment_id: z.string().optional(),
+      razorpay_signature: z.string().optional(),
+      method: z.string().optional()
+    }).passthrough()
+  }),
+  a(payment.verifyPayment)
+);
 
 /* ---------- Public tracking ---------- */
 router.get('/track/:bookingId', validate({ params: s.bookingIdParamAlt }), a(pub.track));

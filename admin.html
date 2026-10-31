@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HoldMate Admin — Operations &amp; Fleet Management</title>
+  <meta name="description" content="HoldMate Admin Dashboard — Manage bookings, lockers, fleet vehicles, captains, and real-time cloakroom dispatch." />
+  <meta name="theme-color" content="#061440" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B49C6'/%3E%3Cpath d='M20 30v-6a12 12 0 0 1 24 0v6' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Crect x='14' y='29' width='36' height='24' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='41' r='4' fill='%230B49C6'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    body { background: #F8FAFC; min-height: 100vh; padding-bottom: 80px; }
+    .admin-nav { background: #061440; color: #fff; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; box-shadow: 0 4px 14px rgba(6,20,64,0.15); }
+    .admin-nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.2rem; color: #fff; text-decoration: none; }
+    .admin-nav .brand span { color: #5EC8FF; font-size: 0.8rem; background: rgba(94,200,255,0.15); padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
+    .admin-container { max-width: 1200px; margin: 28px auto; padding: 0 20px; }
+    
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 28px; }
+    .stat-card { background: #fff; border-radius: 16px; border: 1px solid #E2E8F0; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.02); }
+    .stat-card span.stat-label { font-size: 0.8rem; text-transform: uppercase; color: #64748b; font-weight: 600; letter-spacing: 0.04em; }
+    .stat-card h3 { font-size: 2.1rem; font-weight: 800; color: #061440; margin-top: 6px; font-family: var(--f-mono); }
+
+    .tab-bar { display: flex; gap: 8px; border-bottom: 2px solid #E2E8F0; margin-bottom: 24px; }
+    .tab-btn { padding: 10px 18px; font-weight: 600; font-size: 0.95rem; color: #64748b; border-bottom: 3px solid transparent; margin-bottom: -2px; cursor: pointer; }
+    .tab-btn.active { color: #0B49C6; border-bottom-color: #0B49C6; }
+
+    .data-card { background: #fff; border-radius: 16px; border: 1px solid #E2E8F0; padding: 22px; box-shadow: 0 4px 14px rgba(0,0,0,0.02); margin-bottom: 24px; }
+    .table-responsive { overflow-x: auto; margin-top: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; text-align: left; }
+    th { padding: 12px 14px; background: #F8FAFC; color: #475569; font-weight: 600; font-size: 0.8rem; text-transform: uppercase; border-bottom: 1px solid #E2E8F0; }
+    td { padding: 14px; border-bottom: 1px solid #F1F5F9; color: #1e293b; vertical-align: middle; }
+    tr:hover td { background: #F8FAFC; }
+
+    .badge { display: inline-block; padding: 4px 9px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .badge-booked { background: #FEF3C7; color: #92400E; }
+    .badge-picked_up { background: #DBEAFE; color: #1E40AF; }
+    .badge-in_locker { background: #E0E7FF; color: #3730A3; }
+    .badge-on_the_way { background: #FCE7F3; color: #9D174D; }
+    .badge-arrived { background: #FEF08A; color: #854D0E; }
+    .badge-delivered { background: #DCFCE7; color: #166534; }
+    .badge-cancelled { background: #F1F5F9; color: #64748b; }
+    .badge-active { background: #DCFCE7; color: #166534; }
+    .badge-idle { background: #FEF3C7; color: #92400E; }
+    .badge-offline { background: #F1F5F9; color: #64748b; }
+
+    .btn-sm { padding: 6px 12px; font-size: 0.82rem; border-radius: 6px; font-weight: 600; cursor: pointer; border: 0; }
+    .btn-blue { background: #0B49C6; color: #fff; }
+    .btn-blue:hover { background: #2563EB; }
+    .btn-light { background: #F1F5F9; color: #334155; }
+    .btn-light:hover { background: #E2E8F0; }
+
+    /* Modal */
+    .a-modal { position: fixed; inset: 0; background: rgba(6,20,64,0.6); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+    .a-modal[hidden] { display: none; }
+    .a-modal-panel { background: #fff; border-radius: 20px; padding: 26px; max-width: 480px; width: 100%; box-shadow: 0 20px 40px rgba(0,0,0,0.25); }
+  </style>
+</head>
+<body>
+
+  <header class="admin-nav">
+    <a href="/" class="brand">
+      HoldMate <span>OPERATIONS ADMIN</span>
+    </a>
+    <div style="display:flex;align-items:center;gap:14px;">
+      <span id="admin-user-name" style="font-size:0.9rem;">Admin</span>
+      <button type="button" class="btn-sm btn-light" id="btn-admin-logout">Logout</button>
+    </div>
+  </header>
+
+  <main class="admin-container">
+
+    <!-- Admin Auth Card -->
+    <div class="data-card" id="admin-auth" style="max-width:480px;margin:40px auto;" hidden>
+      <h2 class="h3" style="margin-bottom:8px;">Admin Login</h2>
+      <p class="muted small" style="margin-bottom:20px;">Restricted to HoldMate operations administrators.</p>
+      
+      <div id="admin-step-phone">
+        <div class="field" style="margin-bottom:14px;">
+          <label for="adm-phone">Mobile Number</label>
+          <input id="adm-phone" type="tel" placeholder="e.g. 9000000001" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-top:6px;" />
+          <p class="muted small" style="margin-top:4px;">Demo Admin phone: <b>9000000001</b></p>
+        </div>
+        <button type="button" class="btn-sm btn-blue" id="btn-adm-send-otp" style="width:100%;padding:10px;font-size:0.95rem;">Send OTP</button>
+      </div>
+
+      <div id="admin-step-otp" hidden>
+        <div class="field" style="margin-bottom:14px;">
+          <label for="adm-otp">6-Digit OTP</label>
+          <input id="adm-otp" type="text" maxlength="6" class="mono" placeholder="000000" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-top:6px;font-size:1.3rem;text-align:center;letter-spacing:0.2em;" />
+        </div>
+        <button type="button" class="btn-sm btn-blue" id="btn-adm-verify-otp" style="width:100%;padding:10px;font-size:0.95rem;">Verify &amp; Enter Dashboard</button>
+      </div>
+    </div>
+
+    <!-- Main Dashboard UI -->
+    <div id="admin-main" hidden>
+
+      <!-- KPI Stat Cards -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <span class="stat-label">Total Bookings</span>
+          <h3 id="stat-total">0</h3>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Active Dispatches</span>
+          <h3 id="stat-active" style="color:#0B49C6;">0</h3>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Delivered Trips</span>
+          <h3 id="stat-delivered" style="color:#16a34a;">0</h3>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Total Revenue</span>
+          <h3 id="stat-revenue">₹0</h3>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Fleet Active / Total</span>
+          <h3 id="stat-fleet">0/0</h3>
+        </div>
+      </div>
+
+      <!-- Tab Navigation -->
+      <div class="tab-bar">
+        <button type="button" class="tab-btn active" data-tab="bookings">Live Bookings</button>
+        <button type="button" class="tab-btn" data-tab="fleet">Fleet &amp; Lockers</button>
+        <button type="button" class="tab-btn" data-tab="captains">Captains</button>
+      </div>
+
+      <!-- Tab: Bookings -->
+      <div class="tab-pane" id="pane-bookings">
+        <div class="data-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <h3 class="h3" style="font-size:1.2rem;">All Customer Bookings</h3>
+            <div style="display:flex;gap:10px;align-items:center;">
+              <select id="filter-status" style="padding:6px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                <option value="">All Statuses</option>
+                <option value="booked">Booked (Pending Pickup)</option>
+                <option value="picked_up">Picked Up</option>
+                <option value="in_locker">In Locker</option>
+                <option value="on_the_way">On The Way</option>
+                <option value="arrived">Arrived</option>
+                <option value="delivered">Delivered</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+              <button type="button" class="btn-sm btn-light" id="btn-refresh-admin-bookings">Refresh</button>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Booking ID</th>
+                  <th>Customer</th>
+                  <th>Route</th>
+                  <th>Pickup Time</th>
+                  <th>Vehicle · Locker</th>
+                  <th>Total</th>
+                  <th>Payment</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="admin-bookings-rows">
+                <tr><td colspan="9" style="text-align:center;padding:24px;">Loading bookings...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Fleet -->
+      <div class="tab-pane" id="pane-fleet" hidden>
+        <div class="data-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+            <h3 class="h3" style="font-size:1.2rem;">Fleet &amp; Mobile Lockers</h3>
+            <button type="button" class="btn-sm btn-blue" id="btn-open-add-vehicle">+ Add Vehicle</button>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Vehicle Code</th>
+                  <th>Type</th>
+                  <th>Lockers</th>
+                  <th>Assigned Captain</th>
+                  <th>Live Location</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="admin-fleet-rows">
+                <tr><td colspan="7" style="text-align:center;padding:24px;">Loading vehicles...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Captains -->
+      <div class="tab-pane" id="pane-captains" hidden>
+        <div class="data-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+            <h3 class="h3" style="font-size:1.2rem;">Captain Roster</h3>
+            <button type="button" class="btn-sm btn-blue" id="btn-open-add-captain">+ Add Captain</button>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Captain Name</th>
+                  <th>Phone Number</th>
+                  <th>Assigned Vehicles</th>
+                  <th>Joined Date</th>
+                </tr>
+              </thead>
+              <tbody id="admin-captains-rows">
+                <tr><td colspan="4" style="text-align:center;padding:24px;">Loading captains...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- Reassign Vehicle Modal -->
+  <div class="a-modal" id="modal-reassign" hidden>
+    <div class="a-modal-panel">
+      <h3 class="h3">Reassign Booking Vehicle</h3>
+      <p class="muted small" style="margin-top:6px;">Booking: <b id="reassign-booking-id">—</b></p>
+      <div style="margin:20px 0;">
+        <label for="reassign-select">Select Available Vehicle</label>
+        <select id="reassign-select" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-top:6px;">
+        </select>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button type="button" class="btn-sm btn-light" id="btn-cancel-reassign">Cancel</button>
+        <button type="button" class="btn-sm btn-blue" id="btn-confirm-reassign">Assign Vehicle</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Vehicle Modal -->
+  <div class="a-modal" id="modal-add-vehicle" hidden>
+    <div class="a-modal-panel">
+      <h3 class="h3">Add Vehicle to Fleet</h3>
+      <div style="margin:16px 0;display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label for="v-code" style="font-size:0.85rem;font-weight:600;">Vehicle Code (e.g. HM-02)</label>
+          <input id="v-code" type="text" placeholder="HM-02" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+        </div>
+        <div>
+          <label for="v-type" style="font-size:0.85rem;font-weight:600;">Type</label>
+          <select id="v-type" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;">
+            <option value="bike">Bike (2 lockers)</option>
+            <option value="auto">Auto (8 lockers)</option>
+            <option value="van" selected>Van (20 lockers)</option>
+            <option value="truck">Truck (48 lockers)</option>
+          </select>
+        </div>
+        <div>
+          <label for="v-lockers" style="font-size:0.85rem;font-weight:600;">Locker Capacity</label>
+          <input id="v-lockers" type="number" value="20" min="1" max="60" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button type="button" class="btn-sm btn-light" id="btn-cancel-add-v">Cancel</button>
+        <button type="button" class="btn-sm btn-blue" id="btn-confirm-add-v">Save Vehicle</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Captain Modal -->
+  <div class="a-modal" id="modal-add-captain" hidden>
+    <div class="a-modal-panel">
+      <h3 class="h3">Add Captain to Roster</h3>
+      <div style="margin:16px 0;display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label for="cap-name" style="font-size:0.85rem;font-weight:600;">Captain Full Name</label>
+          <input id="cap-name" type="text" placeholder="e.g. Captain M. Karthik" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+        </div>
+        <div>
+          <label for="cap-phone" style="font-size:0.85rem;font-weight:600;">Mobile Number</label>
+          <input id="cap-phone" type="tel" placeholder="9876543210" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button type="button" class="btn-sm btn-light" id="btn-cancel-add-c">Cancel</button>
+        <button type="button" class="btn-sm btn-blue" id="btn-confirm-add-c">Save Captain</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>
+

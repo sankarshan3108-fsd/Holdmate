@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HoldMate Captain — Mobile Dispatch &amp; Handover</title>
+  <meta name="description" content="HoldMate Captain Portal — Real GPS tracking, job dispatch, tamper-proof seal capture, and OTP delivery handover." />
+  <meta name="theme-color" content="#061440" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B49C6'/%3E%3Cpath d='M20 30v-6a12 12 0 0 1 24 0v6' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Crect x='14' y='29' width='36' height='24' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='41' r='4' fill='%230B49C6'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    body { background: #F3F7FF; min-height: 100vh; padding-bottom: 60px; }
+    .portal-nav { background: #061440; color: #fff; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; box-shadow: 0 4px 12px rgba(6,20,64,0.15); }
+    .portal-nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; color: #fff; text-decoration: none; }
+    .portal-nav .brand span { color: #5EC8FF; font-size: 0.8rem; background: rgba(94,200,255,0.15); padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
+    .portal-nav .user-info { display: flex; align-items: center; gap: 12px; font-size: 0.9rem; }
+    .portal-container { max-width: 800px; margin: 24px auto; padding: 0 16px; }
+    
+    .card { background: #fff; border-radius: 16px; border: 1px solid rgba(6,20,64,0.08); padding: 20px; box-shadow: 0 4px 14px rgba(6,20,64,0.04); margin-bottom: 20px; }
+    .gps-card { border-left: 5px solid #2563EB; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+    .gps-status { display: flex; align-items: center; gap: 10px; }
+    .status-dot { width: 12px; height: 12px; border-radius: 50%; background: #94a3b8; display: inline-block; }
+    .status-dot.active { background: #16a34a; box-shadow: 0 0 10px #16a34a; animation: pulse 1.8s infinite; }
+    @keyframes pulse { 0% { opacity: 0.6; } 50% { opacity: 1; } 100% { opacity: 0.6; } }
+
+    .job-card { position: relative; border-left: 5px solid #0B49C6; margin-bottom: 16px; }
+    .job-card.delivered { border-left-color: #16a34a; opacity: 0.85; }
+    .job-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(6,20,64,0.06); padding-bottom: 12px; margin-bottom: 14px; }
+    .job-id { font-size: 1.25rem; font-weight: 800; font-family: var(--f-mono); color: #061440; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .badge-booked { background: #FEF3C7; color: #92400E; }
+    .badge-picked_up { background: #DBEAFE; color: #1E40AF; }
+    .badge-in_locker { background: #E0E7FF; color: #3730A3; }
+    .badge-on_the_way { background: #FCE7F3; color: #9D174D; }
+    .badge-arrived { background: #FEF08A; color: #854D0E; }
+    .badge-delivered { background: #DCFCE7; color: #166534; }
+    
+    .job-body { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; font-size: 0.92rem; margin-bottom: 16px; }
+    @media (max-width: 600px) { .job-body { grid-template-columns: 1fr; } }
+    .job-point { display: flex; flex-direction: column; gap: 4px; }
+    .job-point span.label { font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 600; }
+    .job-point b { color: #061440; }
+    .customer-box { background: #F8FAFC; border: 1px solid #E2E8F0; padding: 12px 14px; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .call-btn { background: #16a34a; color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 0.85rem; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+    .call-btn:hover { background: #15803d; }
+    
+    .photo-preview { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+    .photo-preview img { width: 70px; height: 70px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1; }
+    
+    .job-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .btn-action { background: #0B49C6; color: #fff; border: 0; padding: 10px 18px; border-radius: 10px; font-weight: 600; font-size: 0.95rem; cursor: pointer; transition: background 0.2s; }
+    .btn-action:hover { background: #2563EB; }
+    .btn-action:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-outline { background: transparent; border: 1px solid #0B49C6; color: #0B49C6; padding: 9px 16px; border-radius: 10px; font-weight: 600; font-size: 0.9rem; cursor: pointer; }
+    .btn-outline:hover { background: #E3EDFF; }
+
+    /* Modal */
+    .c-modal { position: fixed; inset: 0; background: rgba(6,20,64,0.6); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+    .c-modal[hidden] { display: none; }
+    .c-modal-panel { background: #fff; border-radius: 20px; padding: 26px; max-width: 440px; width: 100%; box-shadow: 0 20px 40px rgba(0,0,0,0.25); text-align: center; }
+    .otp-input { width: 100%; font-size: 2.2rem; text-align: center; letter-spacing: 0.4em; font-family: var(--f-mono); padding: 10px; border: 2px solid #2563EB; border-radius: 12px; margin: 20px 0; }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navbar -->
+  <header class="portal-nav">
+    <a href="/" class="brand">
+      HoldMate <span>CAPTAIN</span>
+    </a>
+    <div class="user-info">
+      <span id="captain-name">Loading...</span>
+      <button type="button" class="btn-outline" style="color:#fff;border-color:rgba(255,255,255,0.3);padding:4px 10px;font-size:0.8rem;" id="btn-logout">Logout</button>
+    </div>
+  </header>
+
+  <main class="portal-container">
+
+    <!-- Auth Card (shown if logged out) -->
+    <div class="card" id="auth-card" hidden>
+      <h2 class="h3" style="margin-bottom:8px;">Captain Verification</h2>
+      <p class="muted small" style="margin-bottom:20px;">Log in with your registered captain phone number to access vehicle dispatch.</p>
+      
+      <div id="step-phone">
+        <div class="field" style="margin-bottom:14px;">
+          <label for="c-phone">Captain Mobile Number</label>
+          <div class="field__row" style="margin-top:6px;">
+            <input id="c-phone" type="tel" inputmode="tel" placeholder="e.g. 9000000002" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
+          </div>
+          <p class="muted small" style="margin-top:4px;">Demo Captains: <b>9000000002</b> (Van HM-01) or <b>9000000003</b> (Auto HM-A2)</p>
+        </div>
+        <button type="button" class="btn-action" id="btn-send-otp" style="width:100%;">Send Login Code</button>
+      </div>
+
+      <div id="step-otp" hidden>
+        <div class="field" style="margin-bottom:14px;">
+          <label for="c-otp">6-Digit Code</label>
+          <div class="field__row" style="margin-top:6px;">
+            <input id="c-otp" type="text" inputmode="numeric" maxlength="6" placeholder="000000" class="mono" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:1.4rem;text-align:center;letter-spacing:0.2em;" />
+          </div>
+          <p class="muted small" id="c-dev-otp" style="margin-top:6px;color:#2563EB;">Code dispatched via Message Central (or check server terminal in dev mode).</p>
+        </div>
+        <button type="button" class="btn-action" id="btn-verify-otp" style="width:100%;">Verify &amp; Enter Portal</button>
+      </div>
+    </div>
+
+    <!-- Active Vehicle & GPS Transmitter Card -->
+    <div class="card gps-card" id="gps-panel" hidden>
+      <div>
+        <div class="gps-status">
+          <span class="status-dot" id="gps-dot"></span>
+          <b id="gps-text">GPS Idle (Tracking Off)</b>
+        </div>
+        <p class="muted small" style="margin-top:4px;" id="gps-detail">Assigned Vehicle: <b id="vehicle-code">—</b> · Coordinates: <span id="gps-coords">—</span></p>
+      </div>
+      <div>
+        <button type="button" class="btn-action" id="btn-toggle-gps">Start Live GPS Broadcast</button>
+      </div>
+    </div>
+
+    <!-- Jobs Section -->
+    <div id="jobs-section" hidden>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+        <h2 class="h3" style="font-size:1.3rem;">Assigned Jobs (<span id="jobs-count">0</span>)</h2>
+        <button type="button" class="btn-outline" id="btn-refresh-jobs" style="padding:6px 12px;font-size:0.85rem;">Refresh</button>
+      </div>
+
+      <div id="jobs-list">
+        <!-- Rendered via js/captain.js -->
+        <p class="muted">Loading assigned jobs...</p>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Handover OTP Modal -->
+  <div class="c-modal" id="modal-handover" hidden>
+    <div class="c-modal-panel">
+      <h3 class="h3">Customer Handover OTP</h3>
+      <p class="muted small" style="margin-top:8px;">Ask the customer for their 4-digit handover OTP from their booking confirmation ticket.</p>
+      <input type="text" inputmode="numeric" maxlength="4" placeholder="0000" id="handover-otp-input" class="otp-input" />
+      <p id="handover-err" style="color:#dc2626;font-size:0.85rem;margin-bottom:16px;" hidden></p>
+      <div style="display:flex;gap:10px;justify-content:center;">
+        <button type="button" class="btn-outline" id="btn-cancel-handover">Cancel</button>
+        <button type="button" class="btn-action" id="btn-confirm-handover">Verify &amp; Release Bags</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Camera / Seal Photo Upload Modal -->
+  <div class="c-modal" id="modal-photo" hidden>
+    <div class="c-modal-panel">
+      <h3 class="h3">Snap / Upload Seal Photo</h3>
+      <p class="muted small" style="margin-top:8px;">Attach tamper-evident seal and bag verification photo before placing in locker.</p>
+      <div style="margin:20px 0;text-align:left;">
+        <input type="file" id="photo-file-input" accept="image/*" capture="environment" style="display:block;margin-bottom:12px;width:100%;" />
+        <div id="photo-status" class="muted small"></div>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:center;">
+        <button type="button" class="btn-outline" id="btn-cancel-photo">Cancel</button>
+        <button type="button" class="btn-action" id="btn-upload-photo" disabled>Upload &amp; Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification banner -->
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/captain.js"></script>
+</body>
+</html>
+

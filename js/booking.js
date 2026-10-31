@@ -41,7 +41,7 @@
       CONFIG.PLACES.forEach((p) => { const o = document.createElement('option'); o.value = p.name; dl.appendChild(o); });
     }
     return d;
-  });
+  }
 
   /* ==========================================================================
      GEO HELPERS (display & map only — the server re-checks zones and prices)
@@ -105,7 +105,7 @@
     if (i.matches && i.matches('input[list="places"]') && i.dataset.label !== i.value) {
       delete i.dataset.lat; delete i.dataset.lng; delete i.dataset.label;
     }
-  });
+  }
 
   /* ==========================================================================
      SERVER QUOTES
@@ -139,7 +139,7 @@
       b.setAttribute('aria-label', `Digit ${i + 1} of 6`);
       container.appendChild(b);
       return b;
-    });
+    }
     let lastSubmitted = '';
     const value = () => boxes.map((b) => b.value).join('');
     const refresh = () => { boxes.forEach((b) => b.classList.toggle('is-filled', !!b.value)); container.classList.remove('is-invalid'); };
@@ -163,21 +163,21 @@
         refresh();
         if (i < 5) boxes[i + 1].focus();
         check();
-      });
+      }
       b.addEventListener('keydown', (e) => {
         if (e.key === 'Backspace' && !b.value && i > 0) { e.preventDefault(); boxes[i - 1].value = ''; boxes[i - 1].focus(); refresh(); }
         else if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); boxes[i - 1].focus(); }
         else if (e.key === 'ArrowRight' && i < 5) { e.preventDefault(); boxes[i + 1].focus(); }
         else if (e.key === 'Enter') { e.preventDefault(); lastSubmitted = ''; check(); }
-      });
+      }
       b.addEventListener('paste', (e) => {
         const t = ((e.clipboardData || window.clipboardData).getData('text') || '').replace(/\D/g, '');
         if (!t) return;
         e.preventDefault();
         fill(t.length >= 6 ? 0 : i, t.slice(0, 6));
-      });
+      }
       b.addEventListener('focus', () => b.select());
-    });
+    }
     return {
       value,
       clear() { boxes.forEach((b) => { b.value = ''; }); lastSubmitted = ''; refresh(); },
@@ -256,7 +256,7 @@
         b.classList.toggle('is-active', on);
         b.setAttribute('aria-selected', String(on));
         if (on) ink.style.transform = `translateX(${i * 100}%)`;
-      });
+      }
       toWrap.hidden = t !== 'pickup';
       $('#q-from-label').textContent = LABELS[t].from;
       $('#q-hours-label').textContent = LABELS[t].hours;
@@ -271,7 +271,7 @@
       const i = tabs.findIndex((b) => b.dataset.tab === tab);
       const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
       setTab(n.dataset.tab); n.focus();
-    });
+    }
 
     const PRESETS = {
       students: { from: 'Coimbatore Junction', to: 'PSG Tech', hours: 6, bags: 2, kg: 18 },
@@ -330,6 +330,7 @@
           <p class="qr-price">${inr(q.price.total)}<small>${serviceType === 'events' ? 'event package' : 'estimated'}</small></p>
           <div class="qr-meta"><span>Vehicle <b>${esc(q.vehicle.name)}</b></span>${meta}</div>
         </div>
+
         ${warn ? `<p class="qr-warn">${warn}</p>` : ''}`;
       last = q.zone.allInside ? { from: a, to: b || a, hours, bags, kg, service: serviceType } : null;
       bookBtn.disabled = !last;
@@ -363,7 +364,7 @@
         b.classList.toggle('is-active', on);
         b.setAttribute('aria-checked', String(on));
         if (on) segInk.style.transform = `translateX(${i * 100}%)`;
-      });
+      }
       update();
     }
     segBtns.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
@@ -373,7 +374,7 @@
       const i = segBtns.findIndex((b) => b.dataset.mode === mode);
       const n = segBtns[(i + (e.key === 'ArrowRight' ? 1 : -1) + 3) % 3];
       setMode(n.dataset.mode); n.focus();
-    });
+    }
 
     function fillTrack(i) { i.style.setProperty('--p', `${((i.value - i.min) / (i.max - i.min)) * 100}%`); }
     function values() {
@@ -436,12 +437,12 @@
       const on = s.dataset.step === String(n);
       s.classList.toggle('is-active', on);
       s.classList.toggle('is-back', on && !!back);
-    });
+    }
     const idx = n === 'otp' ? 2 : n;
     prog.forEach((li, i) => {
       li.classList.toggle('is-active', i + 1 === idx);
       li.classList.toggle('is-done', i + 1 < idx);
-    });
+    }
     $('#bk-title').textContent = n === 3 ? "You're all set" : n === 'otp' ? 'Verify your number' : 'Book a pickup';
     $('.modal__panel', modal).scrollTop = 0;
     setTimeout(() => {
@@ -481,7 +482,7 @@
       f.phone.focus();
       HM.toast('Logged out. Enter your mobile number to book.');
     }
-  });
+  }
 
   HM.booking = {
     async open(pre = {}) {
@@ -518,7 +519,7 @@
     } else {
       HM.booking.open(v ? { service: v } : {});
     }
-  });
+  }
   modal.addEventListener('click', (e) => { if (e.target.closest('[data-close-modal]')) HM.booking.close(); });
 
   function invalid(input, on) { const r = input.closest('.field__row, .stepper'); if (r) r.classList.toggle('is-invalid', on); }
@@ -558,7 +559,7 @@
     } finally {
       busy(btn, false);
     }
-  });
+  }
 
   function details() {
     return {
@@ -613,7 +614,7 @@
 
     if (HM.auth.user) createBooking(err, $('#bk-confirm'));
     else startOtp(err);
-  });
+  }
 
   async function startOtp(errEl) {
     const btn = $('#bk-confirm');
@@ -666,7 +667,7 @@
       err.textContent = e.message;
       if (e.resendAt) resendCountdown($('#bk-otp-resend'), e.resendAt);
     }
-  });
+  }
   $('#bk-otp-back').addEventListener('click', () => goStep(2, true));
   $('#bk-otp-verify').addEventListener('click', () => verifyBookingOtp());
 
@@ -716,7 +717,7 @@
           bags: d.bags,
           weightKg: d.weightKg
         }
-      });
+      }
     } catch (e) {
       busy(btn, false);
       if (e.status === 401) { HM.auth.set(null); renderAccountLine(); goStep(2, true); $('#b-err-2').textContent = 'Please verify your number again to book.'; return; }
@@ -737,6 +738,65 @@
     HM.toast(`Booking ${b.bookingId} confirmed.`, 'ok');
   }
 
+  async function triggerPayment(bookingId) {
+    try {
+      HM.toast('Opening Razorpay checkout…', 'info');
+      const order = await HM.api('/payments/create-order', {
+        method: 'POST',
+        body: { bookingId }
+      }
+      if (window.Razorpay) {
+        const rzp = new window.Razorpay({
+          key: order.keyId,
+          amount: order.amount,
+          currency: order.currency,
+          name: 'HoldMate Cloakroom',
+          description: `Booking ${bookingId}`,
+          order_id: order.isTest ? undefined : order.orderId,
+          handler: async function (response) {
+            await HM.api('/payments/verify', {
+              method: 'POST',
+              body: {
+                bookingId,
+                razorpay_order_id: response.razorpay_order_id || order.orderId,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                method: 'upi'
+              }
+            }
+            HM.toast(`Payment verified for ${bookingId}!`, 'ok');
+            if (state.booking) state.booking.payment = { status: 'paid' };
+            const payBtn = document.getElementById('bd-pay');
+            if (payBtn) payBtn.style.display = 'none';
+            if (document.querySelector('[data-acct-pay]')) openAccount();
+          },
+          prefill: {
+            name: HM.auth.user ? HM.auth.user.name : '',
+            contact: HM.auth.user ? HM.auth.user.phone : ''
+          },
+          theme: { color: '#0B49C6' }
+        }
+        rzp.open();
+      } else {
+        await HM.api('/payments/verify', {
+          method: 'POST',
+          body: {
+            bookingId,
+            razorpay_order_id: order.orderId,
+            razorpay_payment_id: `pay_test_${Date.now()}`,
+            method: 'upi'
+          }
+        }
+        HM.toast(`Payment verified (test mode) for ${bookingId}!`, 'ok');
+        const payBtn = document.getElementById('bd-pay');
+        if (payBtn) payBtn.style.display = 'none';
+        if (document.querySelector('[data-acct-pay]')) openAccount();
+      }
+    } catch (err) {
+      HM.toast(err.message, 'err');
+    }
+  }
+
   /* Confirmation actions */
   $('#bd-copy').addEventListener('click', async () => {
     const id = state.booking && state.booking.bookingId;
@@ -750,13 +810,20 @@
       t.remove();
     }
     HM.toast(ok ? `Copied ${id}` : `Your booking ID is ${id}`, ok ? 'ok' : 'info');
-  });
+  }
   $('#bd-track').addEventListener('click', () => {
     const id = state.booking && state.booking.bookingId;
     HM.booking.close();
     HM.scrollTo('#gps');
     if (id && HM.gps) setTimeout(() => HM.gps.track(id), 500);
-  });
+  }
+  const bdPay = document.getElementById('bd-pay');
+  if (bdPay) {
+    bdPay.addEventListener('click', () => {
+      const id = state.booking && state.booking.bookingId;
+      if (id) triggerPayment(id);
+    }
+  }
 
   /* ==========================================================================
      MY BOOKINGS PANEL (drawer) + login
@@ -780,11 +847,13 @@
           <p class="field-error" id="a-err-phone" aria-live="polite"></p>
           <button type="submit" class="btn btn--primary btn--block" id="a-send"><span>Send code</span></button>
         </div>
+
         <div id="a-step-code" class="acct-code" hidden>
           <div class="otp-intro">
             <span class="otp-intro__ic"><svg class="ic"><use href="#i-phone"/></svg></span>
             <div><b>Enter the 6-digit code</b><p class="muted small" id="a-code-msg"></p></div>
           </div>
+
           <div class="field"><label for="a-name">Your name (new customers)</label><div class="field__row"><svg class="ic field__ic"><use href="#i-user"/></svg><input id="a-name" autocomplete="name" placeholder="Optional" /></div></div>
           <div class="field"><span class="label" id="a-otp-label">Verification code</span><div class="otp-boxes" id="a-otp-boxes" role="group" aria-labelledby="a-otp-label"></div></div>
           <p class="muted small dev-note" id="a-dev" hidden>Development mode: the code is printed in the server console.</p>
@@ -793,8 +862,10 @@
             <button type="button" class="link-btn small" id="a-resend">Resend code</button>
             <button type="button" class="link-btn small" id="a-change">Change number</button>
           </div>
+
           <button type="button" class="btn btn--primary btn--block" id="a-verify"><span>Verify &amp; log in</span></button>
         </div>
+
       </form>`);
     const q = (sel) => $(sel, body);
     let phone = null;
@@ -834,7 +905,7 @@
       } finally {
         busy(btn, false);
       }
-    });
+    }
 
     q('#a-resend').addEventListener('click', async () => {
       const err = q('#a-err-code');
@@ -851,7 +922,7 @@
         err.textContent = ex.message;
         if (ex.resendAt) resendCountdown(q('#a-resend'), ex.resendAt);
       }
-    });
+    }
 
     q('#a-change').addEventListener('click', () => {
       phone = null;
@@ -860,7 +931,7 @@
       q('#a-step-phone').hidden = false;
       q('#a-err-code').textContent = '';
       q('#a-phone').focus();
-    });
+    }
 
     q('#a-verify').addEventListener('click', () => verify());
 
@@ -915,10 +986,14 @@
           ${b.vehicle ? `<span>${b.vehicle.code}${b.locker ? ' · locker ' + b.locker : ''}</span>` : ''}
           <span><b>${inr(b.price.total)}</b> · ${b.payment.status}</span>
         </div>
+
+        ${b.photos && b.photos.length ? `<div style="display:flex;gap:6px;margin:8px 0;flex-wrap:wrap;">${b.photos.map(p => `<a href="${p}" target="_blank" title="Tamper-evident seal photo"><img src="${p}" style="width:44px;height:44px;border-radius:6px;object-fit:cover;border:1px solid #cbd5e1;" /></a>`).join('')}</div>` : ''}
         <div class="btn-row">
+          ${b.payment && b.payment.status === 'pending' && b.status !== 'cancelled' ? `<button type="button" class="btn btn--primary btn--sm" style="background:#16a34a;border-color:#16a34a;" data-acct-pay="${b.bookingId}"><span>Pay ${inr(b.price.total)}</span></button>` : ''}
           ${b.status !== 'cancelled' ? `<button type="button" class="btn btn--primary btn--sm" data-acct-track="${b.bookingId}"><svg class="ic"><use href="#i-target"/></svg><span>Track</span></button>` : ''}
           ${b.canCancel ? `<button type="button" class="btn btn--ghost-dark btn--sm" data-acct-cancel="${b.bookingId}"><span>Cancel</span></button>` : ''}
         </div>
+
       </article>`).join('');
     HM.openDrawer(`
       ${hero('My bookings', 'Track a booking live, or cancel free of charge up to 1 hour before pickup.')}
@@ -933,6 +1008,12 @@
   document.addEventListener('click', async (e) => {
     const acct = e.target.closest('[data-account]');
     if (acct) { openAccount(); return; }
+
+    const pay = e.target.closest('[data-acct-pay]');
+    if (pay) {
+      triggerPayment(pay.dataset.acctPay);
+      return;
+    }
 
     const tr = e.target.closest('[data-acct-track]');
     if (tr) {
@@ -962,7 +1043,7 @@
       HM.toast('Logged out.');
       renderLogin();
     }
-  });
+  }
 
   /* Navbar account indicator */
   HM.auth.onChange((u) => {
@@ -970,6 +1051,6 @@
       b.classList.toggle('is-auth', !!u);
       b.setAttribute('aria-label', u ? `My bookings (logged in as ${u.name})` : 'My bookings');
       b.title = u ? `My bookings · ${u.name}` : 'My bookings';
-    });
-  });
+    }
+  }
 })();

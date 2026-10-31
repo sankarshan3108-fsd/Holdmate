@@ -31,6 +31,8 @@ const env = {
   MSG91_AUTH_KEY: (process.env.MSG91_AUTH_KEY || '').trim(),
   MSG91_TEMPLATE_ID: (process.env.MSG91_TEMPLATE_ID || '').trim(),
   FAST2SMS_API_KEY: (process.env.FAST2SMS_API_KEY || '').trim(),
+  RAZORPAY_KEY_ID: (process.env.RAZORPAY_KEY_ID || 'rzp_test_holdmate').trim(),
+  RAZORPAY_KEY_SECRET: (process.env.RAZORPAY_KEY_SECRET || 'holdmate_test_secret').trim(),
   CORS_ORIGINS: (process.env.CORS_ORIGINS || 'http://localhost:5500,http://127.0.0.1:5500')
     .split(',')
     .map((s) => s.trim())

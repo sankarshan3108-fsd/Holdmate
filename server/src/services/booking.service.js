@@ -129,6 +129,7 @@ function customerView(b) {
     vehicle: vehicleRef(b.vehicle),
     locker: lockerLabel(b.locker),
     sealNumber: b.sealNumber,
+    photos: b.photos || [],
     payment: { status: b.payment && b.payment.status, method: b.payment && b.payment.method },
     canCancel: canCancel(b),
     createdAt: b.createdAt

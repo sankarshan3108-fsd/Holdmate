@@ -16,6 +16,41 @@
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
 
   <link rel="stylesheet" href="css/style.css" />
+  <!-- Razorpay Checkout -->
+  <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
+  <!-- SEO & Local Schema -->
+  <meta property="og:title" content="HoldMate — Lock Smart, Travel Light" />
+  <meta property="og:description" content="India's first smart mobile cloakroom in Coimbatore. Safe luggage pickup, tamper-proof lockers on wheels, and on-demand delivery." />
+  <meta property="og:type" content="website" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    "name": "HoldMate",
+    "description": "Smart mobile cloakroom and luggage storage in Coimbatore",
+    "url": "https://holdmate.in",
+    "telephone": "+919489248210",
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "Station Road, Opp. Coimbatore Junction",
+      "addressLocality": "Coimbatore",
+      "addressRegion": "Tamil Nadu",
+      "postalCode": "641001",
+      "addressCountry": "IN"
+    },
+    "geo": {
+      "@type": "GeoCoordinates",
+      "latitude": 10.9965,
+      "longitude": 76.9667
+    },
+    "openingHoursSpecification": {
+      "@type": "OpeningHoursSpecification",
+      "dayOfWeek": ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],
+      "opens": "00:00",
+      "closes": "23:59"
+    }
+  }
+  </script>
 </head>
 <body class="is-loading">
 
@@ -851,10 +886,10 @@
           <a href="#" aria-label="HoldMate on YouTube" data-toast="Social pages are coming soon."><svg class="ic"><use href="#i-youtube"/></svg></a>
         </div>
       </div>
-      <div class="footer__col"><h4>Company</h4><a href="#about">About</a><a href="#routes">Routes</a><a href="#fleet">Fleet</a><button type="button" class="link-btn" data-partner>Partner with us</button></div>
+      <div class="footer__col"><h4>Company</h4><a href="#about">About</a><a href="#routes">Routes</a><a href="#fleet">Fleet</a><a href="/captain.html" target="_blank">Captain Portal</a><a href="/admin.html" target="_blank">Admin Portal</a></div>
       <div class="footer__col"><h4>Services</h4><button type="button" class="link-btn" data-service="pickup">Pickup &amp; delivery</button><button type="button" class="link-btn" data-service="store">Store &amp; hold</button><button type="button" class="link-btn" data-service="express">Express</button><button type="button" class="link-btn" data-service="events">Events &amp; weddings</button></div>
-      <div class="footer__col"><h4>Support</h4><a href="#gps" data-track-link>Track my bag</a><a href="#faq">FAQ</a><a href="#pricing">Pricing</a><a href="mailto:hello@holdmate.in">hello@holdmate.in</a></div>
-      <div class="footer__col"><h4>Legal</h4><a href="#" data-toast="Terms of service will be published soon.">Terms</a><a href="#" data-toast="Privacy policy will be published soon.">Privacy</a><a href="#" data-toast="Cancellation policy: free up to 1 hour before pickup.">Cancellation</a><a href="#" data-toast="The prohibited items list is in the FAQ.">Prohibited items</a></div>
+      <div class="footer__col"><h4>Support</h4><a href="#gps" data-track-link>Track my bag</a><a href="#faq">FAQ</a><a href="tel:+919489248210">+91 94892 48210</a><a href="mailto:support@holdmate.in">support@holdmate.in</a></div>
+      <div class="footer__col"><h4>Legal</h4><a href="/legal.html#terms">Terms</a><a href="/legal.html#privacy">Privacy</a><a href="/legal.html#refunds">Refunds</a><a href="/legal.html#claims">Protection</a><a href="/legal.html#prohibited">Prohibited items</a></div>
       <div class="footer__app">
         <div class="qr-ph" id="app-qr" aria-hidden="true"></div>
         <p><b>App coming soon</b><small>QR placeholder</small></p>
@@ -1017,6 +1052,7 @@
           </div>
           <div class="bk-actions bk-actions--center">
             <button type="button" class="btn btn--ghost-dark" id="bd-copy"><svg class="ic"><use href="#i-copy"/></svg><span>Copy ID</span></button>
+            <button type="button" class="btn btn--primary" id="bd-pay" style="background:#16a34a;border-color:#16a34a;"><span>Pay Online (Razorpay)</span></button>
             <button type="button" class="btn btn--primary" id="bd-track"><svg class="ic"><use href="#i-target"/></svg><span>Track live</span></button>
           </div>
         </div>

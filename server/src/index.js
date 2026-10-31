@@ -29,11 +29,12 @@ app.use(
       useDefaults: true,
       directives: {
         'default-src': ["'self'"],
-        'script-src': ["'self'", 'https://unpkg.com'],
+        'script-src': ["'self'", 'https://unpkg.com', 'https://checkout.razorpay.com'],
+        'frame-src': ["'self'", 'https://api.razorpay.com'],
         'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://unpkg.com'],
         'font-src': ["'self'", 'https://fonts.gstatic.com'],
         'img-src': ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org', 'https://*.tile.openstreetmap.org', 'https://*.basemaps.cartocdn.com'],
-        'connect-src': ["'self'", 'https://nominatim.openstreetmap.org', 'https://router.project-osrm.org', ...(env.isDev ? [`ws://localhost:${env.PORT}`, `ws://127.0.0.1:${env.PORT}`] : [])],
+        'connect-src': ["'self'", 'https://nominatim.openstreetmap.org', 'https://router.project-osrm.org', 'https://api.razorpay.com', 'https://lumberjack.razorpay.com', ...(env.isDev ? [`ws://localhost:${env.PORT}`, `ws://127.0.0.1:${env.PORT}`] : [])],
         'upgrade-insecure-requests': env.isProd ? [] : null
       }
     },
@@ -51,7 +52,7 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '100kb' }));
+app.use(express.json({ limit: '10mb' }));
 app.use(morgan(env.isProd ? 'combined' : 'dev', { skip: (req) => !req.originalUrl.startsWith('/api') }));
 
 /* ---------- API ---------- */
@@ -64,7 +65,13 @@ const staticOpts = { maxAge: env.isProd ? '1d' : 0, index: false, dotfiles: 'ign
 app.use('/css', express.static(path.join(ROOT, 'css'), staticOpts));
 app.use('/js', express.static(path.join(ROOT, 'js'), staticOpts));
 app.use('/assets', express.static(path.join(ROOT, 'assets'), staticOpts));
+app.use('/uploads', express.static(path.join(ROOT, 'uploads'), staticOpts));
 app.get(['/', '/index.html'], (req, res) => res.sendFile(path.join(ROOT, 'index.html')));
+app.get(['/captain', '/captain.html'], (req, res) => res.sendFile(path.join(ROOT, 'captain.html')));
+app.get(['/admin', '/admin.html'], (req, res) => res.sendFile(path.join(ROOT, 'admin.html')));
+app.get(['/legal', '/legal.html'], (req, res) => res.sendFile(path.join(ROOT, 'legal.html')));
+app.get('/robots.txt', (req, res) => res.sendFile(path.join(ROOT, 'robots.txt')));
+app.get('/sitemap.xml', (req, res) => res.sendFile(path.join(ROOT, 'sitemap.xml')));
 app.get('/favicon.ico', (req, res) => res.status(204).end());
 
 app.use(errorHandler);

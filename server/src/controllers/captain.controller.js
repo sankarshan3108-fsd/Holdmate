@@ -7,6 +7,7 @@ const AppError = require('../utils/AppError');
 const { istDayRange } = require('../utils/time');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
+const notif = require('../services/notification.service');
 
 const MAX_HANDOVER_ATTEMPTS = 5;
 
@@ -61,6 +62,7 @@ exports.updateStatus = async (req, res) => {
   await booking.save();
   await svc.syncLocker(booking);
   broadcastStatus(booking);
+  notif.notifyStatusUpdate(booking, status).catch(() => {});
   res.json({ booking: { ...svc.staffView(booking), nextStatus: svc.NEXT_STATUS[booking.status] || null } });
 };
 
@@ -83,5 +85,6 @@ exports.handover = async (req, res) => {
   await booking.save();
   await svc.releaseLocker(booking.locker);
   broadcastStatus(booking);
+  notif.notifyStatusUpdate(booking, status).catch(() => {});
   res.json({ ok: true, message: 'OTP verified. Hand over the bags.', booking: svc.staffView(booking) });
 };

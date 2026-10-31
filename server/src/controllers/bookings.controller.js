@@ -12,6 +12,7 @@ const { randomDigits, newBookingId, newSealNumber } = require('../utils/ids');
 const { calculateQuote } = require('../services/pricing.service');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
+const notif = require('../services/notification.service');
 
 const RESERVED_IDS = new Set(['HM-4821']); // demo booking
 
@@ -84,7 +85,8 @@ exports.create = async (req, res) => {
     throw err;
   }
 
-  booking = await populate(Booking.findById(booking._id));
+  booking = await populate(Booking.findById(booking._id).populate('user', 'phone name'));
+  notif.notifyBookingConfirmed(booking, otp).catch(() => {});
   res.status(201).json({
     booking: svc.customerView(booking),
     handoverOtp: otp, // shown once; only its hash is stored
