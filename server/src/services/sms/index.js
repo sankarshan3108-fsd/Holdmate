@@ -13,9 +13,13 @@
  *   - return { ref } from send()   → the provider checks the code via verify(phone, code, ref) (messagecentral, msg91).
  */
 const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
 const env = require('../../config/env');
 const AppError = require('../../utils/AppError');
 const { Otp } = require('../../models');
+
+const isDbConnected = () => mongoose.connection.readyState === 1;
+const memOtps = new Map();
 
 const providers = {
   console: require('./providers/console'),
@@ -43,32 +47,75 @@ function logProviderError(provider, op, err) {
 async function sendOtp(phone) {
   const provider = current();
   let result;
+  let activeProviderName = provider.name;
   try {
     result = await provider.send(phone);
   } catch (err) {
     logProviderError(provider.name, 'send', err);
-    if (err.userStatus) throw new AppError(err.userStatus, err.userMessage, err.userCode);
-    throw new AppError(502, SEND_FAILED, 'SMS_SEND_FAILED');
+    if (env.isDev && provider.name !== 'console') {
+      console.warn(`[sms] ${provider.name} failed (${err.message}). Falling back to console OTP provider for development.`);
+      activeProviderName = 'console';
+      result = await providers.console.send(phone);
+    } else {
+      if (err.userStatus) throw new AppError(err.userStatus, err.userMessage, err.userCode);
+      throw new AppError(502, SEND_FAILED, 'SMS_SEND_FAILED');
+    }
   }
-  await Otp.deleteMany({ phone });
-  await Otp.create({
+
+  const recordData = {
     phone,
-    provider: provider.name,
+    provider: activeProviderName,
     codeHash: result.code ? await bcrypt.hash(result.code, 10) : undefined,
     providerRef: result.ref,
-    expiresAt: new Date(Date.now() + OTP_TTL_MS)
-  });
+    expiresAt: new Date(Date.now() + OTP_TTL_MS),
+    attempts: 0,
+    createdAt: new Date()
+  };
+
+  if (isDbConnected()) {
+    try {
+      await Otp.deleteMany({ phone });
+      await Otp.create(recordData);
+    } catch (e) {
+      console.warn('[sms] DB offline, using memory OTP store:', e.message);
+      memOtps.set(phone, recordData);
+    }
+  } else {
+    memOtps.set(phone, recordData);
+  }
+
   return { channel: provider.channel, expiresInSeconds: OTP_TTL_MS / 1000 };
 }
 
 async function verifyOtp(phone, code) {
-  const record = await Otp.findOne({ phone }).sort({ createdAt: -1 });
-  if (!record || record.expiresAt.getTime() < Date.now()) {
-    if (record) await record.deleteOne();
+  let record = null;
+  let isMem = false;
+
+  if (isDbConnected()) {
+    try {
+      record = await Otp.findOne({ phone }).sort({ createdAt: -1 });
+    } catch (e) {
+      record = memOtps.get(phone);
+      isMem = true;
+    }
+  } else {
+    record = memOtps.get(phone);
+    isMem = true;
+  }
+
+  const deleteRecord = async () => {
+    memOtps.delete(phone);
+    if (!isMem && isDbConnected()) {
+      try { await Otp.deleteMany({ phone }); } catch (e) {}
+    }
+  };
+
+  if (!record || new Date(record.expiresAt).getTime() < Date.now()) {
+    if (record) await deleteRecord();
     throw new AppError(400, 'This code has expired or was not requested. Please request a new one.', 'OTP_EXPIRED');
   }
   if (record.attempts >= MAX_ATTEMPTS) {
-    await record.deleteOne();
+    await deleteRecord();
     throw new AppError(429, 'Too many wrong attempts. Please request a new code.', 'OTP_LOCKED');
   }
 
@@ -87,31 +134,34 @@ async function verifyOtp(phone, code) {
   }
 
   if (outcome.ok) {
-    await Otp.deleteMany({ phone });
+    await deleteRecord();
     return true;
   }
 
   switch (outcome.reason) {
     case 'invalid': {
-      const updated = await Otp.findByIdAndUpdate(record._id, { $inc: { attempts: 1 } }, { new: true });
-      const left = MAX_ATTEMPTS - (updated ? updated.attempts : MAX_ATTEMPTS);
+      record.attempts = (record.attempts || 0) + 1;
+      if (!isMem && isDbConnected()) {
+        try { await Otp.findByIdAndUpdate(record._id, { $inc: { attempts: 1 } }); } catch (e) {}
+      }
+      const left = MAX_ATTEMPTS - record.attempts;
       if (left <= 0) {
-        await Otp.deleteOne({ _id: record._id });
+        await deleteRecord();
         throw new AppError(429, 'Too many wrong attempts. Please request a new code.', 'OTP_LOCKED');
       }
       throw new AppError(400, `Incorrect code. ${left} attempt${left === 1 ? '' : 's'} left.`, 'OTP_INVALID');
     }
     case 'expired':
-      await record.deleteOne();
+      await deleteRecord();
       throw new AppError(400, 'This code has expired. Please request a new one.', 'OTP_EXPIRED');
     case 'used':
-      await record.deleteOne();
+      await deleteRecord();
       throw new AppError(400, 'This code has already been used. Please request a new one.', 'OTP_USED');
     case 'invalid_id':
-      await record.deleteOne();
+      await deleteRecord();
       throw new AppError(400, 'This code is no longer valid. Please request a new one.', 'OTP_EXPIRED');
     case 'limit':
-      await record.deleteOne();
+      await deleteRecord();
       throw new AppError(429, 'Maximum attempts reached for this code. Please request a new one later.', 'OTP_LOCKED');
     default:
       throw new AppError(502, VERIFY_FAILED, 'SMS_VERIFY_FAILED');
@@ -120,8 +170,14 @@ async function verifyOtp(phone, code) {
 
 /** When the last code was sent to this phone (for the 60-second resend cooldown). */
 async function lastSentAt(phone) {
-  const r = await Otp.findOne({ phone }).sort({ createdAt: -1 }).select('createdAt').lean();
-  return r ? r.createdAt : null;
+  if (isDbConnected()) {
+    try {
+      const r = await Otp.findOne({ phone }).sort({ createdAt: -1 }).select('createdAt').lean();
+      if (r) return r.createdAt;
+    } catch (e) {}
+  }
+  const mem = memOtps.get(phone);
+  return mem ? mem.createdAt : null;
 }
 
 module.exports = { sendOtp, verifyOtp, lastSentAt, providers, current, OTP_TTL_MS, MAX_ATTEMPTS };

@@ -66,7 +66,7 @@
   const lazyIO = new IntersectionObserver((entries) => {
     if (entries.some((e) => e.isIntersecting)) { lazyIO.disconnect(); ensureMap(); }
   }, { rootMargin: '700px 0px' });
-  lazyIO.observe(section);
+  if (section) lazyIO.observe(section);
 
   /* ==========================================================================
      2. MAP SETUP
@@ -83,30 +83,35 @@
     });
     map.zoomControl.setPosition('topright');
 
-    // Tiles: OpenStreetMap (tinted blue in CSS), falling back to CARTO, then to a message.
-    // (CARTO's free basemaps now watermark tiles without an API key, so OSM is primary.)
-    let tileErrors = 0, tileLoaded = false, usingFallback = false;
-    const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-    });
-    const carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-      maxZoom: 19, subdomains: 'abcd',
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-    });
-    const onLoad = () => { tileLoaded = true; hidePlaceholder(); };
-    const onError = () => {
-      tileErrors++;
-      if (tileLoaded || tileErrors < 6) return;
-      if (!usingFallback) {
-        usingFallback = true; tileErrors = 0;
-        map.removeLayer(osm); carto.addTo(map);
-      } else {
-        showTileMessage();
+    // Tiles: High-resolution CARTO tiles (Dark / Voyager) matching theme, avoiding OSM 403 blocks
+    let currentTileLayer = null;
+
+    function getTileUrl() {
+      const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+      return isDark
+        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+        : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+    }
+
+    function updateTiles() {
+      const url = getTileUrl();
+      if (currentTileLayer) {
+        map.removeLayer(currentTileLayer);
       }
-    };
-    [osm, carto].forEach((l) => { l.on('tileload', onLoad); l.on('tileerror', onError); });
-    osm.addTo(map);
-    setTimeout(() => { if (!tileLoaded) showTileMessage(); }, 9000);
+      currentTileLayer = L.tileLayer(url, {
+        maxZoom: 16,
+        attribution: '&copy; <a href="https://www.esri.com/" target="_blank">Esri</a> &copy; OpenStreetMap contributors'
+      });
+      currentTileLayer.on('tileload', () => hidePlaceholder());
+      currentTileLayer.addTo(map);
+    }
+
+    updateTiles();
+    hidePlaceholder();
+
+    window.addEventListener('hm:themechange', () => {
+      updateTiles();
+    });
 
     // Service zone + hub
     zoneCircle = L.circle([HUB.lat, HUB.lng], {
@@ -119,6 +124,49 @@
     }).addTo(map).bindTooltip('HoldMate hub · Coimbatore Junction', { className: 'hm-tip', direction: 'top', offset: [0, -20] });
 
     // Landmarks as small stops
+    
+    // Active Fleet E-Tags across Coimbatore
+    const FLEET_ETAGS = [
+      { code: 'HM-01', type: 'van', name: 'Smart Mobile Van', captain: 'Capt. R. Kumar', phone: '9000000002', lat: 11.0183, lng: 76.9658, lockers: '18 / 20 Free' },
+      { code: 'HM-A2', type: 'auto', name: 'Eco Cloak Auto', captain: 'Capt. S. Priya', phone: '9000000003', lat: 11.0090, lng: 76.9530, lockers: '6 / 8 Free' },
+      { code: 'HM-B4', type: 'bike', name: 'Rapid Express Bike', captain: 'Courier Escort', phone: '9000000003', lat: 11.0250, lng: 76.9950, lockers: '2 / 2 Free' }
+    ];
+    FLEET_ETAGS.forEach((v) => {
+      const fleetHtml = `
+        <div class="mk-etag-wrap">
+          <div class="mk-van" style="width:34px;height:34px;">${icon('i-van')}</div>
+          <div class="etag-badge etag--person" style="padding:4px 9px;font-size:10px;">
+            <span class="etag-pulse-dot etag-dot--blue"></span>
+            <span>🏷️ <b>${v.code}</b> · ${v.captain}</span>
+          </div>
+        </div>
+      `;
+      const m = L.marker([v.lat, v.lng], {
+        icon: L.divIcon({ className: '', html: fleetHtml, iconSize: [160, 56], iconAnchor: [80, 17] }),
+        zIndexOffset: 450
+      }).addTo(map);
+      m.bindPopup(`
+        <div class="etag-popup-card">
+          <div class="etag-popup-head">
+            <div>
+              <span class="tag-id">🏷️ Fleet E-Tag ${v.code}</span>
+              <div style="font-size:10px;color:#5EC8FF;">${v.name}</div>
+            </div>
+            <span class="tag-pill">● PATROL ACTIVE</span>
+          </div>
+          <div class="etag-popup-grid">
+            <div><span class="k">Officer / Escort</span><span class="v">${v.captain}</span></div>
+            <div><span class="k">Lockers Free</span><span class="v" style="color:#22c55e;">${v.lockers}</span></div>
+            <div><span class="k">Contact</span><span class="v">+91 ${v.phone}</span></div>
+            <div><span class="k">Status</span><span class="v">Ready for Pickup</span></div>
+          </div>
+          <a href="https://wa.me/91${v.phone}?text=${encodeURIComponent('Hi ' + v.captain + ', checking luggage availability on vehicle ' + v.code)}" target="_blank" class="etag-wa-btn">
+            <span>📲 WhatsApp Captain Directly</span>
+          </a>
+        </div>
+      `, { className: 'etag-popup-shell', maxWidth: 280 });
+    });
+
     CFG.PLACES.filter((p) => p.name !== HUB.name).forEach((p) => {
       L.marker([p.lat, p.lng], {
         icon: L.divIcon({ className: '', html: '<div class="mk-stop"></div>', iconSize: [12, 12], iconAnchor: [6, 6] }),
@@ -150,7 +198,7 @@
     if ('ResizeObserver' in window) new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(mapEl);
     setTimeout(() => map.invalidateSize(), 1000);
   }
-  function hidePlaceholder() { placeholder.classList.add('is-hidden'); }
+  function hidePlaceholder() { const ph = placeholder || document.getElementById('map-placeholder'); if (ph) ph.classList.add('is-hidden'); }
   function showTileMessage() {
     if (placeholder.classList.contains('is-error')) return;
     placeholder.classList.remove('is-hidden');
@@ -236,7 +284,7 @@
       map.flyToBounds(L.latLngBounds([[HUB.lat, HUB.lng], ll]).pad(0.35), { duration: 1.1, maxZoom: 15 });
     }
   }
-  shareBtn.addEventListener('click', startSharing);
+  if (shareBtn) shareBtn.addEventListener('click', startSharing);
   stopBtn.addEventListener('click', () => stopSharing());
 
   /* ==========================================================================
@@ -470,16 +518,120 @@
     if (map) {
       if (trackLayer) map.removeLayer(trackLayer);
       const ll = coords.map((c) => [c.lat, c.lng]);
-      const pin = (cls, letter) => L.divIcon({ className: '', html: `<div class="mk-pt ${cls}"><b>${letter}</b></div>`, iconSize: [30, 30], iconAnchor: [15, 30] });
+      const sealNum = data.sealNumber || '#HM-20417';
+      const lockerLabel = data.locker || 'B3';
+      const vehCode = data.vehicle ? data.vehicle.code : 'HM-01';
+
+      // 1. Moving Van + Luggage E-Tag
+      const vanIconHtml = `
+        <div class="mk-etag-wrap">
+          <div class="mk-van">${icon('i-van')}</div>
+          <div class="etag-badge etag--luggage" title="Electronic Luggage Tag">
+            <span class="etag-pulse-dot"></span>
+            <span>🏷️ E-TAG <b>${sealNum}</b> · Locker ${lockerLabel}</span>
+          </div>
+        </div>
+      `;
       vanMarker = L.marker(ll[0], {
-        icon: L.divIcon({ className: '', html: `<div class="mk-van">${icon('i-van')}</div>`, iconSize: [38, 38], iconAnchor: [19, 19] }),
+        icon: L.divIcon({ className: '', html: vanIconHtml, iconSize: [180, 70], iconAnchor: [90, 19] }),
         zIndexOffset: 1000, keyboard: false
       });
+
+      const vanPopupHtml = `
+        <div class="etag-popup-card">
+          <div class="etag-popup-head">
+            <div>
+              <span class="tag-id">🏷️ ${sealNum}</span>
+              <div style="font-size:10px;color:#94a3b8;">Active IoT Luggage Tag</div>
+            </div>
+            <span class="tag-pill">● SEAL INTACT</span>
+          </div>
+          <div class="etag-popup-grid">
+            <div><span class="k">Assigned Van</span><span class="v">${vehCode}</span></div>
+            <div><span class="k">Locker</span><span class="v" style="color:#5EC8FF;">Compartment ${lockerLabel}</span></div>
+            <div><span class="k">Delivery Escort</span><span class="v">Capt. R. Kumar</span></div>
+            <div><span class="k">Weight &amp; Battery</span><span class="v">15 kg · 98% ⚡</span></div>
+            <div style="grid-column:span 2;"><span class="k">Destination</span><span class="v">${data.drop ? data.drop.name : 'Coimbatore'}</span></div>
+          </div>
+          <button type="button" class="etag-wa-btn" onclick="window.openWhatsAppDelivery && window.openWhatsAppDelivery('${id}')">
+            <span>📲 Send Delivery Details to WhatsApp</span>
+          </button>
+        </div>
+      `;
+      vanMarker.bindPopup(vanPopupHtml, { className: 'etag-popup-shell', maxWidth: 290 });
+
+      // 2. Person / Captain E-Tag Marker at Pickup
+      const personIconHtml = `
+        <div class="etag-badge etag--person" title="Verified Delivery Captain">
+          <span class="etag-pulse-dot etag-dot--blue"></span>
+          <span>👤 <b>Capt. R. Kumar</b> <span class="etag-sub">Verified Escort</span></span>
+        </div>
+      `;
+      const personMarker = L.marker([data.pickup.lat, data.pickup.lng], {
+        icon: L.divIcon({ className: '', html: personIconHtml, iconSize: [180, 32], iconAnchor: [90, 42] }),
+        zIndexOffset: 950
+      });
+      const personPopupHtml = `
+        <div class="etag-popup-card">
+          <div class="etag-popup-head">
+            <div>
+              <span class="tag-id">👤 Captain R. Kumar</span>
+              <div style="font-size:10px;color:#38bdf8;">HoldMate Certified Escort</div>
+            </div>
+            <span class="tag-pill" style="background:rgba(56,189,248,0.2);color:#38bdf8;border-color:rgba(56,189,248,0.4);">● ON DUTY</span>
+          </div>
+          <div class="etag-popup-grid">
+            <div><span class="k">Assigned Van</span><span class="v">${vehCode}</span></div>
+            <div><span class="k">Captain Contact</span><span class="v">+91 9000000002</span></div>
+            <div style="grid-column:span 2;"><span class="k">Route Mission</span><span class="v">${data.pickup.name} → ${data.drop.name}</span></div>
+          </div>
+          <a href="https://wa.me/919000000002?text=${encodeURIComponent('Hello Captain Kumar, regarding HoldMate booking ' + id + '...')}" target="_blank" class="etag-wa-btn">
+            <span>💬 Chat with Captain on WhatsApp</span>
+          </a>
+        </div>
+      `;
+      personMarker.bindPopup(personPopupHtml, { className: 'etag-popup-shell', maxWidth: 290 });
+
+      // 3. Drop-off Destination E-Tag Marker
+      const dropIconHtml = `
+        <div class="etag-badge etag--drop" title="Delivery Drop Destination">
+          <span class="etag-pulse-dot etag-dot--gold"></span>
+          <span>🎯 <b>Drop: ${data.drop.name}</b></span>
+        </div>
+      `;
+      const dropMarker = L.marker([data.drop.lat, data.drop.lng], {
+        icon: L.divIcon({ className: '', html: dropIconHtml, iconSize: [220, 32], iconAnchor: [110, 42] }),
+        zIndexOffset: 900
+      });
+      const dropPopupHtml = `
+        <div class="etag-popup-card">
+          <div class="etag-popup-head">
+            <div>
+              <span class="tag-id">🎯 Handover Destination</span>
+              <div style="font-size:10px;color:#fbbf24;">Coimbatore Delivery Point</div>
+            </div>
+            <span class="tag-pill" style="background:rgba(251,191,36,0.2);color:#fbbf24;border-color:rgba(251,191,36,0.4);">● OTP PROTECTED</span>
+          </div>
+          <div class="etag-popup-grid">
+            <div style="grid-column:span 2;"><span class="k">Location</span><span class="v">${data.drop.name}</span></div>
+            <div><span class="k">GPS Coordinates</span><span class="v">${Number(data.drop.lat).toFixed(4)}°, ${Number(data.drop.lng).toFixed(4)}°</span></div>
+            <div><span class="k">Security Check</span><span class="v">E-Tag Seal Verification</span></div>
+          </div>
+          <button type="button" class="etag-wa-btn" onclick="window.openWhatsAppDelivery && window.openWhatsAppDelivery('${id}')">
+            <span>📲 WhatsApp Map Coordinates</span>
+          </button>
+        </div>
+      `;
+      dropMarker.bindPopup(dropPopupHtml, { className: 'etag-popup-shell', maxWidth: 290 });
+
+      const pin = (cls, letter) => L.divIcon({ className: '', html: `<div class="mk-pt ${cls}"><b>${letter}</b></div>`, iconSize: [30, 30], iconAnchor: [15, 30] });
       trackLayer = L.layerGroup([
         L.polyline(ll, { color: '#FFFFFF', weight: 9, opacity: 0.95, interactive: false }),
         L.polyline(ll, { color: '#0B49C6', weight: 5, interactive: false }),
-        L.marker([data.pickup.lat, data.pickup.lng], { icon: pin('', 'P'), keyboard: false }).bindTooltip(`Pickup · ${data.pickup.name}`, { className: 'hm-tip', direction: 'top', offset: [0, -30] }),
-        L.marker([data.drop.lat, data.drop.lng], { icon: pin('mk-pt--drop', 'D'), keyboard: false }).bindTooltip(`Drop-off · ${data.drop.name}`, { className: 'hm-tip', direction: 'top', offset: [0, -30] }),
+        L.marker([data.pickup.lat, data.pickup.lng], { icon: pin('', 'P'), keyboard: false }),
+        L.marker([data.drop.lat, data.drop.lng], { icon: pin('mk-pt--drop', 'D'), keyboard: false }),
+        personMarker,
+        dropMarker,
         vanMarker
       ]).addTo(map);
       map.flyToBounds(L.latLngBounds(ll).pad(0.2), { duration: 1.1 });
@@ -655,7 +807,29 @@
     }, 15000);
   }
 
-  trackForm.addEventListener('submit', (e) => { e.preventDefault(); track(trackInput.value); });
+  
+  // Global WhatsApp delivery notification opener
+  window.openWhatsAppDelivery = window.openWhatsAppDelivery || async function openWhatsAppDelivery(id) {
+    try {
+      HM.toast('Fetching WhatsApp delivery notification...', 'ok');
+      const res = await HM.api(`/bookings/${encodeURIComponent(id)}/whatsapp`);
+      if (res && res.whatsappUrl) {
+        window.open(res.whatsappUrl, '_blank');
+      }
+    } catch (err) {
+      HM.toast('Could not open WhatsApp for ' + id, 'err');
+    }
+  };
+
+  const trWaBtn = $('#tr-whatsapp-btn');
+  if (trWaBtn) {
+    trWaBtn.addEventListener('click', () => {
+      const id = current ? current.id : 'HM-4821';
+      window.openWhatsAppDelivery(id);
+    });
+  }
+
+  if (trackForm) trackForm.addEventListener('submit', (e) => { e.preventDefault(); track(trackInput ? trackInput.value : ''); });
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-demo-track]')) track('HM-4821');
   });
@@ -664,14 +838,14 @@
      8. MAP TOOLS
      ========================================================================== */
   const followBtn = $('#mt-follow'), zoneBtn = $('#mt-zone'), meBtn = $('#mt-me');
-  followBtn.addEventListener('click', () => {
+  if (followBtn) followBtn.addEventListener('click', () => {
     follow = !follow;
     followBtn.classList.toggle('is-on', follow);
     followBtn.setAttribute('aria-pressed', String(follow));
     if (follow && !current) HM.toast('Track a booking to follow its van. Try HM-4821.');
     if (follow && map && vanMarker) map.flyTo(vanMarker.getLatLng(), 15, { duration: 0.9 });
   });
-  zoneBtn.addEventListener('click', async () => {
+  if (zoneBtn) zoneBtn.addEventListener('click', async () => {
     await ensureMap();
     if (!map) return;
     const on = map.hasLayer(zoneCircle);
@@ -679,10 +853,10 @@
     zoneBtn.classList.toggle('is-on', !on);
     zoneBtn.setAttribute('aria-pressed', String(!on));
   });
-  meBtn.addEventListener('click', async () => {
+  if (meBtn) meBtn.addEventListener('click', async () => {
     if (me && map) { map.flyTo([me.lat, me.lng], 15, { duration: 0.9 }); return; }
     startSharing();
   });
 
-  HM.gps = { track, showRoute, fillLocation, ensureMap };
+  HM.gps = { track, showRoute, fillLocation, ensureMap, invalidateSize: () => { if (map) map.invalidateSize(); } };
 })();

@@ -6,6 +6,7 @@ const jwt = require('jsonwebtoken');
 const env = require('../config/env');
 const AppError = require('../utils/AppError');
 const { User } = require('../models');
+const { findUserById } = require('../models/memStore');
 
 function readCookie(req, name) {
   const header = req.headers.cookie;
@@ -53,7 +54,7 @@ async function requireAuth(req, res, next) {
       clearAuthCookie(res);
       throw new AppError(401, 'Your session has expired. Please log in again.', 'SESSION_EXPIRED');
     }
-    const user = await User.findById(payload.sub);
+    const user = await findUserById(payload.sub, User);
     if (!user) {
       clearAuthCookie(res);
       throw new AppError(401, 'Account not found. Please log in again.', 'UNAUTHENTICATED');
@@ -72,7 +73,7 @@ async function optionalAuth(req, res, next) {
     if (token) {
       try {
         const payload = jwt.verify(token, env.JWT_SECRET);
-        req.user = await User.findById(payload.sub);
+        req.user = await findUserById(payload.sub, User);
       } catch (e) {
         clearAuthCookie(res);
       }

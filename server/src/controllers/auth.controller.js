@@ -1,14 +1,85 @@
 /**
- * Phone + OTP login. Codes are sent and checked by services/sms (provider chosen by SMS_PROVIDER).
- * The OTP is never returned in any response.
+ * Authentication controller:
+ * - Email + Password Signup & Login (persisted in MongoDB with bcrypt)
+ * - Phone + OTP Login (preserved for SMS workflows)
+ * - Session tracking via JWT httpOnly cookie & Bearer token
  */
 const { User } = require('../models');
+const { findUserByEmail, findUserByPhone, findUserByEmailOrPhone, createUser } = require('../models/memStore');
 const AppError = require('../utils/AppError');
 const sms = require('../services/sms');
-const { setAuthCookie, clearAuthCookie } = require('../middleware/auth');
+const { setAuthCookie, clearAuthCookie, signToken } = require('../middleware/auth');
 
-const RESEND_AFTER_MS = 60 * 1000; // 1 code per number per 60 seconds
+const RESEND_AFTER_MS = 60 * 1000;
 const DEFAULT_NAME = 'HoldMate customer';
+
+// POST /api/auth/signup { name, email, password, phone?, gender? }
+exports.signup = async (req, res) => {
+  const { name, email, password, phone, gender } = req.body;
+
+  if (!email || !email.includes('@')) {
+    throw new AppError(400, 'Please provide a valid email address.', 'INVALID_EMAIL');
+  }
+  if (!password || password.length < 6) {
+    throw new AppError(400, 'Password must be at least 6 characters long.', 'WEAK_PASSWORD');
+  }
+
+  const normalizedEmail = email.toLowerCase().trim();
+  const existing = await findUserByEmail(normalizedEmail, User);
+  if (existing) {
+    throw new AppError(409, 'An account with this email already exists. Please log in.', 'EMAIL_EXISTS');
+  }
+
+  // Create new user (MongoDB if connected, otherwise in-memory fallback)
+  const user = await createUser({
+    name: name ? name.trim() : DEFAULT_NAME,
+    email: normalizedEmail,
+    password,
+    phone: phone ? phone.trim() : undefined,
+    gender: gender ? gender.trim() : undefined,
+    role: 'customer'
+  }, User);
+
+  const token = signToken(user);
+  setAuthCookie(res, user);
+
+  res.status(201).json({
+    ok: true,
+    message: 'Account created successfully.',
+    user: user.toPublic(),
+    token
+  });
+};
+
+// POST /api/auth/login { email, phone, identifier, password }
+exports.login = async (req, res) => {
+  const identifier = (req.body.identifier || req.body.email || req.body.phone || '').trim();
+  const password = req.body.password;
+
+  if (!identifier || !password) {
+    throw new AppError(400, 'Please provide your email/phone and password.', 'MISSING_CREDENTIALS');
+  }
+
+  const user = await findUserByEmailOrPhone(identifier, User);
+  if (!user) {
+    throw new AppError(401, 'No account found with this email or phone. Please sign up first.', 'INVALID_CREDENTIALS');
+  }
+
+  const isMatch = await user.comparePassword(password);
+  if (!isMatch) {
+    throw new AppError(401, 'Invalid password. Please try again.', 'INVALID_CREDENTIALS');
+  }
+
+  const token = signToken(user);
+  setAuthCookie(res, user);
+
+  res.json({
+    ok: true,
+    message: 'Logged in successfully.',
+    user: user.toPublic(),
+    token
+  });
+};
 
 // POST /api/auth/request-otp { phone }
 exports.requestOtp = async (req, res) => {
@@ -24,7 +95,7 @@ exports.requestOtp = async (req, res) => {
   res.json({
     ok: true,
     message: 'Code sent.',
-    channel: sent.channel, // "sms" or "console" (development)
+    channel: sent.channel,
     expiresInSeconds: sent.expiresInSeconds,
     resendAfterSeconds: RESEND_AFTER_MS / 1000
   });
@@ -33,16 +104,16 @@ exports.requestOtp = async (req, res) => {
 // POST /api/auth/verify-otp { phone, otp, name? }
 exports.verifyOtp = async (req, res) => {
   const { phone, otp, name } = req.body;
-  await sms.verifyOtp(phone, otp); // throws a clear AppError when wrong / expired / locked
+  await sms.verifyOtp(phone, otp);
 
-  let user = await User.findOne({ phone });
+  let user = await findUserByPhone(phone, User);
   let isNew = false;
   if (!user) {
-    user = await User.create({ phone, name: name || DEFAULT_NAME, role: 'customer' });
+    user = await createUser({ phone, name: name || DEFAULT_NAME, role: 'customer' }, User);
     isNew = true;
   } else if (name && user.name === DEFAULT_NAME) {
     user.name = name;
-    await user.save();
+    if (typeof user.save === 'function') await user.save();
   }
   setAuthCookie(res, user);
   res.json({ ok: true, isNew, user: user.toPublic() });

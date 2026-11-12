@@ -27,6 +27,31 @@ const objectIdParam = z.object({ id: s.objectId });
 router.get('/health', validate({ query: z.object({}).passthrough() }), (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 
 /* ---------- Auth ---------- */
+router.post(
+  '/auth/signup',
+  validate({
+    body: z.object({
+      name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80).optional(),
+      email: z.string().trim().email('Invalid email address'),
+      password: z.string().min(6, 'Password must be at least 6 characters'),
+      phone: s.phone.optional(),
+      gender: z.string().trim().max(30).optional()
+    }).passthrough()
+  }),
+  a(auth.signup)
+);
+router.post(
+  '/auth/login',
+  validate({
+    body: z.object({
+      identifier: z.string().trim().min(1, 'Email or phone is required').optional(),
+      email: z.string().trim().optional(),
+      phone: z.string().trim().optional(),
+      password: z.string().min(1, 'Password is required')
+    }).passthrough()
+  }),
+  a(auth.login)
+);
 router.post('/auth/request-otp', otpRequestPerIp, otpRequestPerPhone, validate({ body: z.object({ phone: s.phone }).strict() }), a(auth.requestOtp));
 router.post(
   '/auth/verify-otp',
@@ -76,6 +101,7 @@ const createBooking = z.object({
 router.post('/bookings', requireAuth, validate({ body: createBooking }), a(bookings.create));
 router.get('/bookings', requireAuth, validate({ query: z.object({}).passthrough() }), a(bookings.listMine));
 router.get('/bookings/:id', requireAuth, validate({ params: s.bookingIdParam }), a(bookings.getMine));
+router.get('/bookings/:id/whatsapp', validate({ params: s.bookingIdParam }), a(bookings.getWhatsApp));
 router.patch('/bookings/:id/cancel', requireAuth, validate({ params: s.bookingIdParam, body: z.object({}).passthrough() }), a(bookings.cancelMine));
 
 /* ---------- Photo Uploads (Seal & Luggage Photos) ---------- */

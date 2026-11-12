@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" class="theme-dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -15,6 +15,7 @@
   <!-- Leaflet tiles host (map itself is lazy-loaded by js/gps.js) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
 
+  <script src="js/theme.js"></script>
   <link rel="stylesheet" href="css/style.css" />
   <!-- Razorpay Checkout -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
@@ -52,7 +53,7 @@
   }
   </script>
 </head>
-<body class="is-loading">
+<body class="is-loading theme-dark" data-theme="dark">
 
 <!-- =========================================================
      SVG ICON SPRITE (inline, no image files)
@@ -134,8 +135,14 @@
 <header class="nav" id="nav">
   <div class="nav__inner container">
     <a href="#home" class="logo" aria-label="HoldMate home">
-      <svg class="logo__mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="currentColor"/><path d="M21 29v-5a11 11 0 0 1 22 0v5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><rect x="15" y="28" width="34" height="24" rx="6" fill="#fff"/><circle cx="32" cy="40" r="3.6" fill="currentColor"/></svg>
-      <span class="logo__text">Hold<b>Mate</b></span>
+      <svg class="logo__mark" viewBox="0 0 54 44" fill="none" aria-hidden="true" style="width:38px;height:32px;">
+        <path d="M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z" fill="#0E826F"/>
+        <path d="M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z" fill="#16B599"/>
+      </svg>
+      <div style="display:flex;flex-direction:column;line-height:1.1;">
+        <span class="logo__text" style="font-size:1.25rem;">Hold<b class="logo__accent">Mate</b></span>
+        <span class="logo__tagline">TRAVEL LIGHT. EXPLORE MORE.</span>
+      </div>
     </a>
     <nav class="nav__links" aria-label="Primary">
       <a href="#how" data-nav="how">How it works</a>
@@ -148,6 +155,10 @@
     <div class="nav__actions">
       <button type="button" class="nav-account" data-account aria-label="My bookings" title="My bookings">
         <svg class="ic"><use href="#i-user"/></svg><span class="nav-account__dot" aria-hidden="true"></span>
+      </button>
+      <!-- Dark & White Mode Toggle -->
+      <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle dark and white mode" title="Switch theme">
+        <span class="toggle-icon">🌙</span>
       </button>
       <a href="#gps" class="btn btn--ghost btn--sm" data-track-link>
         <svg class="ic"><use href="#i-target"/></svg><span>Track my bag</span>
@@ -168,6 +179,7 @@
     <a href="#pricing">Pricing</a>
     <a href="#about">About</a>
     <a href="#faq">FAQ</a>
+    <button type="button" class="mmenu__link theme-toggle-btn" id="mmenu-theme-toggle" data-theme-toggle style="margin-top:10px;"><span class="toggle-icon">🌙</span> <span class="toggle-text">Dark Mode</span></button>
     <button type="button" class="mmenu__link" data-account>My bookings</button>
     <div class="mmenu__cta">
       <a href="#gps" class="btn btn--light" data-track-link>Track my bag</a>
@@ -196,125 +208,43 @@
       <p class="hero__brandline">Whenever you want, wherever you need, we will be there as your HoldMate.</p>
       <p class="hero__lead">India's first smart mobile cloakroom — we pick up your bags, keep them in a smart locker on wheels and deliver them anywhere within 15 km of Coimbatore.</p>
 
-      <!-- Booking / quote widget -->
-      <form class="quote card-glass" id="quote" novalidate>
-        <div class="tabs" role="tablist" aria-label="Service type">
-          <button type="button" role="tab" class="tab is-active" aria-selected="true" data-tab="pickup">Pickup &amp; drop</button>
-          <button type="button" role="tab" class="tab" aria-selected="false" data-tab="store">Store only</button>
-          <button type="button" role="tab" class="tab" aria-selected="false" data-tab="events">Events &amp; groups</button>
-          <span class="tabs__ink" aria-hidden="true"></span>
-        </div>
-
-        <div class="presets" aria-label="Quick presets">
-          <span class="presets__label">Quick fill</span>
-          <button type="button" class="chip" data-preset="students">Students</button>
-          <button type="button" class="chip" data-preset="families">Families</button>
-          <button type="button" class="chip" data-preset="tourists">Tourists</button>
-          <button type="button" class="chip" data-preset="business">Business travel</button>
-        </div>
-
-        <div class="quote__grid">
-          <div class="field field--full">
-            <label for="q-from" id="q-from-label">Pick up from</label>
-            <div class="field__row">
-              <svg class="ic field__ic"><use href="#i-pin"/></svg>
-              <input id="q-from" name="from" list="places" autocomplete="off" placeholder="e.g. Gandhipuram" />
-              <button type="button" class="gps-btn" data-gps-for="q-from" aria-label="Use my location for pickup"><svg class="ic"><use href="#i-target"/></svg><span>Use my location</span></button>
-            </div>
-          </div>
-          <div class="field field--full" id="q-to-wrap">
-            <label for="q-to">Deliver to</label>
-            <div class="field__row">
-              <svg class="ic field__ic"><use href="#i-pin"/></svg>
-              <input id="q-to" name="to" list="places" autocomplete="off" placeholder="e.g. Coimbatore Airport" />
-              <button type="button" class="gps-btn gps-btn--icon" data-gps-for="q-to" aria-label="Use my location for drop-off"><svg class="ic"><use href="#i-target"/></svg></button>
-            </div>
-          </div>
-          <div class="field">
-            <label for="q-hours" id="q-hours-label">Deliver in / hold for</label>
-            <div class="field__row">
-              <svg class="ic field__ic"><use href="#i-clock"/></svg>
-              <select id="q-hours" name="hours">
-                <option value="1">1 hour</option>
-                <option value="2">2 hours</option>
-                <option value="4" selected>4 hours</option>
-                <option value="6">6 hours</option>
-                <option value="12">12 hours</option>
-                <option value="24">24 hours</option>
-                <option value="48">48 hours</option>
-              </select>
-            </div>
-          </div>
-          <div class="field">
-            <span class="label" id="q-bags-label">Bags</span>
-            <div class="stepper" data-stepper data-min="1" data-max="60">
-              <button type="button" class="stepper__btn" data-step="-1" aria-label="Fewer bags"><svg class="ic"><use href="#i-minus"/></svg></button>
-              <input id="q-bags" name="bags" type="number" inputmode="numeric" value="2" min="1" max="60" aria-labelledby="q-bags-label" />
-              <button type="button" class="stepper__btn" data-step="1" aria-label="More bags"><svg class="ic"><use href="#i-plus"/></svg></button>
-            </div>
-          </div>
-          <div class="field">
-            <label for="q-kg">Weight (kg)</label>
-            <div class="field__row">
-              <svg class="ic field__ic"><use href="#i-scale"/></svg>
-              <input id="q-kg" name="kg" type="number" inputmode="decimal" min="1" max="500" value="15" />
-            </div>
-          </div>
-        </div>
-
-        <div class="quote__result" id="q-result" aria-live="polite" hidden></div>
-
-        <div class="quote__actions">
-          <button type="submit" class="btn btn--primary btn--block" data-magnetic><span>Get estimate</span><svg class="ic"><use href="#i-arrow"/></svg></button>
-          <button type="button" class="btn btn--light btn--block" id="q-book" disabled><span>Book this</span></button>
-        </div>
-      </form>
-    </div>
-
-    <!-- Live van card -->
-    <aside class="hero__visual" aria-label="Live van preview">
-      <div class="van-card card-glass" data-tilt>
-        <div class="tilt-glow" aria-hidden="true"></div>
-        <div class="van-card__head">
-          <div>
-            <p class="van-card__kicker"><span class="pulse-dot"></span>Live van</p>
-            <p class="van-card__title">HM Van 03 · Junction loop</p>
-          </div>
-          <span class="badge-live">LIVE</span>
-        </div>
-        <div class="van-card__map">
-          <svg viewBox="0 0 320 200" class="mini-map" id="mini-map" aria-hidden="true">
-            <defs>
-              <pattern id="mm-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="rgba(94,200,255,.08)" stroke-width="1"/></pattern>
-            </defs>
-            <rect width="320" height="200" fill="url(#mm-grid)"/>
-            <path d="M0 150 C60 140 90 160 140 120 S230 60 320 70" class="mm-road"/>
-            <path d="M60 0 C70 60 110 90 120 200" class="mm-road"/>
-            <path d="M210 0 C200 70 250 120 240 200" class="mm-road"/>
-            <path id="mm-route" d="M36 160 C80 160 96 120 130 112 S190 128 214 92 S262 44 290 42" class="mm-route"/>
-            <path d="M36 160 C80 160 96 120 130 112 S190 128 214 92 S262 44 290 42" class="mm-route-glow"/>
-            <circle cx="36" cy="160" r="6" class="mm-pt"/>
-            <circle cx="290" cy="42" r="12" class="mm-dest-ring"/>
-            <circle cx="290" cy="42" r="6" class="mm-dest"/>
-            <g id="mm-van">
-              <circle r="13" class="mm-van-halo"/>
-              <circle r="8" class="mm-van-body"/>
-              <path d="M-3 0h6M0 -3l3 3-3 3" class="mm-van-arrow"/>
-            </g>
-          </svg>
-          <span class="float-badge fb-1"><svg class="ic"><use href="#i-tag"/></svg>Sealed &amp; photo-tagged</span>
-          <span class="float-badge fb-2"><svg class="ic"><use href="#i-qr"/></svg>OTP / QR handover</span>
-          <span class="float-badge fb-3"><svg class="ic"><use href="#i-target"/></svg>Live GPS tracking</span>
-        </div>
-        <div class="van-card__meta">
-          <div><span>Locker</span><b>B3</b></div>
-          <div><span>Seal no.</span><b>#HM-20417</b></div>
-          <div><span>ETA</span><b id="mm-eta">12 min</b></div>
-        </div>
-        <div class="eta-bar" aria-hidden="true"><span id="mm-bar"></span></div>
-        <p class="van-card__foot">Gandhipuram → Coimbatore Airport</p>
+            <!-- Clean Hero Action Buttons (Moved pre-signup forms inside Dashboard) -->
+      <div class="hero__cta-wrap">
+        <button type="button" class="btn btn--primary" data-book data-magnetic><span>Click Here to Continue</span>
+          <svg class="ic"><use href="#i-arrow"/></svg>
+        </button>
+        <a href="#gps" class="btn btn--light" data-magnetic>
+          <svg class="ic"><use href="#i-target"/></svg><span>Track Live Delivery</span>
+        </a>
+        <a href="/dashboard.html" class="btn btn--ghost hero__member-btn" data-member-map>
+          <span>Member Portal</span>
+          <span class="pulse-dot"></span>
+        </a>
       </div>
-    </aside>
+
+      <!-- Trust Badges Strip -->
+      <div class="hero__trust-strip">
+        <div class="trust-badge">
+          <span class="trust-badge__icon">⚡</span>
+          <span>15-Min Express Pickup</span>
+        </div>
+        <span class="trust-sep">•</span>
+        <div class="trust-badge">
+          <span class="trust-badge__icon">🔒</span>
+          <span>Digital E-Tag Smart Lockers</span>
+        </div>
+        <span class="trust-sep">•</span>
+        <div class="trust-badge">
+          <span class="trust-badge__icon">📍</span>
+          <span>Live GPS WhatsApp Alerts</span>
+        </div>
+        <span class="trust-sep">•</span>
+        <div class="trust-badge">
+          <span class="trust-badge__icon">🛡️</span>
+          <span>OTP Handover Guarantee</span>
+        </div>
+      </div>
+    </div>
   </div>
 
   <a href="#what" class="scroll-cue" aria-label="Scroll to learn more"><span></span></a>
@@ -567,76 +497,28 @@
      ========================================================= -->
 <section class="section gps" id="gps">
   <div class="container">
-    <div class="section-head">
-      <p class="eyebrow" data-reveal>Live GPS tracking</p>
+    <div class="section-head center">
+      <p class="eyebrow" data-reveal>Live Fleet GPS Radar</p>
       <h2 class="h2" data-split>See your bags move, in real time.</h2>
-      <p class="lead" data-reveal>Check if you're inside our 15 km zone, or track a booking by its ID. Try the demo ID <button type="button" class="link-btn mono" data-demo-track>HM-4821</button>.</p>
+      <p class="lead" data-reveal>Real-time vehicle telemetry, tamper-proof seal tracking, and automated WhatsApp delivery notifications anywhere within our 15 km Coimbatore service zone.</p>
     </div>
 
-    <div class="gps__layout">
-      <!-- Controls -->
-      <div class="gps__panel">
-        <div class="panel-card" data-reveal>
-          <h3 class="panel-card__title"><svg class="ic"><use href="#i-target"/></svg>Am I in the zone?</h3>
-          <p class="muted">Share your live location to see your distance from Coimbatore Junction.</p>
-          <div class="btn-row">
-            <button type="button" class="btn btn--primary btn--sm" id="gps-share"><span>Share my location</span></button>
-            <button type="button" class="btn btn--ghost-dark btn--sm" id="gps-stop" hidden><span>Stop sharing</span></button>
-          </div>
-          <div class="gps-status" id="gps-status" aria-live="polite"></div>
-        </div>
-
-        <div class="panel-card" data-reveal>
-          <h3 class="panel-card__title"><svg class="ic"><use href="#i-van"/></svg>Track a booking</h3>
-          <form class="track-form" id="track-form" novalidate>
-            <label for="track-id" class="sr-only">Booking ID</label>
-            <input id="track-id" class="mono" placeholder="HM-4821" autocomplete="off" spellcheck="false" maxlength="7" />
-            <button type="submit" class="btn btn--primary btn--sm"><span>Track</span></button>
-          </form>
-          <p class="field-error" id="track-error" aria-live="polite"></p>
-
-          <div class="tracker" id="tracker" hidden>
-            <div class="tracker__head">
-              <div><span class="muted">Booking</span><b class="mono" id="tr-id">HM-4821</b></div>
-              <span class="status-pill" id="tr-status">Booked</span>
-            </div>
-            <p class="tracker__route" id="tr-route">—</p>
-            <div class="tracker__stats">
-              <div><span>ETA</span><b id="tr-eta">--</b></div>
-              <div><span>Distance left</span><b id="tr-dist">--</b></div>
-              <div><span>Speed</span><b id="tr-speed">--</b></div>
-            </div>
-            <div class="tracker__bar" aria-hidden="true"><span id="tr-bar"></span></div>
-            <ol class="timeline" id="tr-timeline">
-              <li>Booked</li><li>Picked up &amp; sealed</li><li>In locker</li><li>On the way</li><li>Delivered</li>
-            </ol>
-            <div class="tracker__otp" id="tr-otp" hidden>
-              <svg class="ic"><use href="#i-key"/></svg>
-              <div><span id="tr-otp-label">Van has arrived. Share your handover OTP with the captain.</span><b class="mono" id="tr-otp-code"></b></div>
-            </div>
-            <p class="tracker__note muted" id="tr-note">Demo feed: simulated movement.</p>
-          </div>
-        </div>
+    <div class="dash-card" style="max-width:860px;margin:0 auto;text-align:center;padding:48px 32px;" data-reveal>
+      <div style="display:inline-flex;align-items:center;gap:10px;padding:8px 18px;border-radius:999px;background:rgba(16,185,129,0.15);color:var(--accent-green,#10b981);font-weight:800;font-size:0.85rem;margin-bottom:24px;">
+        <span class="pulse-dot"></span>SATELLITE SYNC ACTIVE · 3 PATROL VEHICLES ONLINE
       </div>
-
-      <!-- Map -->
-      <div class="gps__mapcol" data-reveal>
-        <div class="route-chips" role="group" aria-label="Show a route on the map">
-          <button type="button" class="chip chip--dark" data-route="loop">Junction loop</button>
-          <button type="button" class="chip chip--dark" data-route="airport">Airport line</button>
-          <button type="button" class="chip chip--dark" data-route="campus">Campus line</button>
-        </div>
-        <div class="map-shell">
-          <div class="map" id="map" aria-label="Map of the Coimbatore service zone" role="region"></div>
-          <div class="map-placeholder" id="map-placeholder"><span class="spinner" aria-hidden="true"></span><p>Loading live map…</p></div>
-          <div class="map-hint" id="map-hint">Click the map to enable scroll-zoom</div>
-          <div class="map-tools" role="toolbar" aria-label="Map tools">
-            <button type="button" class="map-tool" id="mt-follow" aria-pressed="false" title="Follow van"><svg class="ic"><use href="#i-follow"/></svg><span>Follow van</span></button>
-            <button type="button" class="map-tool is-on" id="mt-zone" aria-pressed="true" title="Toggle zone"><svg class="ic"><use href="#i-layers"/></svg><span>Zone</span></button>
-            <button type="button" class="map-tool" id="mt-me" title="Centre on me"><svg class="ic"><use href="#i-target"/></svg><span>Centre on me</span></button>
-          </div>
-          <span class="map-demo">Demo feed</span>
-        </div>
+      <h3 class="h3" style="margin-bottom:14px;">Interactive Live GPS Radar &amp; Booking Tracker</h3>
+      <p class="muted" style="max-width:56ch;margin:0 auto 32px;font-size:1.05rem;">
+        Track active luggage vans, inspect locker bay status, check the 15 km Coimbatore coverage zone, and receive instant location pins directly inside your member portal.
+      </p>
+      <div style="display:flex;justify-content:center;gap:16px;flex-wrap:wrap;">
+        <a href="/dashboard.html#gps" class="btn btn--primary btn--lg" id="btn-open-live-map" data-member-map>
+          <span>🗺️ Open Live Radar Map in Member Portal</span>
+          <svg class="ic"><use href="#i-arrow"/></svg>
+        </a>
+        <a href="https://wa.me/919000000001?text=Hello%20HoldMate,%20please%20send%20live%20van%20location%20and%20zone%20details." target="_blank" class="btn btn--lg" style="background:#22c55e;color:#fff;font-weight:700;">
+          <span>📲 Track on WhatsApp</span>
+        </a>
       </div>
     </div>
   </div>
@@ -875,8 +757,14 @@
     <div class="footer__grid">
       <div class="footer__brand">
         <a href="#home" class="logo logo--light" aria-label="HoldMate home">
-          <svg class="logo__mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="currentColor"/><path d="M21 29v-5a11 11 0 0 1 22 0v5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><rect x="15" y="28" width="34" height="24" rx="6" fill="#fff"/><circle cx="32" cy="40" r="3.6" fill="#0B49C6"/></svg>
-          <span class="logo__text">Hold<b>Mate</b></span>
+          <svg class="logo__mark" viewBox="0 0 54 44" fill="none" aria-hidden="true" style="width:38px;height:32px;">
+            <path d="M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z" fill="#0E826F"/>
+            <path d="M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z" fill="#16B599"/>
+          </svg>
+          <div style="display:flex;flex-direction:column;line-height:1.1;">
+            <span class="logo__text" style="font-size:1.25rem;">Hold<b class="logo__accent">Mate</b></span>
+            <span class="logo__tagline">TRAVEL LIGHT. EXPLORE MORE.</span>
+          </div>
         </a>
         <p>India's first smart mobile cloakroom. Coimbatore, Tamil Nadu.</p>
         <div class="socials">
@@ -1055,8 +943,137 @@
             <button type="button" class="btn btn--primary" id="bd-pay" style="background:#16a34a;border-color:#16a34a;"><span>Pay Online (Razorpay)</span></button>
             <button type="button" class="btn btn--primary" id="bd-track"><svg class="ic"><use href="#i-target"/></svg><span>Track live</span></button>
           </div>
+          <div style="margin-top:14px;text-align:center;">
+            <button type="button" class="btn btn--block" id="bd-whatsapp" style="background:#25D366;color:#fff;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;padding:12px 20px;border:none;cursor:pointer;">
+              <span>📲 Open Delivery Details &amp; Map in WhatsApp</span>
+            </button>
+            <p class="muted small" style="margin-top:6px;font-size:0.78rem;">Live location, E-tag seal, and OTP details dispatched via WhatsApp.</p>
+          </div>
         </div>
       </div>
+    </form>
+  </div>
+</div>
+
+
+<!-- =========================================================
+     AUTH MODAL (Sign In & Register for Member Portal)
+     ========================================================= -->
+<div class="modal auth-modal" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" aria-hidden="true" inert>
+  <div class="modal__backdrop" data-close-auth tabindex="-1"></div>
+  <div class="modal__panel auth-modal__panel" data-lenis-prevent>
+    <button type="button" class="modal__close" data-close-auth aria-label="Close dialog">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+
+    <div class="auth-modal__header">
+      <div class="auth-brand-badge">
+        <svg class="ic" viewBox="0 0 54 44" fill="none" style="width:28px;height:24px;">
+          <path d="M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z" fill="#10B981"/>
+          <path d="M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z" fill="#24D3B5"/>
+        </svg>
+        <span>HoldMate Member Portal</span>
+      </div>
+      <h2 class="h3 auth-title" id="auth-modal-title">Access Member Portal</h2>
+      <p class="auth-sub" id="auth-modal-desc">Sign in or create your account to view live radar GPS, smart lockers, and active baggage bookings.</p>
+    </div>
+
+    <!-- Auth Tabs -->
+    <div class="auth-tabs" role="tablist">
+      <button type="button" class="auth-tab-btn is-active" id="tab-btn-login" data-auth-tab="login" role="tab" aria-selected="true">
+        <span>Sign In</span>
+      </button>
+      <button type="button" class="auth-tab-btn" id="tab-btn-signup" data-auth-tab="signup" role="tab" aria-selected="false">
+        <span>Create Account</span>
+      </button>
+    </div>
+
+    <!-- Sign In Form -->
+    <form class="auth-form" id="auth-form-login" novalidate>
+      <div class="field">
+        <label for="l-identifier">Email address or Mobile number</label>
+        <div class="field__row">
+          <svg class="ic field__ic"><use href="#i-mail"/></svg>
+          <input type="text" id="l-identifier" autocomplete="username" placeholder="name@example.com or 9876543210" required />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="l-password">Password</label>
+        <div class="field__row">
+          <svg class="ic field__ic"><use href="#i-lock"/></svg>
+          <input type="password" id="l-password" autocomplete="current-password" placeholder="••••••••" required />
+        </div>
+      </div>
+
+      <div class="auth-err" id="auth-err-login" hidden role="alert"></div>
+
+      <button type="submit" class="btn btn--primary btn--block auth-submit-btn" id="btn-submit-login">
+        <span>Sign In to Member Portal →</span>
+      </button>
+
+      <p class="auth-switch-text">
+        Don't have an account? <a href="#" data-auth-tab="signup">Create one now</a>
+      </p>
+    </form>
+
+    <!-- Sign Up Form -->
+    <form class="auth-form" id="auth-form-signup" hidden novalidate>
+      <div class="field">
+        <label for="s-name">Full Name</label>
+        <div class="field__row">
+          <svg class="ic field__ic"><use href="#i-user"/></svg>
+          <input type="text" id="s-name" autocomplete="name" placeholder="e.g. Arun Kumar" required />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="s-email">Email Address</label>
+        <div class="field__row">
+          <svg class="ic field__ic"><use href="#i-mail"/></svg>
+          <input type="email" id="s-email" autocomplete="email" placeholder="name@example.com" required />
+        </div>
+      </div>
+
+      <div class="auth-row-2">
+        <div class="field">
+          <label for="s-gender">Gender</label>
+          <div class="field__row">
+            <select id="s-gender" style="height:100%;width:100%;padding:10px 12px;border:none;background:transparent;color:inherit;outline:none;">
+              <option value="Male" selected>Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+              <option value="Prefer not to say">Prefer not to say</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="s-phone">Mobile Phone</label>
+          <div class="field__row">
+            <svg class="ic field__ic"><use href="#i-phone"/></svg>
+            <input type="tel" id="s-phone" autocomplete="tel" placeholder="98765 43210" required />
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="s-password">Password (min 6 characters)</label>
+        <div class="field__row">
+          <svg class="ic field__ic"><use href="#i-lock"/></svg>
+          <input type="password" id="s-password" autocomplete="new-password" placeholder="At least 6 characters" minlength="6" required />
+        </div>
+      </div>
+
+      <div class="auth-err" id="auth-err-signup" hidden role="alert"></div>
+
+      <button type="submit" class="btn btn--primary btn--block auth-submit-btn" id="btn-submit-signup">
+        <span>Create Account &amp; Open Portal →</span>
+      </button>
+
+      <p class="auth-switch-text">
+        Already registered? <a href="#" data-auth-tab="login">Sign In instead</a>
+      </p>
     </form>
   </div>
 </div>
@@ -1067,6 +1084,7 @@
 <!-- Lenis smooth scroll (site still works if this fails to load) -->
 <script src="https://unpkg.com/lenis@1.1.20/dist/lenis.min.js" defer></script>
 <script src="js/api.js" defer></script>
+<script src="js/auth.js" defer></script>
 <script src="js/main.js" defer></script>
 <script src="js/booking.js" defer></script>
 <script src="js/gps.js" defer></script>

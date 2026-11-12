@@ -1,0 +1,1588 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" class="theme-dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HoldMate Member Portal — Travel Light. Explore More.</title>
+  <meta name="theme-color" content="#12A58C" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 44'%3E%3Cpath d='M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z' fill='%230E826F'/%3E%3Cpath d='M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z' fill='%2316B599'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" />
+  <link rel="stylesheet" href="css/style.css" />
+  
+  <!-- Immediate Theme Loader (Zero Flash of Unstyled Content) -->
+  <script src="js/theme.js"></script>
+  <!-- Razorpay Official Checkout -->
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+  <style>
+    /* ==========================================================================
+       Yugaantar-Inspired Futuristic Tech Theme & Color Variables
+       ========================================================================== */
+    :root, [data-theme="dark"], html.theme-dark, body.theme-dark {
+      --bg-canvas: #000000;
+      --bg-surface: #060A10;
+      --bg-surface-elevated: #090E16;
+      --bg-input: #000000;
+      --border-card: rgba(36, 211, 181, 0.22);
+      --border-card-hover: rgba(56, 231, 200, 0.6);
+      --border-glow: 0 0 24px rgba(36, 211, 181, 0.35);
+      
+      --heading-color: #24D3B5;
+      --brand-primary: #10B981;
+      --brand-vibrant: #16B599;
+      --brand-neon: #24D3B5;
+      --brand-light: rgba(36, 211, 181, 0.16);
+      --brand-dark: #0A5C4E;
+
+      --text-main: #FFFFFF;
+      --text-muted: #CBD5E1;
+      --text-sub: #FFFFFF;
+      
+      --accent-green: #10B981;
+      --accent-gold: #F59E0B;
+      --accent-cyan: #38E7C8;
+
+      --aurora-1: rgba(18, 165, 140, 0.2);
+      --aurora-2: rgba(36, 211, 181, 0.15);
+      --aurora-3: rgba(10, 92, 78, 0.12);
+      --dot-grid: rgba(255, 255, 255, 0.04);
+
+      --card-shadow: 0 14px 40px -10px rgba(0, 0, 0, 0.85);
+      --card-shadow-hover: 0 20px 50px -10px rgba(36, 211, 181, 0.35);
+    }
+
+    [data-theme="light"], html.theme-light, body.theme-light {
+      --bg-canvas: #FFFFFF;
+      --bg-surface: #FFFFFF;
+      --bg-surface-elevated: #F8FCFA;
+      --bg-input: #FFFFFF;
+      --border-card: rgba(13, 122, 104, 0.18);
+      --border-card-hover: rgba(13, 122, 104, 0.45);
+      --border-glow: 0 0 20px rgba(13, 122, 104, 0.2);
+      
+      --heading-color: #0A6B5B;
+      --brand-primary: #0A6B5B;
+      --brand-vibrant: #0D7A68;
+      --brand-neon: #0A6B5B;
+      --brand-light: #E6F7F4;
+      --brand-dark: #07473C;
+
+      --text-main: #000000;
+      --text-muted: #334155;
+      --text-sub: #000000;
+      
+      --accent-green: #059669;
+      --accent-gold: #D97706;
+      --accent-cyan: #0D9488;
+
+      --aurora-1: rgba(18, 165, 140, 0.08);
+      --aurora-2: rgba(36, 211, 181, 0.05);
+      --aurora-3: rgba(230, 247, 244, 0.4);
+      --dot-grid: rgba(13, 122, 104, 0.05);
+
+      --card-shadow: 0 8px 24px -4px rgba(10, 107, 91, 0.08);
+      --card-shadow-hover: 0 16px 36px -6px rgba(10, 107, 91, 0.2);
+    }
+
+    h1, h2, h3, h4, h5, h6 {
+      color: var(--heading-color) !important;
+    }
+
+    /* Green background elements strictly have white & black text in both modes */
+    .btn--primary,
+    .btn-pay-rzp,
+    .dash-tab-btn.active,
+    .t-step.active .t-dot,
+    .t-step.done .t-dot,
+    [style*="background:#22c55e"],
+    [style*="background: #22c55e"] {
+      color: #FFFFFF !important;
+    }
+    .btn--primary *,
+    .btn-pay-rzp *,
+    .dash-tab-btn.active *,
+    .t-step.active .t-dot *,
+    .t-step.done .t-dot *,
+    [style*="background:#22c55e"] *,
+    [style*="background: #22c55e"] * {
+      color: #FFFFFF !important;
+    }
+
+    /* Headings inside green background elements must NEVER be green */
+    .btn--primary h1, .btn--primary h2, .btn--primary h3,
+    .dash-tab-btn.active h1, .dash-tab-btn.active h2, .dash-tab-btn.active h3,
+    [style*="background:#22c55e"] h1, [style*="background:#22c55e"] h2, [style*="background:#22c55e"] h3 {
+      color: #FFFFFF !important;
+    }
+
+    body {
+      background: var(--bg-canvas);
+      color: var(--text-main);
+      min-height: 100vh;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      padding-bottom: 80px;
+      position: relative;
+      overflow-x: hidden;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    /* ==========================================================================
+       Yugaantar-Style Ambient Aurora Mesh Background
+       ========================================================================== */
+    .aurora-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      overflow: hidden;
+    }
+    .aurora-blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(100px);
+      opacity: 0.7;
+      animation: auroraFloat 16s ease-in-out infinite alternate;
+      will-change: transform;
+    }
+    .aurora-blob-1 {
+      width: 580px;
+      height: 580px;
+      top: -120px;
+      left: -120px;
+      background: radial-gradient(circle, var(--aurora-1) 0%, transparent 70%);
+    }
+    .aurora-blob-2 {
+      width: 650px;
+      height: 650px;
+      top: 35%;
+      right: -150px;
+      background: radial-gradient(circle, var(--aurora-2) 0%, transparent 70%);
+      animation-duration: 20s;
+      animation-delay: -5s;
+    }
+    .aurora-blob-3 {
+      width: 520px;
+      height: 520px;
+      bottom: -100px;
+      left: 20%;
+      background: radial-gradient(circle, var(--aurora-3) 0%, transparent 70%);
+      animation-duration: 18s;
+      animation-delay: -8s;
+    }
+    .aurora-grid {
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+      background-size: 28px 28px;
+      opacity: 0.8;
+    }
+    @keyframes auroraFloat {
+      0% { transform: translate(0, 0) scale(1) rotate(0deg); }
+      50% { transform: translate(50px, 40px) scale(1.12) rotate(15deg); }
+      100% { transform: translate(-40px, 60px) scale(0.92) rotate(-10deg); }
+    }
+
+    /* ==========================================================================
+       Top Navigation & Brand Header
+       ========================================================================== */
+    .dash-nav {
+      background: var(--bg-surface);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-card);
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      transition: background 0.3s ease, border-color 0.3s ease;
+    }
+    .dash-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text-main);
+    }
+    .dash-brand-icon {
+      width: 44px;
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 0 10px rgba(36, 211, 181, 0.4));
+      transition: transform 0.3s ease;
+    }
+    .dash-brand:hover .dash-brand-icon {
+      transform: scale(1.08) rotate(-2deg);
+    }
+    .dash-brand-text {
+      display: flex;
+      flex-direction: column;
+    }
+    .dash-brand-title {
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      color: var(--text-main);
+    }
+    .dash-brand-title b {
+      color: var(--brand-neon);
+    }
+    .dash-brand-slogan {
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--brand-vibrant);
+      margin-top: 2px;
+    }
+    .dash-portal-pill {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--brand-light);
+      color: var(--brand-vibrant);
+      border: 1px solid var(--border-card);
+      margin-left: 8px;
+      letter-spacing: 0.05em;
+    }
+
+    .dash-user {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .dash-nav-link {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      transition: all 0.2s;
+    }
+    .dash-nav-link:hover {
+      color: var(--brand-neon);
+      background: var(--brand-light);
+    }
+
+    /* Theme Switcher Toggle Button */
+    .theme-toggle-btn {
+      background: var(--bg-surface-elevated);
+      border: 1.5px solid var(--border-card);
+      color: var(--text-main);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+      transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .theme-toggle-btn:hover {
+      border-color: var(--brand-neon);
+      box-shadow: var(--border-glow);
+      transform: translateY(-1px);
+    }
+    .theme-toggle-btn .toggle-icon {
+      font-size: 1rem;
+      line-height: 1;
+    }
+
+    .user-pill {
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-card);
+      border-radius: 30px;
+      padding: 7px 16px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-main);
+    }
+    .user-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      box-shadow: 0 0 10px var(--accent-green);
+      animation: pulseDot 2s infinite;
+    }
+    @keyframes pulseDot {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    .dash-container {
+      max-width: 1240px;
+      margin: 28px auto;
+      padding: 0 20px;
+    }
+
+    /* ==========================================================================
+       KPI Cards Bar (Futuristic Tech Glass)
+       ========================================================================== */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      margin-bottom: 30px;
+    }
+    .stat-card {
+      background: var(--bg-surface);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border-card);
+      border-radius: 18px;
+      padding: 20px 22px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      box-shadow: var(--card-shadow);
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+      position: relative;
+      overflow: hidden;
+    }
+    .stat-card::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--brand-neon), transparent);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .stat-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--border-card-hover);
+      box-shadow: var(--card-shadow-hover);
+    }
+    .stat-card:hover::after {
+      opacity: 1;
+    }
+    .stat-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: var(--brand-light);
+      border: 1px solid var(--border-card);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      flex-shrink: 0;
+    }
+    .stat-info .num {
+      font-size: 1.35rem;
+      font-weight: 800;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-main);
+      letter-spacing: -0.02em;
+    }
+    .stat-info .label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      margin-top: 2px;
+    }
+
+    /* ==========================================================================
+       Tab Controls (Yugaantar Tech Navigation)
+       ========================================================================== */
+    .dash-tabs {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 28px;
+      border-bottom: 1px solid var(--border-card);
+      padding-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .dash-tab-btn {
+      background: var(--bg-surface);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-card);
+      color: var(--text-muted);
+      padding: 11px 22px;
+      border-radius: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      font-size: 0.92rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dash-tab-btn:hover {
+      color: var(--text-main);
+      border-color: var(--brand-vibrant);
+      transform: translateY(-1px);
+    }
+    .dash-tab-btn.active {
+      background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-vibrant) 100%);
+      border-color: var(--brand-neon);
+      color: #fff;
+      box-shadow: 0 0 24px rgba(22, 181, 153, 0.45);
+    }
+    .dash-panel {
+      display: none;
+      animation: fadeInPanel 0.35s ease;
+    }
+    .dash-panel.active {
+      display: block;
+    }
+    @keyframes fadeInPanel {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 24px;
+    }
+    @media (max-width: 960px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    .dash-card {
+      background: var(--bg-surface);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--border-card);
+      border-radius: 22px;
+      padding: 28px;
+      box-shadow: var(--card-shadow);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .dash-card:hover {
+      border-color: var(--border-card-hover);
+    }
+
+    /* ==========================================================================
+       Booking Card & E-Tag Badges
+       ========================================================================== */
+    .booking-card {
+      background: var(--bg-surface-elevated);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border-card);
+      border-radius: 20px;
+      padding: 26px;
+      margin-bottom: 22px;
+      box-shadow: var(--card-shadow);
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .booking-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 5px;
+      height: 100%;
+      background: var(--brand-vibrant);
+    }
+    .booking-card.is-paid::before {
+      background: var(--accent-green);
+    }
+    .booking-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-card-hover);
+      box-shadow: var(--card-shadow-hover);
+    }
+    .booking-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .b-id {
+      font-size: 1.45rem;
+      font-weight: 800;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--brand-neon);
+      letter-spacing: -0.02em;
+    }
+
+    /* Stepper */
+    .timeline-steps {
+      display: flex;
+      justify-content: space-between;
+      position: relative;
+      margin: 24px 0 20px;
+      padding: 0 10px;
+    }
+    .timeline-steps::before {
+      content: '';
+      position: absolute;
+      top: 14px;
+      left: 10px;
+      right: 10px;
+      height: 3px;
+      background: var(--border-card);
+      z-index: 1;
+    }
+    .t-step {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .t-dot {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--bg-surface-elevated);
+      border: 2px solid var(--border-card);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 6px;
+      font-weight: 800;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      transition: all 0.25s ease;
+    }
+    .t-step.done .t-dot {
+      background: var(--brand-primary);
+      border-color: var(--brand-neon);
+      color: #fff;
+    }
+    .t-step.active .t-dot {
+      background: var(--accent-green);
+      border-color: #86efac;
+      color: #fff;
+      box-shadow: 0 0 16px var(--accent-green);
+    }
+    .t-step.active {
+      color: var(--text-main);
+      font-weight: 800;
+    }
+
+    /* Ticket Grid */
+    .ticket-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      background: var(--bg-input);
+      border-radius: 16px;
+      padding: 20px;
+      margin: 20px 0;
+      border: 1px solid var(--border-card);
+    }
+    .tg-item {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .tg-item .k {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+    .tg-item .v {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+    .tg-item .v.otp {
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--accent-gold);
+      font-size: 1.5rem;
+      letter-spacing: 0.12em;
+      font-weight: 800;
+    }
+    .tg-item .v.seal {
+      color: var(--brand-neon);
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+    }
+
+    /* Pay Badge */
+    .pay-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .pay-badge.paid {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+    .pay-badge.pending {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    .btn-pay-rzp {
+      background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-neon) 100%);
+      color: #060A11;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 12px;
+      font-weight: 800;
+      font-size: 0.92rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 18px rgba(36, 211, 181, 0.35);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .btn-pay-rzp:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 26px rgba(36, 211, 181, 0.55);
+    }
+
+    /* Locker Size Grid */
+    .locker-size-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 16px 0;
+    }
+    .size-card {
+      background: var(--bg-input);
+      border: 2px solid var(--border-card);
+      border-radius: 16px;
+      padding: 16px 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+    .size-card:hover {
+      border-color: var(--brand-neon);
+      transform: translateY(-2px);
+    }
+    .size-card.selected {
+      border-color: var(--brand-neon);
+      background: var(--brand-light);
+      box-shadow: 0 0 20px rgba(36, 211, 181, 0.25);
+    }
+    .size-card .icon { font-size: 1.8rem; margin-bottom: 6px; }
+    .size-card .title { font-weight: 800; font-size: 0.92rem; color: var(--text-main); }
+    .size-card .price { color: var(--brand-neon); font-weight: 800; font-size: 0.88rem; margin-top: 4px; }
+
+    /* ==========================================================================
+       Yugaantar Radar Display (Futuristic Interactive Radar HUD)
+       ========================================================================== */
+    .radar-hud-container {
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-card);
+      border-radius: 20px;
+      padding: 34px 20px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+      box-shadow: var(--card-shadow);
+    }
+    .radar-circle-screen {
+      width: 220px;
+      height: 220px;
+      border-radius: 50%;
+      margin: 0 auto 20px;
+      border: 2px solid var(--brand-vibrant);
+      position: relative;
+      background: radial-gradient(circle, rgba(18, 165, 140, 0.18) 0%, rgba(6, 10, 17, 0.85) 75%);
+      box-shadow: 0 0 35px rgba(22, 181, 153, 0.3), inset 0 0 30px rgba(18, 165, 140, 0.25);
+    }
+    .radar-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px dashed rgba(36, 211, 181, 0.35);
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+    }
+    .radar-ring-1 { width: 60px; height: 60px; }
+    .radar-ring-2 { width: 130px; height: 130px; }
+    .radar-cross-x, .radar-cross-y {
+      position: absolute;
+      background: rgba(36, 211, 181, 0.2);
+    }
+    .radar-cross-x { top: 50%; left: 0; right: 0; height: 1px; }
+    .radar-cross-y { left: 50%; top: 0; bottom: 0; width: 1px; }
+    .radar-sweeper {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      border-radius: 50%;
+      background: conic-gradient(from 0deg at 50% 50%, rgba(36, 211, 181, 0.45) 0deg, transparent 65deg, transparent 360deg);
+      animation: radarScan 3.5s linear infinite;
+    }
+    @keyframes radarScan {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .radar-blip {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #38E7C8;
+      box-shadow: 0 0 12px #38E7C8;
+      animation: blipPulse 1.8s ease-in-out infinite;
+    }
+    .blip-1 { top: 38%; left: 62%; }
+    .blip-2 { top: 68%; left: 34%; animation-delay: 0.6s; }
+    .blip-3 { top: 25%; left: 42%; animation-delay: 1.2s; }
+    @keyframes blipPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.6); opacity: 0.6; }
+    }
+
+    .support-card {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-card);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+    }
+  
+    /* ==========================================================================
+       HOVER SLIDE-OUT SIDEBAR NAVIGATION
+       Reveals on hover from the left edge; clickable tab switcher
+       ========================================================================== */
+    .dash-hover-sidebar {
+      position: fixed;
+      left: 0;
+      top: 150px;
+      z-index: 990;
+      display: flex;
+      align-items: flex-start;
+      pointer-events: auto;
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Edge tab handle visible on the left screen border */
+    .sidebar-edge-tab {
+      width: 44px;
+      height: 140px;
+      background: var(--bg-surface-elevated, #090E16);
+      border: 1.5px solid var(--border-card, rgba(36, 211, 181, 0.3));
+      border-left: none;
+      border-radius: 0 16px 16px 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      cursor: pointer;
+      box-shadow: 4px 8px 24px rgba(0, 0, 0, 0.45);
+      transition: all 0.25s ease;
+      user-select: none;
+      z-index: 2;
+    }
+    [data-theme="light"] .sidebar-edge-tab {
+      background: #FFFFFF;
+      border-color: rgba(13, 122, 104, 0.3);
+      box-shadow: 4px 8px 20px rgba(10, 107, 91, 0.15);
+    }
+    .dash-hover-sidebar:hover .sidebar-edge-tab {
+      border-color: var(--brand-vibrant, #24D3B5);
+      box-shadow: 4px 10px 30px rgba(36, 211, 181, 0.3);
+    }
+    .edge-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--brand-vibrant, #24D3B5);
+      box-shadow: 0 0 8px var(--brand-vibrant, #24D3B5);
+      animation: pulseGlow 2s infinite;
+    }
+    .edge-text {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      transform: rotate(180deg);
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--text-main, #FFFFFF);
+    }
+    [data-theme="light"] .edge-text {
+      color: #0A6B5B;
+    }
+    .edge-arrow {
+      font-size: 0.85rem;
+      color: var(--brand-vibrant, #24D3B5);
+      transition: transform 0.3s ease;
+    }
+    .dash-hover-sidebar:hover .edge-arrow {
+      transform: rotate(180deg);
+    }
+
+    /* Flyout panel that reveals on hover */
+    .sidebar-flyout {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 320px;
+      background: var(--bg-surface, #060A10);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1.5px solid var(--border-card, rgba(36, 211, 181, 0.3));
+      border-radius: 0 24px 24px 0;
+      padding: 24px 20px;
+      box-shadow: 16px 20px 60px rgba(0, 0, 0, 0.75), 0 0 30px rgba(36, 211, 181, 0.18);
+      transform: translateX(-100%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+      z-index: 1;
+    }
+    [data-theme="light"] .sidebar-flyout {
+      background: #FFFFFF;
+      border-color: rgba(13, 122, 104, 0.25);
+      box-shadow: 12px 18px 45px rgba(10, 107, 91, 0.18);
+    }
+
+    /* Hover trigger state */
+    .dash-hover-sidebar:hover .sidebar-flyout,
+    .dash-hover-sidebar:focus-within .sidebar-flyout,
+    .dash-hover-sidebar.is-open .sidebar-flyout {
+      transform: translateX(44px);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .sidebar-header {
+      padding-bottom: 16px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border-card, rgba(36, 211, 181, 0.2));
+    }
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .sidebar-badge {
+      font-size: 1.5rem;
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(36, 211, 181, 0.15);
+      border-radius: 10px;
+      border: 1px solid rgba(36, 211, 181, 0.3);
+    }
+    [data-theme="light"] .sidebar-badge {
+      background: rgba(13, 122, 104, 0.1);
+      border-color: rgba(13, 122, 104, 0.25);
+    }
+    .sidebar-brand-name {
+      display: block;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--brand-vibrant, #24D3B5);
+    }
+    [data-theme="light"] .sidebar-brand-name {
+      color: #0A6B5B;
+    }
+    .sidebar-brand-sub {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--text-muted, #CBD5E1);
+      letter-spacing: 0.02em;
+    }
+
+    .sidebar-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sidebar-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted, #CBD5E1);
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      width: 100%;
+      user-select: none;
+    }
+    [data-theme="light"] .sidebar-item {
+      color: #334155;
+    }
+    .sidebar-item:hover {
+      background: rgba(36, 211, 181, 0.1);
+      border-color: rgba(36, 211, 181, 0.3);
+      color: var(--text-main, #FFFFFF);
+      transform: translateX(4px);
+    }
+    [data-theme="light"] .sidebar-item:hover {
+      background: rgba(13, 122, 104, 0.08);
+      border-color: rgba(13, 122, 104, 0.25);
+      color: #000000;
+    }
+    .sidebar-item.active {
+      background: linear-gradient(135deg, #10B981 0%, #059669 100%) !important;
+      color: #FFFFFF !important;
+      border-color: #10B981 !important;
+      box-shadow: 0 4px 18px rgba(16, 185, 129, 0.4);
+      transform: translateX(4px);
+    }
+    [data-theme="light"] .sidebar-item.active {
+      background: linear-gradient(135deg, #10937E 0%, #0A6B5B 100%) !important;
+      box-shadow: 0 4px 16px rgba(10, 107, 91, 0.28);
+    }
+    .item-emoji {
+      font-size: 1.35rem;
+      flex: none;
+    }
+    .item-text {
+      flex: 1;
+      min-width: 0;
+    }
+    .item-title {
+      display: block;
+      font-size: 0.9rem;
+      font-weight: 700;
+      line-height: 1.25;
+      color: inherit;
+    }
+    .item-desc {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--text-muted, #94A3B8);
+      margin-top: 2px;
+      line-height: 1.2;
+    }
+    .sidebar-item.active .item-desc {
+      color: rgba(255, 255, 255, 0.85) !important;
+    }
+    .item-check {
+      display: none;
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #FFFFFF;
+    }
+    .sidebar-item.active .item-check {
+      display: block;
+    }
+
+  </style>
+</head>
+<body class="theme-dark" data-theme="dark">
+
+  <!-- Yugaantar-Style Animated Aurora Mesh Background -->
+  <div class="aurora-bg" aria-hidden="true">
+    <div class="aurora-blob aurora-blob-1"></div>
+    <div class="aurora-blob aurora-blob-2"></div>
+    <div class="aurora-blob aurora-blob-3"></div>
+    <div class="aurora-grid"></div>
+  </div>
+
+  <!-- Icons -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10.5" width="16" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2"/></symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+      <symbol id="i-scale" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 9a5 5 0 0 1 7 0L12 12.5z"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.1-7.5 9.5-4.3-1.4-7.5-4.9-7.5-9.5V6L12 3z"/><path d="M8.8 12.2l2.2 2.2 4.4-4.6"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-van" viewBox="0 0 24 24"><path d="M2.5 16.5V7.5A1.5 1.5 0 0 1 4 6h10v10.5"/><path d="M14 9h4l3.5 4v3.5H14"/><circle cx="7" cy="17.5" r="2"/><circle cx="17.5" cy="17.5" r="2"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2M14 9l1.5 1.5"/></symbol>
+      <symbol id="i-follow" viewBox="0 0 24 24"><path d="M12 3l7 18-7-4-7 4 7-18z"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3 2.5"/><circle cx="12" cy="12" r="1.5"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <!-- Top Navbar with HoldMate Brand & Theme Toggle -->
+  <header class="dash-nav">
+    <a href="/" class="dash-brand" aria-label="HoldMate">
+      <div class="dash-brand-icon">
+        <!-- New HoldMate Origami Bird-Shield Logo -->
+        <svg viewBox="0 0 54 44" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;">
+          <!-- Folded Upper Wing (Darker Teal) -->
+          <path d="M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z" fill="url(#dashFoldGrad)"/>
+          <!-- Front Bird-Shield Body (Vibrant Mint/Teal) -->
+          <path d="M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z" fill="url(#dashBodyGrad)"/>
+          <defs>
+            <linearGradient id="dashBodyGrad" x1="5" y1="15" x2="47" y2="41" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#24D3B5"/>
+              <stop offset="100%" stop-color="#12A58C"/>
+            </linearGradient>
+            <linearGradient id="dashFoldGrad" x1="21" y1="11" x2="40" y2="29" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#0E826F"/>
+              <stop offset="100%" stop-color="#075246"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div class="dash-brand-text">
+        <span class="dash-brand-title">Hold<b>Mate</b></span>
+        <span class="dash-brand-slogan">TRAVEL LIGHT. EXPLORE MORE.</span>
+      </div>
+      <span class="dash-portal-pill">MEMBER PORTAL</span>
+    </a>
+
+    <div class="dash-user">
+      <a href="/" class="dash-nav-link">← Website Home</a>
+      <a href="/captain.html" class="dash-nav-link" style="color:var(--brand-neon);">Captain Portal</a>
+      <a href="/admin.html" class="dash-nav-link" style="color:var(--accent-gold);">Admin</a>
+
+      <!-- Dark & White Mode Toggle -->
+      <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle dark and white mode" title="Switch theme">
+        <span class="toggle-icon">🌙</span>
+        <span class="toggle-text">Dark Mode</span>
+      </button>
+
+      <div class="user-pill">
+        <span class="user-dot"></span>
+        <span id="dash-user-name">Member</span>
+      </div>
+      <button type="button" class="btn btn--ghost btn--sm" id="btn-dash-logout">Log out</button>
+    </div>
+  </header>
+
+  <main class="dash-container">
+
+    <!-- KPI / STATS BAR -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon">🎒</div>
+        <div class="stat-info">
+          <div class="num" id="stat-bags">2 Bags (15 kg)</div>
+          <div class="label">Stored Luggage</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">🔒</div>
+        <div class="stat-info">
+          <div class="num" id="stat-locker">Locker B3 · HM-01</div>
+          <div class="label">Assigned Vehicle</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">🛡️</div>
+        <div class="stat-info">
+          <div class="num" style="color:var(--accent-green);">₹10,000 Verified</div>
+          <div class="label">Luggage Insurance</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">💳</div>
+        <div class="stat-info">
+          <div class="num" id="stat-pay" style="color:var(--brand-neon);">Razorpay Active</div>
+          <div class="label">Payment Gateway</div>
+        </div>
+      </div>
+    </div>
+    
+    
+    <!-- Hover Slide-out Navigation Sidebar -->
+    <aside class="dash-hover-sidebar" id="dash-hover-sidebar" aria-label="Dashboard Navigation Quick Bar">
+      <!-- Edge Tab handle visible in idle/collapsed state -->
+      <div class="sidebar-edge-tab" title="Hover to view navigation options">
+        <span class="edge-dot"></span>
+        <span class="edge-text">MENU</span>
+        <span class="edge-arrow">❯</span>
+      </div>
+
+      <!-- Slide-out flyout body -->
+      <div class="sidebar-flyout">
+        <div class="sidebar-header">
+          <div class="sidebar-brand">
+            <span class="sidebar-badge">⚡</span>
+            <div>
+              <b class="sidebar-brand-name">Dashboard Navigation</b>
+              <span class="sidebar-brand-sub">Hover to reveal · Click to switch</span>
+            </div>
+          </div>
+        </div>
+
+        <nav class="sidebar-nav" role="tablist">
+          <button type="button" class="sidebar-item active" data-tab="my-bookings" role="tab" aria-selected="true">
+            <span class="item-emoji">📦</span>
+            <div class="item-text">
+              <span class="item-title">My Bookings &amp; Lockers</span>
+              <span class="item-desc">Active cloakrooms, seal &amp; status</span>
+            </div>
+            <span class="item-check">✔</span>
+          </button>
+
+          <button type="button" class="sidebar-item" data-tab="book" role="tab" aria-selected="false">
+            <span class="item-emoji">🧳</span>
+            <div class="item-text">
+              <span class="item-title">Book New Locker</span>
+              <span class="item-desc">Instant pickup, weight &amp; quote</span>
+            </div>
+            <span class="item-check">✔</span>
+          </button>
+
+          <button type="button" class="sidebar-item" data-tab="gps" role="tab" aria-selected="false">
+            <span class="item-emoji">📍</span>
+            <div class="item-text">
+              <span class="item-title">Live GPS Fleet Radar</span>
+              <span class="item-desc">Patrol vans &amp; 15 km zone</span>
+            </div>
+            <span class="item-check">✔</span>
+          </button>
+
+          <button type="button" class="sidebar-item" data-tab="support" role="tab" aria-selected="false">
+            <span class="item-emoji">🛡️</span>
+            <div class="item-text">
+              <span class="item-title">Safety &amp; Concierge</span>
+              <span class="item-desc">₹10,000 protection guarantee</span>
+            </div>
+            <span class="item-check">✔</span>
+          </button>
+        </nav>
+      </div>
+    </aside>
+
+    <!-- Tab Controls -->
+    <div class="dash-tabs">
+      <button type="button" class="dash-tab-btn active" data-tab="my-bookings">📦 My Bookings &amp; Lockers</button>
+      <button type="button" class="dash-tab-btn" data-tab="book">🧳 Book New Locker</button>
+      <button type="button" class="dash-tab-btn" data-tab="gps">📍 Live GPS Fleet Radar</button>
+      <button type="button" class="dash-tab-btn" data-tab="support">🛡️ Safety &amp; Concierge</button>
+    </div>
+
+    <!-- PANEL 1: MY BOOKINGS (DEFAULT) -->
+    <section class="dash-panel active" id="tab-my-bookings">
+      <div class="dash-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h2 style="margin-bottom:4px">Active Mobile Cloakrooms</h2>
+            <p class="muted small" style="color:var(--text-muted);">Your confirmed luggage storage, live delivery status, tamper-proof seal, and Razorpay invoices.</p>
+          </div>
+          <div style="display:flex;gap:10px;">
+            <button type="button" class="btn btn--light btn--sm" id="btn-refresh-bookings">↻ Refresh Live</button>
+            <button type="button" class="btn btn--primary btn--sm btn-book-locker" id="btn-book-new-luggage" data-action="book-new" onclick="window.switchDashboardTab ? window.switchDashboardTab('book') : document.querySelector('[data-tab=book]').click()">+ Book New Luggage</button>
+          </div>
+        </div>
+
+        <div id="bookings-list">
+          <p class="muted" style="text-align:center;padding:40px 0;">Loading your bookings from MongoDB Atlas...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANEL 2: BOOK NOW -->
+    <section class="dash-panel" id="tab-book">
+      <div class="grid-2">
+        <div class="dash-card">
+          <h2 style="margin-bottom:8px">Instant Cloakroom Reservation</h2>
+          <p class="muted small" style="margin-bottom:20px;color:var(--text-muted);">Doorstep luggage pickup, secure mobile locker hold, and verified OTP delivery.</p>
+
+          <!-- Locker Size Selection -->
+          <label style="font-size:0.82rem;font-weight:700;text-transform:uppercase;color:var(--text-muted);letter-spacing:0.06em;">Select Locker Size</label>
+          <div class="locker-size-grid">
+            <div class="size-card selected" data-locker-size="cabin">
+              <div class="icon">🧳</div>
+              <div class="title">Medium Cabin</div>
+              <div class="price">₹150 / 4h</div>
+            </div>
+            <div class="size-card" data-locker-size="backpack">
+              <div class="icon">🎒</div>
+              <div class="title">Small Backpack</div>
+              <div class="price">₹90 / 4h</div>
+            </div>
+            <div class="size-card" data-locker-size="large">
+              <div class="icon">📦</div>
+              <div class="title">Large Cargo</div>
+              <div class="price">₹240 / 4h</div>
+            </div>
+          </div>
+
+          <!-- Booking Form -->
+          <form class="quote" id="quote" style="background:transparent;padding:0;box-shadow:none;border:none;" novalidate>
+            <div class="tabs" role="tablist" aria-label="Service type" style="margin-bottom:14px;">
+              <button type="button" role="tab" class="tab is-active" aria-selected="true" data-tab="pickup">Pickup &amp; drop</button>
+              <button type="button" role="tab" class="tab" aria-selected="false" data-tab="store">Store only</button>
+              <button type="button" role="tab" class="tab" aria-selected="false" data-tab="events">Events &amp; groups</button>
+              <span class="tabs__ink" aria-hidden="true"></span>
+            </div>
+
+            <!-- Coimbatore Quick Location Chips -->
+            <div style="margin-bottom:16px;">
+              <span class="muted small" style="display:block;margin-bottom:6px;color:var(--text-muted);">Coimbatore Hotspots:</span>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="chip" data-quick-loc="Coimbatore Junction">Railway Station</button>
+                <button type="button" class="chip" data-quick-loc="Coimbatore Airport">Airport (CJB)</button>
+                <button type="button" class="chip" data-quick-loc="Gandhipuram">Gandhipuram</button>
+                <button type="button" class="chip" data-quick-loc="RS Puram">RS Puram</button>
+                <button type="button" class="chip" data-quick-loc="Tidel Park">Tidel Park</button>
+              </div>
+            </div>
+
+            <div class="quote__grid">
+              <div class="field field--full">
+                <label for="q-pickup">Pickup location in Coimbatore</label>
+                <div class="field__row">
+                  <svg class="ic field__ic"><use href="#i-pin"/></svg>
+                  <input id="q-pickup" name="pickup" list="places" placeholder="e.g. Coimbatore Junction" autocomplete="off" required value="Coimbatore Junction" />
+                  <button type="button" class="field__btn" data-gps-for="q-pickup" title="Use current GPS location"><svg class="ic"><use href="#i-target"/></svg></button>
+                </div>
+              </div>
+
+              <div class="field field--full" id="field-drop">
+                <label for="q-drop">Drop-off destination in Coimbatore</label>
+                <div class="field__row">
+                  <svg class="ic field__ic"><use href="#i-pin"/></svg>
+                  <input id="q-drop" name="drop" list="places" placeholder="e.g. Coimbatore Airport" autocomplete="off" required value="Coimbatore Airport" />
+                  <button type="button" class="field__btn" data-gps-for="q-drop" title="Use current GPS location"><svg class="ic"><use href="#i-target"/></svg></button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="q-time">Pickup time</label>
+                <div class="field__row">
+                  <svg class="ic field__ic"><use href="#i-clock"/></svg>
+                  <input id="q-time" name="time" type="datetime-local" required />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="q-hours">Storage duration (hours)</label>
+                <div class="stepper" data-stepper data-min="1" data-max="72">
+                  <button type="button" class="stepper__btn" data-step="-1" aria-label="Fewer hours"><svg class="ic"><use href="#i-minus"/></svg></button>
+                  <input id="q-hours" name="hours" type="number" inputmode="numeric" value="4" min="1" max="72" />
+                  <button type="button" class="stepper__btn" data-step="1" aria-label="More hours"><svg class="ic"><use href="#i-plus"/></svg></button>
+                </div>
+              </div>
+
+              <div class="field">
+                <span class="label" id="q-bags-label">Bags</span>
+                <div class="stepper" data-stepper data-min="1" data-max="60">
+                  <button type="button" class="stepper__btn" data-step="-1" aria-label="Fewer bags"><svg class="ic"><use href="#i-minus"/></svg></button>
+                  <input id="q-bags" name="bags" type="number" inputmode="numeric" value="2" min="1" max="60" aria-labelledby="q-bags-label" />
+                  <button type="button" class="stepper__btn" data-step="1" aria-label="More bags"><svg class="ic"><use href="#i-plus"/></svg></button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="q-kg">Weight (kg)</label>
+                <div class="field__row">
+                  <svg class="ic field__ic"><use href="#i-scale"/></svg>
+                  <input id="q-kg" name="kg" type="number" inputmode="decimal" min="1" max="500" value="15" />
+                </div>
+              </div>
+            </div>
+
+            <div class="quote__result" id="q-result" aria-live="polite" style="margin-top:16px;" hidden></div>
+
+            <div class="quote__actions" style="margin-top:20px;">
+              <button type="submit" class="btn btn--primary btn--block"><span>Calculate Live Estimate</span><svg class="ic"><use href="#i-arrow"/></svg></button>
+              <button type="button" class="btn btn--light btn--block" id="q-book"><span>Proceed to Confirm &amp; Reserve Locker</span></button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Live Van Fleet & Digital Locker Telemetry -->
+        <div class="dash-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <h3 style="margin:0">Live Van Telemetry</h3>
+            <span class="status-pill" style="font-size:0.75rem;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.15);color:var(--accent-green);font-weight:800;">● PATROL ACTIVE</span>
+          </div>
+
+          <div class="van-card card-glass" style="background:var(--bg-input);border:1px solid var(--border-card);border-radius:18px;padding:18px;margin-bottom:20px;">
+            <div class="van-card__head" style="display:flex;justify-content:space-between;margin-bottom:12px;">
+              <div>
+                <p class="van-card__kicker" style="color:var(--brand-neon);font-size:0.8rem;font-weight:700;margin:0;"><span class="pulse-dot"></span>Live Van</p>
+                <p class="van-card__title" style="font-weight:800;font-size:1.1rem;color:var(--text-main);margin:2px 0 0 0;">HM Van 03 · Junction Loop</p>
+              </div>
+              <span class="badge-live" style="background:rgba(36,211,181,0.15);color:var(--brand-neon);font-weight:800;padding:4px 8px;border-radius:6px;font-size:0.75rem;">LIVE</span>
+            </div>
+
+            <div class="van-card__map" style="position:relative;border-radius:12px;overflow:hidden;background:rgba(6,10,17,0.7);border:1px solid var(--border-card);margin-bottom:14px;">
+              <svg viewBox="0 0 320 200" class="mini-map" id="mini-map" aria-hidden="true" style="width:100%;height:auto;display:block;">
+                <defs>
+                  <pattern id="mm-grid-dash" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="rgba(36,211,181,.1)" stroke-width="1"/></pattern>
+                </defs>
+                <rect width="320" height="200" fill="url(#mm-grid-dash)"/>
+                <path d="M0 150 C60 140 90 160 140 120 S230 60 320 70" stroke="rgba(255,255,255,.08)" stroke-width="6" fill="none"/>
+                <path d="M60 0 C70 60 110 90 120 200" stroke="rgba(255,255,255,.08)" stroke-width="6" fill="none"/>
+                <path d="M210 0 C200 70 250 120 240 200" stroke="rgba(255,255,255,.08)" stroke-width="6" fill="none"/>
+                <path id="mm-route" d="M36 160 C80 160 96 120 130 112 S190 128 214 92 S262 44 290 42" fill="none" stroke="var(--brand-neon)" stroke-width="3.5" stroke-dasharray="6 7" stroke-linecap="round"/>
+                <circle cx="36" cy="160" r="6" fill="#38E7C8"/>
+                <circle cx="290" cy="42" r="10" fill="rgba(36,211,181,.25)"/>
+                <circle cx="290" cy="42" r="5" fill="#38E7C8"/>
+                <g id="mm-van">
+                  <circle r="12" fill="rgba(36,211,181,.3)"/>
+                  <circle r="7" fill="var(--brand-primary)"/>
+                  <path d="M-2 0h4M0 -2l2 2-2 2" stroke="#fff" stroke-width="1.5" fill="none"/>
+                </g>
+              </svg>
+            </div>
+
+            <div class="van-card__meta" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center;padding:10px 0;border-top:1px solid var(--border-card);border-bottom:1px solid var(--border-card);margin-bottom:10px;">
+              <div><span style="font-size:0.72rem;color:var(--text-muted);display:block;">Locker</span><b style="font-size:1.1rem;color:var(--text-main);">B3</b></div>
+              <div><span style="font-size:0.72rem;color:var(--text-muted);display:block;">Seal no.</span><b style="font-size:0.95rem;color:var(--brand-neon);font-family:'JetBrains Mono',monospace;">#HM-20417</b></div>
+              <div><span style="font-size:0.72rem;color:var(--text-muted);display:block;">ETA</span><b id="mm-eta" style="font-size:1.1rem;color:var(--accent-green);">12 min</b></div>
+            </div>
+            <div class="eta-bar" style="height:3px;background:var(--border-card);border-radius:2px;overflow:hidden;margin-bottom:8px;"><span id="mm-bar" style="display:block;height:100%;background:linear-gradient(90deg,var(--brand-primary),var(--brand-neon));width:35%;"></span></div>
+            <p class="van-card__foot" style="margin:0;font-size:0.8rem;color:var(--text-muted);text-align:center;">Gandhipuram ⇄ Coimbatore Airport Line</p>
+          </div>
+        </div>
+
+        <!-- Locker Preview Card -->
+        <div class="dash-card">
+          <h3 style="margin-bottom:12px">Active Patrol Fleet &amp; Security</h3>
+          <div style="background:var(--bg-input);border-radius:16px;padding:22px;border:1px solid var(--border-card);margin-bottom:20px;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:10px;">
+              <span class="muted small" style="color:var(--text-muted);">Dispatched Vehicle</span>
+              <span style="color:var(--accent-green);font-weight:800;font-size:0.85rem;">● VAN HM-01 ONLINE</span>
+            </div>
+            <div style="font-size:1.4rem;font-weight:800;color:var(--brand-neon);margin-bottom:6px;">Smart Mobile Van #01</div>
+            <p class="muted small" style="color:var(--text-muted);margin:0;">Operating Loop: Coimbatore Junction ⇄ Gandhipuram ⇄ RS Puram ⇄ Airport</p>
+          </div>
+
+          <h3 style="margin-bottom:14px">Security &amp; Guarantee Protocol</h3>
+          <ul style="list-style:none;padding:0;display:flex;flex-direction:column;gap:14px;font-size:0.92rem;">
+            <li style="display:flex;align-items:flex-start;gap:12px;">
+              <span style="color:var(--brand-neon);font-size:1.3rem;">🏷️</span>
+              <div><b>Tamper-Proof Barcode Seal:</b> Each bag receives a unique numbered security seal photographed at pickup.</div>
+            </li>
+            <li style="display:flex;align-items:flex-start;gap:12px;">
+              <span style="color:var(--accent-gold);font-size:1.3rem;">🔑</span>
+              <div><b>Secret 4-Digit Handover OTP:</b> Bags are released strictly after entering your matching OTP on the captain terminal.</div>
+            </li>
+            <li style="display:flex;align-items:flex-start;gap:12px;">
+              <span style="color:var(--accent-green);font-size:1.3rem;">🛡️</span>
+              <div><b>₹10,000 Complimentary Insurance:</b> Full protection coverage included on every booking at no extra cost.</div>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANEL 3: LIVE GPS RADAR -->
+    <section class="dash-panel" id="tab-gps">
+      <div class="dash-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h2>Live Fleet GPS Radar &amp; Luggage Tracker</h2>
+            <p class="muted small" style="color:var(--text-muted);margin:4px 0 0 0;">Real-time Coimbatore fleet patrol, tamper sensor telemetry, and 15 km coverage zone.</p>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;">
+            <span style="background:rgba(16,185,129,0.15);color:var(--accent-green);border:1px solid rgba(16,185,129,0.3);padding:6px 14px;border-radius:20px;font-size:0.82rem;font-weight:800;">● SATELLITE SYNC ACTIVE</span>
+            <button type="button" class="btn btn--light btn--sm" onclick="if(window.HM&&window.HM.gps&&window.HM.gps.invalidateSize)window.HM.gps.invalidateSize();">↻ Refresh Map</button>
+          </div>
+        </div>
+
+        <div class="gps__layout">
+          <!-- Controls Panel -->
+          <div class="gps__panel">
+            <div class="panel-card" style="background:var(--bg-input);border:1px solid var(--border-card);border-radius:18px;padding:22px;">
+              <h3 class="panel-card__title" style="margin-bottom:8px;"><svg class="ic" style="color:var(--brand-neon);margin-right:8px;"><use href="#i-target"/></svg>Am I in the zone?</h3>
+              <p class="muted small" style="margin-bottom:16px;color:var(--text-muted);">Share your location to verify if you are within our 15 km Coimbatore Junction service circle.</p>
+              <div class="btn-row" style="display:flex;gap:10px;">
+                <button type="button" class="btn btn--primary btn--sm" id="gps-share"><span>Share my location</span></button>
+                <button type="button" class="btn btn--light btn--sm" id="gps-stop" hidden><span>Stop sharing</span></button>
+              </div>
+              <div class="gps-status" id="gps-status" aria-live="polite" style="margin-top:12px;"></div>
+            </div>
+
+            <div class="panel-card" style="background:var(--bg-input);border:1px solid var(--border-card);border-radius:18px;padding:22px;">
+              <h3 class="panel-card__title" style="margin-bottom:8px;"><svg class="ic" style="color:var(--brand-neon);margin-right:8px;"><use href="#i-van"/></svg>Track a booking</h3>
+              <form class="track-form" id="track-form" style="display:flex;gap:8px;margin-bottom:10px;" novalidate>
+                <label for="track-id" class="sr-only">Booking ID</label>
+                <input id="track-id" class="mono" placeholder="HM-4821" autocomplete="off" spellcheck="false" maxlength="7" style="flex:1;padding:10px 14px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-canvas);color:var(--text-main);font-family:'JetBrains Mono',monospace;" />
+                <button type="submit" class="btn btn--primary btn--sm"><span>Track</span></button>
+              </form>
+              <p class="field-error" id="track-error" aria-live="polite" style="margin:0;font-size:0.82rem;color:var(--err);"></p>
+
+              <div class="tracker" id="tracker" hidden style="margin-top:16px;">
+                <div class="tracker__head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                  <div><span class="muted small" style="color:var(--text-muted);">Booking: </span><b class="mono" id="tr-id" style="color:var(--brand-neon);">HM-4821</b></div>
+                  <span class="status-pill" id="tr-status" style="font-size:0.75rem;padding:3px 10px;border-radius:999px;background:rgba(16,185,129,0.15);color:var(--accent-green);font-weight:800;">Booked</span>
+                </div>
+                <p class="tracker__route" id="tr-route" style="font-size:0.9rem;font-weight:700;margin-bottom:12px;">—</p>
+                <div class="tracker__stats" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center;padding:10px;background:var(--bg-canvas);border-radius:12px;margin-bottom:14px;border:1px solid var(--border-card);">
+                  <div><span style="font-size:0.72rem;color:var(--text-muted);display:block;">ETA</span><b id="tr-eta" style="color:var(--accent-green);font-size:1.05rem;">--</b></div>
+                  <div><span style="font-size:0.72rem;color:var(--text-muted);display:block;">Remaining</span><b id="tr-dist" style="font-size:1.05rem;">--</b></div>
+                  <div><span style="font-size:0.72rem;color:var(--text-muted);display:block;">Speed</span><b id="tr-speed" style="font-size:1.05rem;">--</b></div>
+                </div>
+                <div class="tracker__bar" aria-hidden="true" style="height:4px;background:var(--border-card);border-radius:2px;overflow:hidden;margin-bottom:14px;"><span id="tr-bar" style="display:block;height:100%;background:linear-gradient(90deg,var(--brand-primary),var(--brand-neon));width:0%;"></span></div>
+                <ol class="timeline" id="tr-timeline" style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--text-muted);list-style:none;padding:0;margin-bottom:14px;">
+                  <li>Booked</li><li>Picked</li><li>In Locker</li><li>In Transit</li><li>Delivered</li>
+                </ol>
+                <div class="tracker__otp" id="tr-otp" hidden style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);padding:12px;border-radius:12px;margin-bottom:12px;display:flex;align-items:center;gap:10px;">
+                  <svg class="ic" style="color:var(--accent-gold);flex-shrink:0;"><use href="#i-key"/></svg>
+                  <div><span id="tr-otp-label" style="font-size:0.8rem;color:var(--text-muted);display:block;">Van arrived! Share your handover OTP:</span><b class="mono" id="tr-otp-code" style="color:var(--accent-gold);font-size:1.2rem;"></b></div>
+                </div>
+                <p class="tracker__note muted small" id="tr-note" style="color:var(--text-muted);font-size:0.78rem;text-align:center;">Telemetry updates live from vehicle sensor feed.</p>
+                <div style="margin-top:14px;">
+                  <button type="button" class="btn btn--block btn--whatsapp" id="tr-whatsapp-btn" style="background:#22c55e;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;padding:12px 16px;border:none;cursor:pointer;width:100%;">
+                    <span>📲 Receive Real-Time Map &amp; Alerts on WhatsApp</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Leaflet Interactive Map -->
+          <div class="gps__mapcol">
+            <div class="route-chips" role="group" aria-label="Show a route on the map" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+              <button type="button" class="chip chip--dark" data-route="loop">Junction loop</button>
+              <button type="button" class="chip chip--dark" data-route="airport">Airport line</button>
+              <button type="button" class="chip chip--dark" data-route="campus">Campus line</button>
+            </div>
+            <div class="map-shell" style="position:relative;border-radius:18px;overflow:hidden;background:#05080C;border:1px solid var(--border-card);min-height:500px;box-shadow:var(--card-shadow);">
+              <div class="map" id="map" aria-label="Map of the Coimbatore service zone" role="region" style="width:100%;height:100%;min-height:500px;"></div>
+              <div class="map-placeholder" id="map-placeholder" style="position:absolute;inset:0;background:#05080C;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--brand-neon);z-index:10;"><span class="spinner" aria-hidden="true"></span><p style="color:var(--text-main);">Loading satellite radar map…</p></div>
+              <div class="map-hint" id="map-hint">Click the map to enable scroll-zoom</div>
+              <div class="map-tools" role="toolbar" aria-label="Map tools">
+                <button type="button" class="map-tool" id="mt-follow" aria-pressed="false" title="Follow van"><svg class="ic"><use href="#i-follow"/></svg><span>Follow van</span></button>
+                <button type="button" class="map-tool is-on" id="mt-zone" aria-pressed="true" title="Toggle zone"><svg class="ic"><use href="#i-layers"/></svg><span>Zone</span></button>
+                <button type="button" class="map-tool" id="mt-me" title="Centre on me"><svg class="ic"><use href="#i-target"/></svg><span>Centre on me</span></button>
+              </div>
+              <span class="map-demo" style="position:absolute;bottom:10px;right:10px;background:rgba(0,0,0,0.7);color:var(--brand-neon);padding:4px 8px;border-radius:6px;font-size:0.75rem;font-weight:700;z-index:400;">Live Sensor Feed</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Fleet E-Tags Grid -->
+        <h3 style="margin:36px 0 16px">Active Patrol Fleet &amp; Personnel E-Tags</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:16px;">
+          <!-- Card 1 -->
+          <div style="background:var(--bg-surface-elevated);border:1px solid var(--border-card);border-radius:16px;padding:20px;box-shadow:var(--card-shadow);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <span style="font-weight:800;color:var(--brand-neon);font-size:1.05rem;">🚐 Van HM-01</span>
+              <span style="font-size:10px;background:rgba(34,197,94,0.2);color:#4ade80;border:1px solid rgba(34,197,94,0.4);padding:3px 10px;border-radius:999px;font-weight:700;">● PATROL ACTIVE</span>
+            </div>
+            <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:6px;"><b>E-Tag Beacon:</b> <span class="mono" style="color:var(--brand-neon);">#HM-TAG-VAN01</span></div>
+            <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:6px;"><b>Delivery Person:</b> Capt. R. Kumar (+91 9000000002)</div>
+            <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:14px;"><b>Locker Capacity:</b> <span style="color:var(--accent-green);font-weight:700;">18 / 20 Free</span></div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn--light btn--sm" style="flex:1;text-align:center;" onclick="if(window.HM&&window.HM.gps&&window.HM.gps.showRoute)window.HM.gps.showRoute('loop');">📍 Show Route</button>
+              <a href="https://wa.me/919000000002?text=Hello%20Captain%20Kumar,%20inquiring%20about%20luggage%20lockers%20on%20HM-01..." target="_blank" class="btn btn--sm" style="background:#22c55e;color:#fff;border:none;flex:1;text-align:center;font-weight:700;">📲 WhatsApp</a>
+            </div>
+          </div>
+
+          <!-- Card 2 -->
+          <div style="background:var(--bg-surface-elevated);border:1px solid var(--border-card);border-radius:16px;padding:20px;box-shadow:var(--card-shadow);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <span style="font-weight:800;color:var(--brand-neon);font-size:1.05rem;">🛺 Auto HM-A2</span>
+              <span style="font-size:10px;background:rgba(34,197,94,0.2);color:#4ade80;border:1px solid rgba(34,197,94,0.4);padding:3px 10px;border-radius:999px;font-weight:700;">● PATROL ACTIVE</span>
+            </div>
+            <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:6px;"><b>E-Tag Beacon:</b> <span class="mono" style="color:var(--brand-neon);">#HM-TAG-AUTO02</span></div>
+            <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:6px;"><b>Delivery Person:</b> Capt. S. Priya (+91 9000000003)</div>
+            <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:14px;"><b>Locker Capacity:</b> <span style="color:var(--accent-green);font-weight:700;">6 / 8 Free</span></div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn--light btn--sm" style="flex:1;text-align:center;" onclick="if(window.HM&&window.HM.gps&&window.HM.gps.showRoute)window.HM.gps.showRoute('airport');">📍 Show Route</button>
+              <a href="https://wa.me/919000000003?text=Hello%20Captain%20Priya,%20inquiring%20about%20luggage%20lockers%20on%20HM-A2..." target="_blank" class="btn btn--sm" style="background:#22c55e;color:#fff;border:none;flex:1;text-align:center;font-weight:700;">📲 WhatsApp</a>
+            </div>
+          </div>
+
+          <!-- Card 3 -->
+          <div style="background:var(--bg-surface-elevated);border:1px solid var(--border-card);border-radius:16px;padding:20px;box-shadow:var(--card-shadow);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <span style="font-weight:800;color:var(--brand-neon);font-size:1.05rem;">🏍️ Bike HM-B4</span>
+              <span style="font-size:10px;background:rgba(34,197,94,0.2);color:#4ade80;border:1px solid rgba(34,197,94,0.4);padding:3px 10px;border-radius:999px;font-weight:700;">● EXPRESS READY</span>
+            </div>
+            <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:6px;"><b>E-Tag Beacon:</b> <span class="mono" style="color:var(--brand-neon);">#HM-TAG-BIKE04</span></div>
+            <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:6px;"><b>Delivery Person:</b> Rapid Courier Escort</div>
+            <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:14px;"><b>Locker Capacity:</b> <span style="color:var(--accent-green);font-weight:700;">2 / 2 Free</span></div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn--light btn--sm" style="flex:1;text-align:center;" onclick="if(window.HM&&window.HM.gps&&window.HM.gps.showRoute)window.HM.gps.showRoute('campus');">📍 Show Route</button>
+              <a href="https://wa.me/919000000003?text=Hello,%20inquiring%20about%20express%20bike%20luggage%20delivery..." target="_blank" class="btn btn--sm" style="background:#22c55e;color:#fff;border:none;flex:1;text-align:center;font-weight:700;">📲 WhatsApp</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANEL 4: SAFETY & SUPPORT -->
+    <section class="dash-panel" id="tab-support">
+      <div class="grid-2">
+        <div class="dash-card">
+          <h2 style="margin-bottom:8px">HoldMate Protection Shield</h2>
+          <p class="muted small" style="margin-bottom:24px;color:var(--text-muted);">Zero-compromise security for your luggage and peace of mind.</p>
+
+          <div class="support-card">
+            <span style="font-size:2.2rem;">🛡️</span>
+            <div>
+              <b style="font-size:1.05rem;color:var(--brand-neon);display:block;margin-bottom:3px;">₹10,000 Complimentary Guarantee</b>
+              <p class="muted small" style="margin:0;color:var(--text-muted);">Every bag stored with HoldMate is covered up to ₹10,000 against tampering or loss.</p>
+            </div>
+          </div>
+
+          <div class="support-card">
+            <span style="font-size:2.2rem;">🔒</span>
+            <div>
+              <b style="font-size:1.05rem;color:var(--accent-green);display:block;margin-bottom:3px;">Tamper-Evident Security Seals</b>
+              <p class="muted small" style="margin:0;color:var(--text-muted);">Bags cannot be opened without breaking the numbered physical seal.</p>
+            </div>
+          </div>
+
+          <div class="support-card">
+            <span style="font-size:2.2rem;">📜</span>
+            <div>
+              <b style="font-size:1.05rem;color:var(--accent-gold);display:block;margin-bottom:3px;">Legal &amp; Carrier Terms</b>
+              <p class="muted small" style="margin:0;color:var(--text-muted);">Compliant with Tamil Nadu transport safety and baggage storage regulations.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="dash-card">
+          <h2 style="margin-bottom:8px">Captain Concierge &amp; Help Desk</h2>
+          <p class="muted small" style="margin-bottom:20px;color:var(--text-muted);">Speak directly with the HoldMate operations dispatch desk.</p>
+
+          <div style="background:var(--bg-input);padding:20px;border-radius:16px;border:1px solid var(--border-card);margin-bottom:20px;">
+            <div style="font-size:0.85rem;color:var(--text-muted);margin-bottom:4px;">Dispatch Control Center:</div>
+            <div style="font-size:1.3rem;font-weight:800;color:var(--text-main);font-family:'JetBrains Mono', monospace;">+91 90000 00001</div>
+            <p class="muted small" style="margin-top:6px;color:var(--text-muted);">Available 24 hours · 7 days a week for transit emergency and baggage rerouting.</p>
+          </div>
+
+          <div style="display:flex;gap:10px;">
+            <a href="tel:9000000001" class="btn btn--primary" style="flex:1;text-align:center;">📞 Call Support</a>
+            <a href="https://wa.me/919000000001?text=HoldMate%20Support%20Request" target="_blank" class="btn" style="background:#22c55e;color:#fff;border:none;flex:1;text-align:center;font-weight:700;">📲 WhatsApp</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/booking.js"></script>
+  <script src="js/gps.js"></script>
+  <script src="js/dashboard.js"></script>
+</body>
+</html>

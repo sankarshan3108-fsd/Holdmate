@@ -84,6 +84,22 @@
       catch (e) { this.set(null); }
       return this.user;
     },
+    async signup(name, email, password, phone, gender) {
+      const d = await HM.api('/auth/signup', {
+        method: 'POST',
+        body: { name, email, password, ...(phone ? { phone } : {}), ...(gender ? { gender } : {}) }
+      });
+      this.set(d.user);
+      return d.user;
+    },
+    async login(identifier, password) {
+      const d = await HM.api('/auth/login', {
+        method: 'POST',
+        body: { identifier, password }
+      });
+      this.set(d.user);
+      return d.user;
+    },
     requestOtp(phone) { return HM.api('/auth/request-otp', { method: 'POST', body: { phone }, silent: true }); },
     async verifyOtp(phone, otp, name) {
       const d = await HM.api('/auth/verify-otp', { method: 'POST', body: { phone, otp, ...(name ? { name } : {}) }, silent: true });

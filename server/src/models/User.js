@@ -1,16 +1,38 @@
 const { Schema, model } = require('mongoose');
+const bcrypt = require('bcryptjs');
 
 const userSchema = new Schema(
   {
     name: { type: String, trim: true, maxlength: 80, default: 'HoldMate customer' },
-    phone: { type: String, required: true, unique: true, match: /^[6-9]\d{9}$/ }, // 10-digit Indian mobile
+    email: { type: String, trim: true, lowercase: true, unique: true, sparse: true },
+    phone: { type: String, trim: true, sparse: true },
+    gender: { type: String, trim: true, default: '' },
+    password: { type: String }, // bcrypt hash
     role: { type: String, enum: ['customer', 'captain', 'admin'], default: 'customer', index: true }
   },
   { timestamps: true }
 );
 
+userSchema.pre('save', async function (next) {
+  if (!this.isModified('password') || !this.password) return next();
+  this.password = await bcrypt.hash(this.password, 10);
+  next();
+});
+
+userSchema.methods.comparePassword = async function (candidatePassword) {
+  if (!this.password) return false;
+  return bcrypt.compare(candidatePassword, this.password);
+};
+
 userSchema.methods.toPublic = function toPublic() {
-  return { id: this._id, name: this.name, phone: this.phone, role: this.role };
+  return {
+    id: this._id,
+    name: this.name,
+    email: this.email,
+    phone: this.phone,
+    gender: this.gender || '',
+    role: this.role
+  };
 };
 
 module.exports = model('User', userSchema);

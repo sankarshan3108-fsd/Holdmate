@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" class="theme-dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign In & Register — HoldMate Member Portal</title>
+  <meta name="description" content="Sign in or register to access the HoldMate Member Portal, live van GPS radar, and luggage bookings." />
+  <meta name="theme-color" content="#12A58C" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 44'%3E%3Cpath d='M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z' fill='%230E826F'/%3E%3Cpath d='M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z' fill='%2316B599'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
+
+  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    .auth-page {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow-x: hidden;
+    }
+    .auth-page-nav {
+      height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 var(--gutter);
+      border-bottom: 1px solid var(--line);
+    }
+    .auth-page-body {
+      flex: 1;
+      display: grid;
+      place-items: center;
+      padding: clamp(24px, 4vw, 48px) 16px;
+    }
+    .auth-box {
+      width: 100%;
+      max-width: 480px;
+      padding: clamp(28px, 4vw, 40px);
+      border-radius: 24px;
+      box-shadow: var(--shadow-lg);
+    }
+    [data-theme="dark"] .auth-box {
+      background: #060A10;
+      border: 1px solid rgba(36, 211, 181, 0.25);
+    }
+    [data-theme="light"] .auth-box {
+      background: #FFFFFF;
+      border: 1px solid rgba(13, 122, 104, 0.2);
+    }
+    .auth-page-footer {
+      text-align: center;
+      padding: 20px;
+      font-size: 0.85rem;
+      border-top: 1px solid var(--line);
+    }
+  </style>
+</head>
+<body class="theme-dark" data-theme="dark">
+
+<div class="auth-page">
+  <!-- Nav -->
+  <header class="auth-page-nav">
+    <a href="/" class="logo" aria-label="HoldMate Home">
+      <svg class="logo__mark" viewBox="0 0 54 44" fill="none" aria-hidden="true" style="width:36px;height:30px;">
+        <path d="M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z" fill="#10B981"/>
+        <path d="M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z" fill="#24D3B5"/>
+      </svg>
+      <div style="display:flex;flex-direction:column;line-height:1.1;">
+        <span class="logo__text" style="font-size:1.2rem;">Hold<b class="logo__accent">Mate</b></span>
+        <span class="logo__tagline" style="font-size:0.6rem;">TRAVEL LIGHT. EXPLORE MORE.</span>
+      </div>
+    </a>
+
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle dark and white mode" title="Switch theme">
+        <span class="toggle-icon">🌙</span>
+      </button>
+      <a href="/" class="btn btn--ghost btn--sm"><span>← Back to Home</span></a>
+    </div>
+  </header>
+
+  <!-- Body -->
+  <main class="auth-page-body">
+    <div class="auth-box">
+      <div style="text-align:center;margin-bottom:24px;">
+        <div class="auth-brand-badge" style="margin-bottom:12px;">
+          <span>🔒 SECURE MEMBER ACCESS</span>
+        </div>
+        <h1 class="h3 auth-title" style="margin-bottom:8px;">HoldMate Portal</h1>
+        <p class="auth-sub" style="margin-bottom:0;">Sign in or create your account to view live radar GPS, smart lockers, and active baggage bookings.</p>
+      </div>
+
+      <!-- Auth Tabs -->
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab-btn is-active" id="tab-btn-login" data-auth-tab="login" role="tab" aria-selected="true">
+          <span>Sign In</span>
+        </button>
+        <button type="button" class="auth-tab-btn" id="tab-btn-signup" data-auth-tab="signup" role="tab" aria-selected="false">
+          <span>Create Account</span>
+        </button>
+      </div>
+
+      <!-- Sign In Form -->
+      <form class="auth-form" id="auth-form-login" novalidate>
+        <div class="field">
+          <label for="l-identifier">Email address or Phone number</label>
+          <div class="field__row">
+            <svg class="ic field__ic" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2" stroke="currentColor" fill="none"/><path d="M4 7l8 6 8-6" stroke="currentColor" fill="none"/></svg>
+            <input type="text" id="l-identifier" autocomplete="username" placeholder="name@example.com or 9876543210" required />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="l-password">Password</label>
+          <div class="field__row">
+            <svg class="ic field__ic" viewBox="0 0 24 24"><rect x="4" y="10.5" width="16" height="10" rx="2.5" stroke="currentColor" fill="none"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" stroke="currentColor" fill="none"/></svg>
+            <input type="password" id="l-password" autocomplete="current-password" placeholder="••••••••" required />
+          </div>
+        </div>
+
+        <div class="auth-err" id="auth-err-login" hidden role="alert"></div>
+
+        <button type="submit" class="btn btn--primary btn--block auth-submit-btn" id="btn-submit-login">
+          <span>Sign In &amp; Open Member Portal →</span>
+        </button>
+
+        <p class="auth-switch-text">
+          Don't have an account? <a href="#" data-auth-tab="signup">Create one now</a>
+        </p>
+      </form>
+
+      <!-- Sign Up Form -->
+      <form class="auth-form" id="auth-form-signup" hidden novalidate>
+        <div class="field">
+          <label for="s-name">Full Name</label>
+          <div class="field__row">
+            <svg class="ic field__ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5" stroke="currentColor" fill="none"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" stroke="currentColor" fill="none"/></svg>
+            <input type="text" id="s-name" autocomplete="name" placeholder="e.g. Arun Kumar" required />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="s-email">Email Address</label>
+          <div class="field__row">
+            <svg class="ic field__ic" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2" stroke="currentColor" fill="none"/><path d="M4 7l8 6 8-6" stroke="currentColor" fill="none"/></svg>
+            <input type="email" id="s-email" autocomplete="email" placeholder="name@example.com" required />
+          </div>
+        </div>
+
+        <div class="auth-row-2">
+          <div class="field">
+            <label for="s-gender">Gender</label>
+            <div class="field__row">
+              <select id="s-gender" style="height:100%;width:100%;padding:10px 12px;border:none;background:transparent;color:inherit;outline:none;">
+                <option value="Male" selected>Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+                <option value="Prefer not to say">Prefer not to say</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="s-phone">Mobile Phone</label>
+            <div class="field__row">
+              <svg class="ic field__ic" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5" stroke="currentColor" fill="none"/><path d="M11 18.5h2" stroke="currentColor"/></svg>
+              <input type="tel" id="s-phone" autocomplete="tel" placeholder="98765 43210" required />
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="s-password">Password (min 6 characters)</label>
+          <div class="field__row">
+            <svg class="ic field__ic" viewBox="0 0 24 24"><rect x="4" y="10.5" width="16" height="10" rx="2.5" stroke="currentColor" fill="none"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" stroke="currentColor" fill="none"/></svg>
+            <input type="password" id="s-password" autocomplete="new-password" placeholder="At least 6 characters" minlength="6" required />
+          </div>
+        </div>
+
+        <div class="auth-err" id="auth-err-signup" hidden role="alert"></div>
+
+        <button type="submit" class="btn btn--primary btn--block auth-submit-btn" id="btn-submit-signup">
+          <span>Create Account &amp; Open Portal →</span>
+        </button>
+
+        <p class="auth-switch-text">
+          Already registered? <a href="#" data-auth-tab="login">Sign In instead</a>
+        </p>
+      </form>
+    </div>
+  </main>
+
+  <footer class="auth-page-footer">
+    <p class="muted">HoldMate Coimbatore · 24/7 Tamper-Proof Smart Cloakroom on Wheels</p>
+  </footer>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+</body>
+</html>
+

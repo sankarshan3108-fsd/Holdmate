@@ -383,7 +383,8 @@
   }
 
   if (finePointer && !reduced) {
-    root.classList.add('has-cursor');
+    // Keep native cursor active and visible: do not add has-cursor
+    // root.classList.add('has-cursor');
     ring.appendChild(doc.createElement('i'));
     window.addEventListener('pointermove', (e) => {
       mouse.x = e.clientX; mouse.y = e.clientY;

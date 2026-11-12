@@ -41,7 +41,7 @@
       CONFIG.PLACES.forEach((p) => { const o = document.createElement('option'); o.value = p.name; dl.appendChild(o); });
     }
     return d;
-  }
+  });
 
   /* ==========================================================================
      GEO HELPERS (display & map only — the server re-checks zones and prices)
@@ -105,7 +105,7 @@
     if (i.matches && i.matches('input[list="places"]') && i.dataset.label !== i.value) {
       delete i.dataset.lat; delete i.dataset.lng; delete i.dataset.label;
     }
-  }
+  });
 
   /* ==========================================================================
      SERVER QUOTES
@@ -139,7 +139,7 @@
       b.setAttribute('aria-label', `Digit ${i + 1} of 6`);
       container.appendChild(b);
       return b;
-    }
+    });
     let lastSubmitted = '';
     const value = () => boxes.map((b) => b.value).join('');
     const refresh = () => { boxes.forEach((b) => b.classList.toggle('is-filled', !!b.value)); container.classList.remove('is-invalid'); };
@@ -163,21 +163,21 @@
         refresh();
         if (i < 5) boxes[i + 1].focus();
         check();
-      }
+      });
       b.addEventListener('keydown', (e) => {
         if (e.key === 'Backspace' && !b.value && i > 0) { e.preventDefault(); boxes[i - 1].value = ''; boxes[i - 1].focus(); refresh(); }
         else if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); boxes[i - 1].focus(); }
         else if (e.key === 'ArrowRight' && i < 5) { e.preventDefault(); boxes[i + 1].focus(); }
         else if (e.key === 'Enter') { e.preventDefault(); lastSubmitted = ''; check(); }
-      }
+      });
       b.addEventListener('paste', (e) => {
         const t = ((e.clipboardData || window.clipboardData).getData('text') || '').replace(/\D/g, '');
         if (!t) return;
         e.preventDefault();
         fill(t.length >= 6 ? 0 : i, t.slice(0, 6));
-      }
+      });
       b.addEventListener('focus', () => b.select());
-    }
+    });
     return {
       value,
       clear() { boxes.forEach((b) => { b.value = ''; }); lastSubmitted = ''; refresh(); },
@@ -231,13 +231,17 @@
   /* ==========================================================================
      HERO QUOTE WIDGET
      ========================================================================== */
-  (function quoteWidget() {
+  const quote = (function quoteWidget() {
     const form = $('#quote');
     if (!form) return;
     const tabs = $$('.tab', form);
     const ink = $('.tabs__ink', form);
-    const fromI = $('#q-from'), toI = $('#q-to'), hoursI = $('#q-hours'), bagsI = $('#q-bags'), kgI = $('#q-kg');
-    const toWrap = $('#q-to-wrap');
+    const fromI = $('#q-from') || $('#q-pickup');
+    const toI = $('#q-to') || $('#q-drop');
+    const hoursI = $('#q-hours');
+    const bagsI = $('#q-bags');
+    const kgI = $('#q-kg');
+    const toWrap = $('#q-to-wrap') || $('#field-drop');
     const result = $('#q-result');
     const bookBtn = $('#q-book');
     let tab = 'pickup';
@@ -255,22 +259,27 @@
         const on = b.dataset.tab === t;
         b.classList.toggle('is-active', on);
         b.setAttribute('aria-selected', String(on));
-        if (on) ink.style.transform = `translateX(${i * 100}%)`;
+        if (on && ink) ink.style.transform = `translateX(${i * 100}%)`;
+      });
+      if (toWrap) toWrap.hidden = t !== 'pickup';
+      const fromLbl = $('#q-from-label'); if (fromLbl) fromLbl.textContent = LABELS[t].from;
+      const hoursLbl = $('#q-hours-label'); if (hoursLbl) hoursLbl.textContent = LABELS[t].hours;
+      const bagsLbl = $('#q-bags-label'); if (bagsLbl) bagsLbl.textContent = LABELS[t].bags;
+      if (bagsI && kgI) {
+        if (t === 'events' && +bagsI.value < 20) { bagsI.value = 40; kgI.value = 300; }
+        if (t !== 'events' && +bagsI.value > 20) { bagsI.value = 2; kgI.value = 15; }
       }
-      toWrap.hidden = t !== 'pickup';
-      $('#q-from-label').textContent = LABELS[t].from;
-      $('#q-hours-label').textContent = LABELS[t].hours;
-      $('#q-bags-label').textContent = LABELS[t].bags;
-      if (t === 'events' && +bagsI.value < 20) { bagsI.value = 40; kgI.value = 300; }
-      if (t !== 'events' && +bagsI.value > 20) { bagsI.value = 2; kgI.value = 15; }
       invalidate();
     }
     tabs.forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
-    form.querySelector('.tabs').addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const i = tabs.findIndex((b) => b.dataset.tab === tab);
-      const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
-      setTab(n.dataset.tab); n.focus();
+    const tabsContainer = form.querySelector('.tabs');
+    if (tabsContainer) {
+      tabsContainer.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        const i = tabs.findIndex((b) => b.dataset.tab === tab);
+        const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+        if (n) { setTab(n.dataset.tab); n.focus(); }
+      });
     }
 
     const PRESETS = {
@@ -281,6 +290,7 @@
     };
     $$('[data-preset]', form).forEach((chip) => chip.addEventListener('click', () => {
       const p = PRESETS[chip.dataset.preset];
+      if (!p || !fromI || !toI || !hoursI || !bagsI || !kgI) return;
       $$('[data-preset]', form).forEach((c) => c.classList.toggle('is-active', c === chip));
       if (tab !== 'pickup') setTab('pickup');
       fromI.value = p.from; toI.value = p.to; hoursI.value = String(p.hours); bagsI.value = p.bags; kgI.value = p.kg;
@@ -288,12 +298,13 @@
       estimate();
     }));
 
-    function invalidate() { bookBtn.disabled = true; last = null; }
+    function invalidate() { if (bookBtn) bookBtn.disabled = true; last = null; }
     form.addEventListener('input', invalidate);
     form.addEventListener('change', invalidate);
     form.addEventListener('submit', (e) => { e.preventDefault(); estimate(); });
 
     async function estimate() {
+      if (!fromI || !hoursI || !bagsI || !kgI || !result) return;
       const id = ++reqId;
       const bags = clamp(parseInt(bagsI.value, 10) || 1, 1, 100);
       const kg = clamp(parseFloat(kgI.value) || 1, 1, 1000);
@@ -301,10 +312,10 @@
       bagsI.value = bags; kgI.value = kg;
       result.hidden = false;
       if (!fromI.value.trim()) return show('<p class="qr-warn">Please enter a pickup location, or tap “Use my location”.</p>', fromI);
-      if (tab === 'pickup' && !toI.value.trim()) return show('<p class="qr-warn">Please enter where we should deliver.</p>', toI);
+      if (tab === 'pickup' && (!toI || !toI.value.trim())) return show('<p class="qr-warn">Please enter where we should deliver.</p>', toI);
       result.innerHTML = '<p class="qr-msg">Getting your price…</p>';
       const a = await resolvePlace(fromI);
-      const b = tab === 'pickup' ? await resolvePlace(toI) : null;
+      const b = tab === 'pickup' && toI ? await resolvePlace(toI) : null;
       if (id !== reqId) return;
       if (!a) return show(`<p class="qr-warn">We couldn't find “${esc(fromI.value)}”. Pick a place from the suggestions or use GPS.</p>`, fromI);
       if (tab === 'pickup' && !b) return show(`<p class="qr-warn">We couldn't find “${esc(toI.value)}”. Pick a place from the suggestions or use GPS.</p>`, toI);
@@ -330,17 +341,16 @@
           <p class="qr-price">${inr(q.price.total)}<small>${serviceType === 'events' ? 'event package' : 'estimated'}</small></p>
           <div class="qr-meta"><span>Vehicle <b>${esc(q.vehicle.name)}</b></span>${meta}</div>
         </div>
-
         ${warn ? `<p class="qr-warn">${warn}</p>` : ''}`;
       last = q.zone.allInside ? { from: a, to: b || a, hours, bags, kg, service: serviceType } : null;
-      bookBtn.disabled = !last;
+      if (bookBtn) bookBtn.disabled = !last;
     }
     function show(html, focusEl) {
-      result.innerHTML = html;
-      bookBtn.disabled = true;
+      if (result) result.innerHTML = html;
+      if (bookBtn) bookBtn.disabled = true;
       if (focusEl) focusEl.focus();
     }
-    bookBtn.addEventListener('click', () => { if (last) HM.booking.open(last); });
+    if (bookBtn) bookBtn.addEventListener('click', () => { if (last) HM.booking.open(last); });
     setTab('pickup');
   })();
 
@@ -364,7 +374,7 @@
         b.classList.toggle('is-active', on);
         b.setAttribute('aria-checked', String(on));
         if (on) segInk.style.transform = `translateX(${i * 100}%)`;
-      }
+      });
       update();
     }
     segBtns.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
@@ -374,7 +384,7 @@
       const i = segBtns.findIndex((b) => b.dataset.mode === mode);
       const n = segBtns[(i + (e.key === 'ArrowRight' ? 1 : -1) + 3) % 3];
       setMode(n.dataset.mode); n.focus();
-    }
+    });
 
     function fillTrack(i) { i.style.setProperty('--p', `${((i.value - i.min) / (i.max - i.min)) * 100}%`); }
     function values() {
@@ -437,12 +447,12 @@
       const on = s.dataset.step === String(n);
       s.classList.toggle('is-active', on);
       s.classList.toggle('is-back', on && !!back);
-    }
+    });
     const idx = n === 'otp' ? 2 : n;
     prog.forEach((li, i) => {
       li.classList.toggle('is-active', i + 1 === idx);
       li.classList.toggle('is-done', i + 1 < idx);
-    }
+    });
     $('#bk-title').textContent = n === 3 ? "You're all set" : n === 'otp' ? 'Verify your number' : 'Book a pickup';
     $('.modal__panel', modal).scrollTop = 0;
     setTimeout(() => {
@@ -482,7 +492,7 @@
       f.phone.focus();
       HM.toast('Logged out. Enter your mobile number to book.');
     }
-  }
+  });
 
   HM.booking = {
     async open(pre = {}) {
@@ -507,19 +517,25 @@
     close() { HM.layer.close(modal); }
   };
 
-  /* Every [data-book] button anywhere opens the modal */
-  document.addEventListener('click', (e) => {
+  /* Every [data-book] button: take registered users straight inside to dashboard booking,
+     and unregistered users to register/login first */
+  document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-book]');
     if (!b) return;
     e.preventDefault();
-    const v = b.dataset.book;
-    if (v === 'calc' && calc) {
-      const c = calc.values();
-      HM.booking.open({ hours: c.hours, kg: c.kg, bags: c.bags, service: c.mode });
+
+    const targetUrl = '/dashboard.html#book';
+    const user = (window.HM && window.HM.auth && window.HM.auth.user) || (window.HM && window.HM.auth && (await window.HM.auth.refresh()));
+    if (user) {
+      window.location.href = targetUrl;
     } else {
-      HM.booking.open(v ? { service: v } : {});
+      if (window.HM && window.HM.authModal && window.HM.authModal.open) {
+        window.HM.authModal.open('signup', targetUrl);
+      } else {
+        window.location.href = '/login.html?tab=signup&redirect=' + encodeURIComponent(targetUrl);
+      }
     }
-  }
+  });
   modal.addEventListener('click', (e) => { if (e.target.closest('[data-close-modal]')) HM.booking.close(); });
 
   function invalid(input, on) { const r = input.closest('.field__row, .stepper'); if (r) r.classList.toggle('is-invalid', on); }
@@ -559,7 +575,7 @@
     } finally {
       busy(btn, false);
     }
-  }
+  });
 
   function details() {
     return {
@@ -614,7 +630,7 @@
 
     if (HM.auth.user) createBooking(err, $('#bk-confirm'));
     else startOtp(err);
-  }
+  });
 
   async function startOtp(errEl) {
     const btn = $('#bk-confirm');
@@ -667,7 +683,7 @@
       err.textContent = e.message;
       if (e.resendAt) resendCountdown($('#bk-otp-resend'), e.resendAt);
     }
-  }
+  });
   $('#bk-otp-back').addEventListener('click', () => goStep(2, true));
   $('#bk-otp-verify').addEventListener('click', () => verifyBookingOtp());
 
@@ -717,7 +733,7 @@
           bags: d.bags,
           weightKg: d.weightKg
         }
-      }
+      });
     } catch (e) {
       busy(btn, false);
       if (e.status === 401) { HM.auth.set(null); renderAccountLine(); goStep(2, true); $('#b-err-2').textContent = 'Please verify your number again to book.'; return; }
@@ -738,65 +754,6 @@
     HM.toast(`Booking ${b.bookingId} confirmed.`, 'ok');
   }
 
-  async function triggerPayment(bookingId) {
-    try {
-      HM.toast('Opening Razorpay checkout…', 'info');
-      const order = await HM.api('/payments/create-order', {
-        method: 'POST',
-        body: { bookingId }
-      }
-      if (window.Razorpay) {
-        const rzp = new window.Razorpay({
-          key: order.keyId,
-          amount: order.amount,
-          currency: order.currency,
-          name: 'HoldMate Cloakroom',
-          description: `Booking ${bookingId}`,
-          order_id: order.isTest ? undefined : order.orderId,
-          handler: async function (response) {
-            await HM.api('/payments/verify', {
-              method: 'POST',
-              body: {
-                bookingId,
-                razorpay_order_id: response.razorpay_order_id || order.orderId,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-                method: 'upi'
-              }
-            }
-            HM.toast(`Payment verified for ${bookingId}!`, 'ok');
-            if (state.booking) state.booking.payment = { status: 'paid' };
-            const payBtn = document.getElementById('bd-pay');
-            if (payBtn) payBtn.style.display = 'none';
-            if (document.querySelector('[data-acct-pay]')) openAccount();
-          },
-          prefill: {
-            name: HM.auth.user ? HM.auth.user.name : '',
-            contact: HM.auth.user ? HM.auth.user.phone : ''
-          },
-          theme: { color: '#0B49C6' }
-        }
-        rzp.open();
-      } else {
-        await HM.api('/payments/verify', {
-          method: 'POST',
-          body: {
-            bookingId,
-            razorpay_order_id: order.orderId,
-            razorpay_payment_id: `pay_test_${Date.now()}`,
-            method: 'upi'
-          }
-        }
-        HM.toast(`Payment verified (test mode) for ${bookingId}!`, 'ok');
-        const payBtn = document.getElementById('bd-pay');
-        if (payBtn) payBtn.style.display = 'none';
-        if (document.querySelector('[data-acct-pay]')) openAccount();
-      }
-    } catch (err) {
-      HM.toast(err.message, 'err');
-    }
-  }
-
   /* Confirmation actions */
   $('#bd-copy').addEventListener('click', async () => {
     const id = state.booking && state.booking.bookingId;
@@ -810,19 +767,45 @@
       t.remove();
     }
     HM.toast(ok ? `Copied ${id}` : `Your booking ID is ${id}`, ok ? 'ok' : 'info');
-  }
+  });
   $('#bd-track').addEventListener('click', () => {
     const id = state.booking && state.booking.bookingId;
     HM.booking.close();
-    HM.scrollTo('#gps');
-    if (id && HM.gps) setTimeout(() => HM.gps.track(id), 500);
-  }
+    window.location.href = '/dashboard.html#gps' + (id ? '?id=' + encodeURIComponent(id) : '');
+  });
   const bdPay = document.getElementById('bd-pay');
   if (bdPay) {
     bdPay.addEventListener('click', () => {
       const id = state.booking && state.booking.bookingId;
-      if (id) triggerPayment(id);
-    }
+      if (id) {
+        if (typeof window.payWithRazorpay === 'function') {
+          window.payWithRazorpay(id);
+        } else {
+          HM.toast('Initiating Razorpay for ' + id, 'ok');
+        }
+      }
+    });
+  }
+  const bdWhatsapp = document.getElementById('bd-whatsapp');
+  if (bdWhatsapp) {
+    bdWhatsapp.addEventListener('click', async () => {
+      const b = state.booking;
+      const id = b && b.bookingId;
+      if (!id) return;
+      if (b.whatsappUrl) {
+        window.open(b.whatsappUrl, '_blank');
+        return;
+      }
+      try {
+        HM.toast('Fetching WhatsApp delivery notification...', 'ok');
+        const res = await HM.api(`/bookings/${encodeURIComponent(id)}/whatsapp`);
+        if (res && res.whatsappUrl) {
+          window.open(res.whatsappUrl, '_blank');
+        }
+      } catch (err) {
+        HM.toast('Could not generate WhatsApp notification: ' + err.message, 'err');
+      }
+    });
   }
 
   /* ==========================================================================
@@ -831,10 +814,14 @@
   const hero = (title, text) => `<div class="drawer__hero drawer__hero--sm"><h2 id="drawer-title">${title}</h2><p>${text}</p></div>`;
 
   async function openAccount() {
-    HM.openDrawer(hero('My bookings', 'Loading…') + '<div class="spinner spinner--sm"></div>');
     await HM.auth.ready;
-    if (HM.auth.user) renderBookings();
-    else renderLogin();
+    if (HM.auth.user) {
+      window.location.href = '/dashboard.html';
+    } else if (window.HM && window.HM.authModal && window.HM.authModal.open) {
+      window.HM.authModal.open('login', '/dashboard.html');
+    } else {
+      window.location.href = '/login.html?redirect=/dashboard.html';
+    }
   }
   HM.openAccount = openAccount;
 
@@ -847,13 +834,11 @@
           <p class="field-error" id="a-err-phone" aria-live="polite"></p>
           <button type="submit" class="btn btn--primary btn--block" id="a-send"><span>Send code</span></button>
         </div>
-
         <div id="a-step-code" class="acct-code" hidden>
           <div class="otp-intro">
             <span class="otp-intro__ic"><svg class="ic"><use href="#i-phone"/></svg></span>
             <div><b>Enter the 6-digit code</b><p class="muted small" id="a-code-msg"></p></div>
           </div>
-
           <div class="field"><label for="a-name">Your name (new customers)</label><div class="field__row"><svg class="ic field__ic"><use href="#i-user"/></svg><input id="a-name" autocomplete="name" placeholder="Optional" /></div></div>
           <div class="field"><span class="label" id="a-otp-label">Verification code</span><div class="otp-boxes" id="a-otp-boxes" role="group" aria-labelledby="a-otp-label"></div></div>
           <p class="muted small dev-note" id="a-dev" hidden>Development mode: the code is printed in the server console.</p>
@@ -862,10 +847,8 @@
             <button type="button" class="link-btn small" id="a-resend">Resend code</button>
             <button type="button" class="link-btn small" id="a-change">Change number</button>
           </div>
-
           <button type="button" class="btn btn--primary btn--block" id="a-verify"><span>Verify &amp; log in</span></button>
         </div>
-
       </form>`);
     const q = (sel) => $(sel, body);
     let phone = null;
@@ -905,7 +888,7 @@
       } finally {
         busy(btn, false);
       }
-    }
+    });
 
     q('#a-resend').addEventListener('click', async () => {
       const err = q('#a-err-code');
@@ -922,7 +905,7 @@
         err.textContent = ex.message;
         if (ex.resendAt) resendCountdown(q('#a-resend'), ex.resendAt);
       }
-    }
+    });
 
     q('#a-change').addEventListener('click', () => {
       phone = null;
@@ -931,7 +914,7 @@
       q('#a-step-phone').hidden = false;
       q('#a-err-code').textContent = '';
       q('#a-phone').focus();
-    }
+    });
 
     q('#a-verify').addEventListener('click', () => verify());
 
@@ -986,14 +969,10 @@
           ${b.vehicle ? `<span>${b.vehicle.code}${b.locker ? ' · locker ' + b.locker : ''}</span>` : ''}
           <span><b>${inr(b.price.total)}</b> · ${b.payment.status}</span>
         </div>
-
-        ${b.photos && b.photos.length ? `<div style="display:flex;gap:6px;margin:8px 0;flex-wrap:wrap;">${b.photos.map(p => `<a href="${p}" target="_blank" title="Tamper-evident seal photo"><img src="${p}" style="width:44px;height:44px;border-radius:6px;object-fit:cover;border:1px solid #cbd5e1;" /></a>`).join('')}</div>` : ''}
         <div class="btn-row">
-          ${b.payment && b.payment.status === 'pending' && b.status !== 'cancelled' ? `<button type="button" class="btn btn--primary btn--sm" style="background:#16a34a;border-color:#16a34a;" data-acct-pay="${b.bookingId}"><span>Pay ${inr(b.price.total)}</span></button>` : ''}
           ${b.status !== 'cancelled' ? `<button type="button" class="btn btn--primary btn--sm" data-acct-track="${b.bookingId}"><svg class="ic"><use href="#i-target"/></svg><span>Track</span></button>` : ''}
           ${b.canCancel ? `<button type="button" class="btn btn--ghost-dark btn--sm" data-acct-cancel="${b.bookingId}"><span>Cancel</span></button>` : ''}
         </div>
-
       </article>`).join('');
     HM.openDrawer(`
       ${hero('My bookings', 'Track a booking live, or cancel free of charge up to 1 hour before pickup.')}
@@ -1008,12 +987,6 @@
   document.addEventListener('click', async (e) => {
     const acct = e.target.closest('[data-account]');
     if (acct) { openAccount(); return; }
-
-    const pay = e.target.closest('[data-acct-pay]');
-    if (pay) {
-      triggerPayment(pay.dataset.acctPay);
-      return;
-    }
 
     const tr = e.target.closest('[data-acct-track]');
     if (tr) {
@@ -1043,7 +1016,7 @@
       HM.toast('Logged out.');
       renderLogin();
     }
-  }
+  });
 
   /* Navbar account indicator */
   HM.auth.onChange((u) => {
@@ -1051,6 +1024,6 @@
       b.classList.toggle('is-auth', !!u);
       b.setAttribute('aria-label', u ? `My bookings (logged in as ${u.name})` : 'My bookings');
       b.title = u ? `My bookings · ${u.name}` : 'My bookings';
-    }
-  }
+    });
+  });
 })();
