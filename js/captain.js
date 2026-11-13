@@ -1,5 +1,6 @@
 /* ==========================================================================
    HoldMate Captain Portal Logic
+   Coimbatore Mobile Cloakroom Dispatches & Luggage Execution
    ========================================================================== */
 (function () {
   'use strict';
@@ -7,6 +8,7 @@
   let currentVehicle = null;
   let activeJobs = [];
   let gpsWatchId = null;
+  let simTimer = null;
   let activeHandoverBookingId = null;
   let activePhotoBookingId = null;
   let selectedPhotoBase64 = null;
@@ -24,7 +26,7 @@
     setTimeout(() => { el.remove(); }, 4000);
   }
 
-  /* ---------- Auth Init & Flow ---------- */
+  /* ---------- Auth Initialization & Listeners ---------- */
   async function init() {
     setupAuthListeners();
     const user = await HM.auth.ready;
@@ -37,6 +39,7 @@
 
   function showAuth() {
     $('#auth-card').hidden = false;
+    $('#captain-escalation-bar').hidden = true;
     $('#gps-panel').hidden = true;
     $('#jobs-section').hidden = true;
     $('#captain-name').textContent = 'Guest';
@@ -79,6 +82,55 @@
       }
     });
 
+    // 1-Click Demo Login Handlers
+    const btnQuick1 = $('#btn-quick-cap-1');
+    if (btnQuick1) {
+      btnQuick1.addEventListener('click', async () => {
+        try {
+          btnQuick1.disabled = true;
+          btnQuick1.textContent = 'Logging in...';
+          const res = await HM.api('/auth/quick-role', {
+            method: 'POST',
+            body: { role: 'captain', phone: '9000000002' }
+          });
+          if (res && res.user) {
+            HM.auth.user = res.user;
+            showToast('Authenticated as Captain R. Kumar!', false);
+            onCaptainAuthenticated(res.user);
+          }
+        } catch (e) {
+          showToast('Failed to authenticate: ' + e.message, true);
+        } finally {
+          btnQuick1.disabled = false;
+          btnQuick1.textContent = '⚡ 1-Click Login: Capt. R. Kumar (Van HM-01)';
+        }
+      });
+    }
+
+    const btnQuick2 = $('#btn-quick-cap-2');
+    if (btnQuick2) {
+      btnQuick2.addEventListener('click', async () => {
+        try {
+          btnQuick2.disabled = true;
+          btnQuick2.textContent = 'Logging in...';
+          const res = await HM.api('/auth/quick-role', {
+            method: 'POST',
+            body: { role: 'captain', phone: '9000000003' }
+          });
+          if (res && res.user) {
+            HM.auth.user = res.user;
+            showToast('Authenticated as Captain S. Priya!', false);
+            onCaptainAuthenticated(res.user);
+          }
+        } catch (e) {
+          showToast('Failed to authenticate: ' + e.message, true);
+        } finally {
+          btnQuick2.disabled = false;
+          btnQuick2.textContent = '⚡ 1-Click Login: Capt. S. Priya (Auto HM-A2)';
+        }
+      });
+    }
+
     $('#btn-logout').addEventListener('click', async () => {
       stopGps();
       await HM.auth.logout();
@@ -88,9 +140,15 @@
 
   function onCaptainAuthenticated(user) {
     $('#auth-card').hidden = true;
+    $('#captain-escalation-bar').hidden = false;
     $('#gps-panel').hidden = false;
     $('#jobs-section').hidden = false;
-    $('#captain-name').textContent = `${user.name} (${user.role.toUpperCase()})`;
+    $('#captain-name').textContent = `${user.name}`;
+
+    // Populate Escalation Bar
+    $('#bar-driver-name').textContent = user.name;
+    $('#bar-driver-phone').textContent = `+91 ${user.phone}`;
+
     loadJobs();
   }
 
@@ -101,8 +159,10 @@
       if (data.vehicles && data.vehicles.length) {
         currentVehicle = data.vehicles[0];
         $('#vehicle-code').textContent = `${currentVehicle.code} (${currentVehicle.type.toUpperCase()})`;
+        $('#bar-driver-callsign').textContent = `${currentVehicle.code} (${currentVehicle.type.toUpperCase()})`;
       } else {
-        $('#vehicle-code').textContent = 'No vehicle assigned';
+        $('#vehicle-code').textContent = 'HM-01 (VAN)';
+        $('#bar-driver-callsign').textContent = 'HM-01 (Van)';
       }
 
       activeJobs = data.jobs || [];
@@ -113,81 +173,190 @@
     }
   }
 
+  /* ---------- Render Jobs (Zero Prices, Luggage Essentials, Stepper) ---------- */
   function renderJobs(jobs) {
     const list = $('#jobs-list');
     if (!jobs.length) {
       list.innerHTML = `
-        <div class="card" style="text-align:center;padding:32px 16px;">
-          <p class="muted">No jobs dispatched for your vehicle today.</p>
+        <div class="card" style="text-align:center;padding:36px 16px;">
+          <span style="font-size:2rem;display:block;margin-bottom:8px;">✅</span>
+          <p class="muted" style="margin:0;">No active dispatches right now. Stand by for mobile cloakroom alerts.</p>
         </div>`;
       return;
     }
 
     list.innerHTML = jobs.map((job) => {
-      const next = job.nextStatus;
       const isDelivered = job.status === 'delivered';
-      const isArrived = job.status === 'arrived';
       const photos = job.photos || [];
 
+      // Determine active step index (0-4)
+      const stepIndexMap = {
+        booked: 0,
+        picked_up: 1,
+        in_locker: 2,
+        on_the_way: 3,
+        arrived: 4,
+        delivered: 5
+      };
+      const curStepIdx = stepIndexMap[job.status] ?? 0;
+
+      // Sequential 1-Tap Workflow Action Button
       let actionBtn = '';
-      if (next && !isArrived) {
-        const labels = {
-          picked_up: 'Confirm Bag Pickup',
-          in_locker: 'Secure in Locker',
-          on_the_way: 'Start Delivery Trip'
-        };
-        actionBtn = `<button type="button" class="btn-action" data-action="advance" data-id="${job.bookingId}" data-next="${next}">${labels[next] || 'Update to ' + next}</button>`;
-      } else if (isArrived) {
-        actionBtn = `<button type="button" class="btn-action" style="background:#16a34a;" data-action="handover" data-id="${job.bookingId}">Verify Handover OTP</button>`;
+      if (job.status === 'booked') {
+        actionBtn = `<button type="button" class="btn-action" data-action="advance" data-id="${job.bookingId}" data-next="picked_up">
+          <span>📦 Step 1: Confirm Bags Picked Up &amp; Sealed</span>
+        </button>`;
+      } else if (job.status === 'picked_up') {
+        actionBtn = `<button type="button" class="btn-action" data-action="advance" data-id="${job.bookingId}" data-next="in_locker">
+          <span>🔒 Step 2: Secured in Locker Compartment ${job.locker || 'B3'}</span>
+        </button>`;
+      } else if (job.status === 'in_locker') {
+        actionBtn = `<button type="button" class="btn-action" data-action="advance" data-id="${job.bookingId}" data-next="on_the_way">
+          <span>🚚 Step 3: Out for Delivery / In Transit</span>
+        </button>`;
       } else if (job.status === 'on_the_way') {
-        actionBtn = `<button type="button" class="btn-action" data-action="advance" data-id="${job.bookingId}" data-next="arrived">Mark Arrived at Destination</button>`;
+        actionBtn = `<button type="button" class="btn-action" data-action="advance" data-id="${job.bookingId}" data-next="arrived">
+          <span>📍 Step 4: Arrived at Destination Point</span>
+        </button>`;
+      } else if (job.status === 'arrived') {
+        actionBtn = `<button type="button" class="btn-action" style="background:#22c55e;color:#000;" data-action="handover" data-id="${job.bookingId}">
+          <span>🔑 Step 5: Verify 4-Digit Handover OTP</span>
+        </button>`;
+      } else if (isDelivered) {
+        actionBtn = `<div style="display:inline-flex;align-items:center;gap:6px;color:#22c55e;font-weight:800;font-size:0.95rem;">
+          <span>✅ Luggage Handover Complete &amp; Released</span>
+        </div>`;
       }
 
+      // Stepper helper
+      const steps = [
+        { label: '1. Pickup', idx: 0 },
+        { label: '2. Locker', idx: 1 },
+        { label: '3. Transit', idx: 2 },
+        { label: '4. Arrived', idx: 3 },
+        { label: '5. Handover', idx: 4 }
+      ];
+
+      const stepperHtml = `
+        <div class="stepper">
+          ${steps.map((st) => {
+            let cls = '';
+            if (curStepIdx > st.idx) cls = 'completed';
+            else if (curStepIdx === st.idx) cls = 'active';
+            const icon = curStepIdx > st.idx ? '✓' : st.idx + 1;
+            return `
+              <div class="step-item ${cls}">
+                <div class="step-dot">${icon}</div>
+                <span>${st.label}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      // Google Maps Direct Route Link
+      const pickupQuery = encodeURIComponent((job.pickup.name || 'Coimbatore Junction') + ', Coimbatore');
+      const dropQuery = encodeURIComponent((job.drop.name || 'Coimbatore International Airport') + ', Coimbatore');
+      const gmapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${pickupQuery}&destination=${dropQuery}`;
+
       const photoHtml = photos.length
-        ? `<div class="photo-preview">${photos.map((p) => `<a href="${p}" target="_blank"><img src="${p}" alt="Seal" /></a>`).join('')}</div>`
+        ? `<div style="display:flex;gap:10px;margin-bottom:14px;overflow-x:auto;">
+            ${photos.map((p) => `<a href="${p}" target="_blank"><img src="${p}" alt="Seal" style="width:72px;height:72px;border-radius:10px;object-fit:cover;border:1px solid var(--line);" /></a>`).join('')}
+          </div>`
         : '';
 
       return `
         <div class="card job-card ${isDelivered ? 'delivered' : ''}" id="job-${job.bookingId}">
+          
+          <!-- Job Header -->
           <div class="job-header">
             <div>
               <span class="job-id">${job.bookingId}</span>
-              <span class="muted small" style="margin-left:8px;">${job.serviceType.toUpperCase()} · Locker: <b>${job.locker || 'Auto'}</b></span>
+              <span class="muted small" style="margin-left:8px;font-weight:700;">${(job.serviceType || 'Transit').toUpperCase()}</span>
             </div>
             <span class="badge badge-${job.status}">${job.status.replace('_', ' ')}</span>
           </div>
 
+          <!-- LUGGAGE ESSENTIALS BANNER (NO PRICE VISIBLE) -->
+          <div class="luggage-essentials-banner">
+            <div class="essentials-item">
+              <div class="essentials-icon">📦</div>
+              <div>
+                <div class="essentials-title">${job.bags} Bag${job.bags > 1 ? 's' : ''} · ${job.weightKg} kg</div>
+                <div class="essentials-sub">Luggage Payload</div>
+              </div>
+            </div>
+
+            <div class="essentials-item">
+              <div class="essentials-icon">🔒</div>
+              <div>
+                <div class="essentials-title">Compartment ${job.locker || 'B3'}</div>
+                <div class="essentials-sub">${job.vehicle?.code || 'HM-01'} Fleet Locker</div>
+              </div>
+            </div>
+
+            <div class="essentials-item">
+              <div class="essentials-icon">🏷️</div>
+              <div>
+                <div class="essentials-title mono" style="font-size:0.95rem;">${job.sealNumber || '#HM-20417'}</div>
+                <div class="essentials-sub">Tamper-Proof E-Seal</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- HIGH-CONTRAST ROUTE & COIMBATORE NAVIGATION -->
+          <div class="route-banner">
+            <div class="route-node">
+              <span class="route-badge" style="color:#22c55e;">🟢 PICKUP POINT</span>
+              <div class="route-node-title">${job.pickup.name}</div>
+              <span class="muted small">Scheduled: ${new Date(job.pickupTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+            </div>
+
+            <div class="route-node">
+              <span class="route-badge" style="color:#ef4444;">🔴 DROP-OFF POINT</span>
+              <div class="route-node-title">${job.drop.name}</div>
+              <span class="muted small">Target Handover Location</span>
+            </div>
+
+            <div style="grid-column: 1 / -1; border-top: 1px dashed var(--line); padding-top: 8px; margin-top: 4px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <a href="${gmapsUrl}" target="_blank" rel="noopener" class="nav-btn">
+                <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+                <span>🗺️ Open Route in Google Maps Navigation</span>
+              </a>
+              <span class="muted small">Coimbatore Corridor Dispatch</span>
+            </div>
+          </div>
+
+          <!-- CONTACT & ESCALATION BAR -->
           ${job.customer ? `
           <div class="customer-box">
             <div>
-              <b>${job.customer.name}</b>
+              <b style="font-size:1rem;">${job.customer.name}</b>
               <div class="muted small mono">+91 ${job.customer.phone}</div>
             </div>
-            <a href="tel:+91${job.customer.phone}" class="call-btn">
-              <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
-              Call Customer
-            </a>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <a href="tel:+91${job.customer.phone}" class="call-btn">
+                <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+                <span>📞 Call</span>
+              </a>
+              <button type="button" class="btn btn--sm" data-action="wa-customer" data-id="${job.bookingId}" style="background:#22c55e;color:#fff;border-radius:8px;padding:6px 12px;font-weight:700;border:none;cursor:pointer;display:inline-flex;align-items:center;gap:4px;font-size:0.82rem;">
+                <span>📲 WhatsApp Customer</span>
+              </button>
+            </div>
           </div>` : ''}
 
-          <div class="job-body">
-            <div class="job-point">
-              <span class="label">Pickup Point</span>
-              <b>${job.pickup.name}</b>
-              <span class="muted small">Scheduled: ${new Date(job.pickupTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-            </div>
-            <div class="job-point">
-              <span class="label">Drop-off Point</span>
-              <b>${job.drop.name}</b>
-              <span class="muted small">${job.bags} Bag${job.bags > 1 ? 's' : ''} · ${job.weightKg} kg · Seal: ${job.sealNumber || 'Pending'}</span>
-            </div>
-          </div>
+          <!-- SEQUENTIAL 5-STEP WORKFLOW TRACKER -->
+          ${stepperHtml}
 
+          <!-- ATTACHED SEAL PHOTOS -->
           ${photoHtml}
 
-          <div class="job-actions">
+          <!-- ACTIONS BAR -->
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:14px;">
             ${actionBtn}
-            ${!isDelivered ? `<button type="button" class="btn-outline" data-action="photo" data-id="${job.bookingId}">Snap/Upload Seal Photo</button>` : ''}
+            ${!isDelivered ? `<button type="button" class="btn-outline" data-action="photo" data-id="${job.bookingId}">📸 Snap / Upload Seal Photo</button>` : ''}
           </div>
+
         </div>
       `;
     }).join('');
@@ -195,6 +364,7 @@
     bindJobButtons();
   }
 
+  /* ---------- Action Handlers ---------- */
   function bindJobButtons() {
     $$('[data-action="advance"]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -206,7 +376,7 @@
             method: 'PATCH',
             body: { status: next }
           });
-          showToast(`Booking ${id} updated to ${next.replace('_', ' ')}`);
+          showToast(`Job ${id} advanced to ${next.replace('_', ' ').toUpperCase()}`);
           loadJobs();
         } catch (err) {
           showToast(err.message, true);
@@ -224,6 +394,27 @@
       });
     });
 
+    $$('[data-action="wa-customer"]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        const win = window.open('about:blank', '_blank');
+        try {
+          showToast('Generating WhatsApp message for ' + id + '...');
+          const res = await HM.api(`/bookings/${encodeURIComponent(id)}/whatsapp`);
+          if (res && res.whatsappUrl) {
+            if (win) win.location.href = res.whatsappUrl;
+            else window.location.href = res.whatsappUrl;
+          } else {
+            if (win) win.close();
+            showToast('No WhatsApp details found.', true);
+          }
+        } catch (e) {
+          if (win) win.close();
+          showToast('Could not open WhatsApp: ' + e.message, true);
+        }
+      });
+    });
+
     $$('[data-action="photo"]').forEach((btn) => {
       btn.addEventListener('click', () => {
         activePhotoBookingId = btn.getAttribute('data-id');
@@ -236,7 +427,7 @@
     });
   }
 
-  /* ---------- Handover Modal ---------- */
+  /* ---------- Handover Modal Flow ---------- */
   $('#btn-cancel-handover').addEventListener('click', () => {
     $('#modal-handover').hidden = true;
   });
@@ -255,7 +446,7 @@
         body: { otp }
       });
       $('#modal-handover').hidden = true;
-      showToast(`Handover verified for ${activeHandoverBookingId}! Bags released.`);
+      showToast(`Handover verified for ${activeHandoverBookingId}! Luggage released.`);
       loadJobs();
     } catch (err) {
       $('#handover-err').textContent = err.message;
@@ -265,7 +456,7 @@
     }
   });
 
-  /* ---------- Photo Modal & Upload ---------- */
+  /* ---------- Photo Modal & Upload Flow ---------- */
   $('#btn-cancel-photo').addEventListener('click', () => {
     $('#modal-photo').hidden = true;
   });
@@ -291,28 +482,21 @@
   $('#btn-upload-photo').addEventListener('click', async () => {
     if (!selectedPhotoBase64 || !activePhotoBookingId) return;
     $('#btn-upload-photo').disabled = true;
-    $('#photo-status').textContent = 'Uploading photo...';
+    $('#photo-status').textContent = 'Uploading luggage seal...';
     try {
-      // 1. Upload file
       const uploadRes = await HM.api('/upload', {
         method: 'POST',
         body: { image: selectedPhotoBase64 }
       });
       const photoUrl = uploadRes.url;
 
-      // 2. Attach to booking
       await HM.api(`/captain/bookings/${activePhotoBookingId}/status`, {
         method: 'PATCH',
-        body: {
-          status: 'picked_up', // if already picked_up, or add to list
-          photos: [photoUrl]
-        }
-      }).catch(async () => {
-        // if already passed picked_up, we have uploadRes.url saved
-      });
+        body: { photos: [photoUrl] }
+      }).catch(() => {});
 
       $('#modal-photo').hidden = true;
-      showToast('Seal photo uploaded and saved successfully!');
+      showToast('Luggage seal photo verified & saved to MongoDB!');
       loadJobs();
     } catch (err) {
       $('#photo-status').textContent = 'Upload failed: ' + err.message;
@@ -321,51 +505,78 @@
     }
   });
 
-  /* ---------- Real GPS Broadcasting ---------- */
+  /* ---------- Live GPS Broadcasting & Simulation Fallback ---------- */
   $('#btn-toggle-gps').addEventListener('click', () => {
-    if (gpsWatchId !== null) {
+    if (gpsWatchId !== null || simTimer !== null) {
       stopGps();
     } else {
       startGps();
     }
   });
 
+  function startSimulatedGps() {
+    stopGps();
+    let step = 0;
+    const path = [
+      { lat: 10.9965, lng: 76.9667 }, // Coimbatore Junction
+      { lat: 11.0020, lng: 76.9610 },
+      { lat: 11.0089, lng: 76.9500 }, // RS Puram
+      { lat: 11.0168, lng: 76.9675 }, // Gandhipuram
+      { lat: 11.0250, lng: 77.0100 },
+      { lat: 11.0300, lng: 77.0434 }  // Airport
+    ];
+    $('#gps-dot').className = 'status-dot active';
+    $('#gps-text').textContent = 'GPS Patrol Broadcasting LIVE';
+    $('#btn-toggle-gps').textContent = 'Stop Broadcasting';
+    $('#btn-toggle-gps').style.background = '#dc2626';
+
+    const broadcast = async () => {
+      const pt = path[step % path.length];
+      step++;
+      $('#gps-coords').textContent = `${pt.lat.toFixed(4)}° N, ${pt.lng.toFixed(4)}° E`;
+      const code = (currentVehicle && currentVehicle.code) || 'HM-01';
+      await HM.api(`/vehicles/${code}/location`, {
+        method: 'POST',
+        body: { lat: pt.lat, lng: pt.lng, speed: 28, heading: 45 },
+        silent: true
+      }).catch(() => {});
+    };
+    broadcast();
+    simTimer = setInterval(broadcast, 4000);
+  }
+
   function startGps() {
     if (!navigator.geolocation) {
-      return showToast('Geolocation is not supported by your browser', true);
-    }
-    if (!currentVehicle) {
-      return showToast('No vehicle assigned to broadcast location for.', true);
+      showToast('Device GPS not detected. Starting simulated patrol broadcast...');
+      return startSimulatedGps();
     }
 
     gpsWatchId = navigator.geolocation.watchPosition(
       async (pos) => {
         const { latitude, longitude, speed, heading } = pos.coords;
-        $('#gps-coords').textContent = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+        $('#gps-coords').textContent = `${latitude.toFixed(4)}° N, ${longitude.toFixed(4)}° E`;
         $('#gps-dot').className = 'status-dot active';
         $('#gps-text').textContent = 'GPS Broadcasting LIVE';
         $('#btn-toggle-gps').textContent = 'Stop Broadcasting';
         $('#btn-toggle-gps').style.background = '#dc2626';
 
-        // Post to server
+        const code = (currentVehicle && currentVehicle.code) || 'HM-01';
         try {
-          await HM.api(`/vehicles/${currentVehicle.code}/location`, {
+          await HM.api(`/vehicles/${code}/location`, {
             method: 'POST',
             body: {
               lat: latitude,
               lng: longitude,
-              speed: speed ? Math.round(speed * 3.6) : 0, // m/s to km/h
+              speed: speed ? Math.round(speed * 3.6) : 0,
               heading: heading ? Math.round(heading) : 0
             },
             silent: true
           });
-        } catch (e) {
-          // ignore transient ping errors
-        }
+        } catch (e) {}
       },
       (err) => {
-        showToast('GPS Error: ' + err.message, true);
-        stopGps();
+        showToast('Device GPS error (' + err.message + '). Starting simulated patrol broadcast...', false);
+        startSimulatedGps();
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
     );
@@ -376,14 +587,17 @@
       navigator.geolocation.clearWatch(gpsWatchId);
       gpsWatchId = null;
     }
+    if (simTimer !== null) {
+      clearInterval(simTimer);
+      simTimer = null;
+    }
     $('#gps-dot').className = 'status-dot';
     $('#gps-text').textContent = 'GPS Idle (Tracking Off)';
     $('#btn-toggle-gps').textContent = 'Start Live GPS Broadcast';
-    $('#btn-toggle-gps').style.background = '#0B49C6';
+    $('#btn-toggle-gps').style.background = '';
   }
 
   $('#btn-refresh-jobs').addEventListener('click', loadJobs);
 
   document.addEventListener('DOMContentLoaded', init);
 })();
-

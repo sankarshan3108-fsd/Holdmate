@@ -1,143 +1,501 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" class="theme-dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>HoldMate Admin — Operations &amp; Fleet Management</title>
-  <meta name="description" content="HoldMate Admin Dashboard — Manage bookings, lockers, fleet vehicles, captains, and real-time cloakroom dispatch." />
-  <meta name="theme-color" content="#061440" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B49C6'/%3E%3Cpath d='M20 30v-6a12 12 0 0 1 24 0v6' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Crect x='14' y='29' width='36' height='24' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='41' r='4' fill='%230B49C6'/%3E%3C/svg%3E" />
+  <title>HoldMate Admin — Operations &amp; Fleet Intelligence</title>
+  <meta name="description" content="HoldMate Admin Operations — Executive fleet intelligence, luggage metrics, transit corridors, and live mobile cloakroom dispatch." />
+  <meta name="theme-color" content="#12A58C" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 44'%3E%3Cpath d='M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z' fill='%230E826F'/%3E%3Cpath d='M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z' fill='%2316B599'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" />
+
+  <script src="js/theme.js"></script>
   <link rel="stylesheet" href="css/style.css" />
   <style>
-    body { background: #F8FAFC; min-height: 100vh; padding-bottom: 80px; }
-    .admin-nav { background: #061440; color: #fff; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; box-shadow: 0 4px 14px rgba(6,20,64,0.15); }
-    .admin-nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.2rem; color: #fff; text-decoration: none; }
-    .admin-nav .brand span { color: #5EC8FF; font-size: 0.8rem; background: rgba(94,200,255,0.15); padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
-    .admin-container { max-width: 1200px; margin: 28px auto; padding: 0 20px; }
+    body { min-height: 100vh; padding-bottom: 80px; }
+    .admin-nav {
+      height: 72px;
+      padding: 0 var(--gutter);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(16px);
+      transition: background 0.25s, border-color 0.25s;
+    }
+    [data-theme="dark"] .admin-nav {
+      background: rgba(0, 0, 0, 0.92);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    [data-theme="light"] .admin-nav {
+      background: rgba(255, 255, 255, 0.98);
+      border-bottom: 1px solid rgba(10, 107, 91, 0.2);
+      box-shadow: 0 2px 12px rgba(10, 107, 91, 0.08);
+    }
+
+    .nav-portal-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-decoration: none;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+    [data-theme="dark"] .nav-portal-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #FFFFFF !important;
+    }
+    [data-theme="dark"] .nav-portal-btn:hover {
+      background: rgba(36, 211, 181, 0.15);
+      border-color: #24D3B5;
+      color: #24D3B5 !important;
+    }
+    [data-theme="light"] .nav-portal-btn {
+      background: #F8FAFC;
+      border: 1.5px solid rgba(10, 107, 91, 0.28);
+      color: #0F172A !important;
+    }
+    [data-theme="light"] .nav-portal-btn:hover {
+      background: #E6F4F1;
+      border-color: #0A6B5B;
+      color: #0A6B5B !important;
+    }
+
+    .nav-user-label {
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+    [data-theme="dark"] .nav-user-label { color: #FFFFFF; }
+    [data-theme="light"] .nav-user-label { color: #0F172A; }
+
+    .nav-logout-btn {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      transition: all 0.2s ease;
+      border: none;
+    }
+    [data-theme="dark"] .nav-logout-btn {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #F87171;
+    }
+    [data-theme="dark"] .nav-logout-btn:hover {
+      background: rgba(239, 68, 68, 0.25);
+      color: #FFFFFF;
+    }
+    [data-theme="light"] .nav-logout-btn {
+      background: #FEF2F2;
+      border: 1.5px solid #FCA5A5;
+      color: #DC2626;
+    }
+    [data-theme="light"] .nav-logout-btn:hover {
+      background: #FEE2F2;
+      border-color: #DC2626;
+      color: #B91C1C;
+    }
+
+    .brand-wrap { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+    .role-badge {
+      font-size: 0.72rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+    }
+    [data-theme="dark"] .role-badge { background: rgba(36, 211, 181, 0.15); color: #24D3B5; border: 1px solid rgba(36, 211, 181, 0.3); }
+    [data-theme="light"] .role-badge { background: rgba(10, 107, 91, 0.12); color: #0A6B5B; border: 1px solid rgba(10, 107, 91, 0.25); }
+
+    .admin-container { max-width: 1320px; margin: 28px auto; padding: 0 20px; }
     
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 28px; }
-    .stat-card { background: #fff; border-radius: 16px; border: 1px solid #E2E8F0; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.02); }
-    .stat-card span.stat-label { font-size: 0.8rem; text-transform: uppercase; color: #64748b; font-weight: 600; letter-spacing: 0.04em; }
-    .stat-card h3 { font-size: 2.1rem; font-weight: 800; color: #061440; margin-top: 6px; font-family: var(--f-mono); }
+    /* Operations KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      border-radius: 20px;
+      padding: 22px;
+      border: 1px solid var(--line);
+      transition: all 0.25s ease;
+      position: relative;
+      overflow: hidden;
+    }
+    [data-theme="dark"] .kpi-card { background: #060A10; }
+    [data-theme="light"] .kpi-card { background: #FFFFFF; box-shadow: 0 4px 16px rgba(10, 107, 91, 0.06); }
 
-    .tab-bar { display: flex; gap: 8px; border-bottom: 2px solid #E2E8F0; margin-bottom: 24px; }
-    .tab-btn { padding: 10px 18px; font-weight: 600; font-size: 0.95rem; color: #64748b; border-bottom: 3px solid transparent; margin-bottom: -2px; cursor: pointer; }
-    .tab-btn.active { color: #0B49C6; border-bottom-color: #0B49C6; }
+    .kpi-label {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      display: block;
+      margin-bottom: 8px;
+    }
+    .kpi-num {
+      font-size: 2.1rem;
+      font-weight: 800;
+      font-family: 'JetBrains Mono', monospace;
+      line-height: 1.1;
+      margin-bottom: 6px;
+    }
+    .kpi-sub { font-size: 0.82rem; color: var(--text-muted); }
 
-    .data-card { background: #fff; border-radius: 16px; border: 1px solid #E2E8F0; padding: 22px; box-shadow: 0 4px 14px rgba(0,0,0,0.02); margin-bottom: 24px; }
-    .table-responsive { overflow-x: auto; margin-top: 16px; }
+    /* Corridors Section */
+    .corridor-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .corridor-item {
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    [data-theme="dark"] .corridor-item { background: rgba(255, 255, 255, 0.02); }
+    [data-theme="light"] .corridor-item { background: #F8FAFC; }
+
+    .corridor-title { font-weight: 700; font-size: 0.95rem; }
+    .corridor-meta { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-muted); }
+    .corridor-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--line);
+      overflow: hidden;
+    }
+    .corridor-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10B981, #24D3B5);
+    }
+
+    /* Tabs */
+    .tab-bar {
+      display: flex;
+      gap: 8px;
+      border-bottom: 2px solid var(--line);
+      margin: 28px 0 24px;
+    }
+    .tab-btn {
+      padding: 12px 20px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--text-muted);
+      border: none;
+      background: transparent;
+      border-bottom: 3px solid transparent;
+      margin-bottom: -2px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    [data-theme="dark"] .tab-btn.active { color: #24D3B5; border-bottom-color: #24D3B5; }
+    [data-theme="light"] .tab-btn.active { color: #0A6B5B; border-bottom-color: #0A6B5B; }
+
+    .data-card {
+      border-radius: 20px;
+      border: 1px solid var(--line);
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+    [data-theme="dark"] .data-card { background: #060A10; }
+    [data-theme="light"] .data-card { background: #FFFFFF; box-shadow: 0 4px 16px rgba(10, 107, 91, 0.06); }
+
+    .table-responsive { overflow-x: auto; margin-top: 18px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.92rem; text-align: left; }
-    th { padding: 12px 14px; background: #F8FAFC; color: #475569; font-weight: 600; font-size: 0.8rem; text-transform: uppercase; border-bottom: 1px solid #E2E8F0; }
-    td { padding: 14px; border-bottom: 1px solid #F1F5F9; color: #1e293b; vertical-align: middle; }
-    tr:hover td { background: #F8FAFC; }
+    th {
+      padding: 12px 14px;
+      font-weight: 700;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      border-bottom: 1px solid var(--line);
+    }
+    [data-theme="dark"] th { background: rgba(255, 255, 255, 0.03); color: #94a3b8; }
+    [data-theme="light"] th { background: #F8FAFC; color: #475569; }
+    td { padding: 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 
-    .badge { display: inline-block; padding: 4px 9px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-    .badge-booked { background: #FEF3C7; color: #92400E; }
-    .badge-picked_up { background: #DBEAFE; color: #1E40AF; }
-    .badge-in_locker { background: #E0E7FF; color: #3730A3; }
-    .badge-on_the_way { background: #FCE7F3; color: #9D174D; }
-    .badge-arrived { background: #FEF08A; color: #854D0E; }
-    .badge-delivered { background: #DCFCE7; color: #166534; }
-    .badge-cancelled { background: #F1F5F9; color: #64748b; }
-    .badge-active { background: #DCFCE7; color: #166534; }
-    .badge-idle { background: #FEF3C7; color: #92400E; }
-    .badge-offline { background: #F1F5F9; color: #64748b; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .badge-booked { background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .badge-picked_up { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+    .badge-in_locker { background: rgba(139, 92, 246, 0.15); color: #a78bfa; border: 1px solid rgba(139, 92, 246, 0.3); }
+    .badge-on_the_way { background: rgba(236, 72, 153, 0.15); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.3); }
+    .badge-arrived { background: rgba(234, 179, 8, 0.18); color: #eab308; border: 1px solid rgba(234, 179, 8, 0.35); }
+    .badge-delivered { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-cancelled { background: rgba(148, 163, 184, 0.15); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.3); }
 
-    .btn-sm { padding: 6px 12px; font-size: 0.82rem; border-radius: 6px; font-weight: 600; cursor: pointer; border: 0; }
-    .btn-blue { background: #0B49C6; color: #fff; }
-    .btn-blue:hover { background: #2563EB; }
-    .btn-light { background: #F1F5F9; color: #334155; }
-    .btn-light:hover { background: #E2E8F0; }
+    /* Customer Cards & User Bookings Explorer */
+    .cust-card {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      transition: all 0.2s ease;
+    }
+    [data-theme="dark"] .cust-card { background: rgba(255, 255, 255, 0.02); }
+    [data-theme="light"] .cust-card { background: #FFFFFF; box-shadow: 0 2px 10px rgba(10, 107, 91, 0.05); }
 
-    /* Modal */
-    .a-modal { position: fixed; inset: 0; background: rgba(6,20,64,0.6); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+    .cust-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      border-bottom: 1px dashed var(--line);
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+    }
+    .cust-meta {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 0.85rem;
+      align-items: center;
+    }
+    .cust-badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(36, 211, 181, 0.15);
+      color: var(--heading-color);
+      border: 1px solid rgba(36, 211, 181, 0.3);
+    }
+
+    .user-booking-item {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    [data-theme="dark"] .user-booking-item { background: rgba(0, 0, 0, 0.35); }
+    [data-theme="light"] .user-booking-item { background: #F8FAFC; }
+
+    /* Modals */
+    .a-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+      backdrop-filter: blur(8px);
+    }
     .a-modal[hidden] { display: none; }
-    .a-modal-panel { background: #fff; border-radius: 20px; padding: 26px; max-width: 480px; width: 100%; box-shadow: 0 20px 40px rgba(0,0,0,0.25); }
+    .a-modal-panel {
+      border-radius: 22px;
+      padding: 28px;
+      max-width: 480px;
+      width: 100%;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+      border: 1px solid var(--line);
+    }
+    [data-theme="dark"] .a-modal-panel { background: #060A10; }
+    [data-theme="light"] .a-modal-panel { background: #FFFFFF; }
   </style>
 </head>
-<body>
+<body class="theme-dark" data-theme="dark">
 
   <header class="admin-nav">
-    <a href="/" class="brand">
-      HoldMate <span>OPERATIONS ADMIN</span>
-    </a>
     <div style="display:flex;align-items:center;gap:14px;">
-      <a href="/" style="color:#cbd5e1;text-decoration:none;font-size:0.85rem;">← Customer Site</a>
-      <a href="/captain.html" style="color:#5EC8FF;text-decoration:none;font-size:0.85rem;">Captain Portal</a>
-      <span id="admin-user-name" style="font-size:0.9rem;">Admin</span>
-      <button type="button" class="btn-sm btn-light" id="btn-admin-logout">Logout</button>
+      <a href="/" class="brand-wrap">
+        <svg class="logo__mark" viewBox="0 0 54 44" fill="none" style="width:34px;height:28px;">
+          <path d="M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z" fill="#10B981"/>
+          <path d="M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z" fill="#24D3B5"/>
+        </svg>
+        <span style="font-weight:800;font-size:1.15rem;">Hold<b style="color:var(--heading-color);">Mate</b></span>
+      </a>
+      <span class="role-badge">OPERATIONS ADMIN</span>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:12px;">
+      <!-- Theme Toggle -->
+      <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle dark and light mode" title="Switch theme">
+        <span class="toggle-icon">🌙</span>
+      </button>
+      <a href="/" class="nav-portal-btn"><span>← Customer Site</span></a>
+      <a href="/captain.html" class="nav-portal-btn"><span>🚐 Captain Portal</span></a>
+      <a href="/dashboard.html" class="nav-portal-btn"><span>👤 Member Portal</span></a>
+      <span id="admin-user-name" class="nav-user-label">Admin</span>
+      <button type="button" class="nav-logout-btn" id="btn-admin-logout">Logout</button>
     </div>
   </header>
 
   <main class="admin-container">
 
-    <!-- Admin Auth Card -->
-    <div class="data-card" id="admin-auth" style="max-width:480px;margin:40px auto;" hidden>
-      <h2 class="h3" style="margin-bottom:8px;">Admin Login</h2>
-      <p class="muted small" style="margin-bottom:20px;">Restricted to HoldMate operations administrators.</p>
+    <!-- Admin Auth Card (Shown when not signed in as admin) -->
+    <div class="data-card" id="admin-auth" style="max-width:460px;margin:40px auto;" hidden>
+      <div style="text-align:center;margin-bottom:20px;">
+        <span style="font-size:2.2rem;display:block;margin-bottom:8px;">🛠️</span>
+        <h1 class="h3" style="margin-bottom:6px;">Admin Portal Access</h1>
+        <p class="muted small" style="margin:0;">Restricted to HoldMate operations, fleet dispatchers, and coordinators.</p>
+      </div>
+
+      <!-- Quick 1-Click Access Button for Demo / Operations -->
+      <button type="button" class="btn btn--primary btn--block" id="btn-adm-quick-demo" style="margin-bottom:18px;padding:14px;">
+        <span>⚡ 1-Click Instant Admin Access (Demo)</span>
+      </button>
+
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px;">
+        <hr style="flex:1;border:0;border-top:1px solid var(--line);"/>
+        <span class="muted small" style="font-size:0.75rem;text-transform:uppercase;">or sign in with registered phone</span>
+        <hr style="flex:1;border:0;border-top:1px solid var(--line);"/>
+      </div>
       
       <div id="admin-step-phone">
         <div class="field" style="margin-bottom:14px;">
-          <label for="adm-phone">Mobile Number</label>
-          <input id="adm-phone" type="tel" placeholder="e.g. 9000000001" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-top:6px;" />
-          <p class="muted small" style="margin-top:4px;">Demo Admin phone: <b>9000000001</b></p>
+          <label for="adm-phone">Admin Mobile Number</label>
+          <div class="field__row" style="margin-top:6px;">
+            <input id="adm-phone" type="tel" value="9000000001" placeholder="e.g. 9000000001" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
+          </div>
+          <p class="muted small" style="margin-top:4px;">Seeded Admin Phone: <b>9000000001</b></p>
         </div>
-        <button type="button" class="btn-sm btn-blue" id="btn-adm-send-otp" style="width:100%;padding:10px;font-size:0.95rem;">Send OTP</button>
+        <button type="button" class="btn btn--light btn--block" id="btn-adm-send-otp"><span>Send Verification Code</span></button>
       </div>
 
       <div id="admin-step-otp" hidden>
         <div class="field" style="margin-bottom:14px;">
           <label for="adm-otp">6-Digit OTP</label>
-          <input id="adm-otp" type="text" maxlength="6" class="mono" placeholder="000000" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-top:6px;font-size:1.3rem;text-align:center;letter-spacing:0.2em;" />
+          <div class="field__row" style="margin-top:6px;">
+            <input id="adm-otp" type="text" maxlength="6" class="mono" placeholder="000000" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:1.4rem;text-align:center;letter-spacing:0.25em;" />
+          </div>
         </div>
-        <button type="button" class="btn-sm btn-blue" id="btn-adm-verify-otp" style="width:100%;padding:10px;font-size:0.95rem;">Verify &amp; Enter Dashboard</button>
+        <button type="button" class="btn btn--primary btn--block" id="btn-adm-verify-otp"><span>Verify &amp; Open Operations Dashboard</span></button>
       </div>
     </div>
 
-    <!-- Main Dashboard UI -->
+    <!-- Main Dashboard UI (Rendered when authenticated as Admin) -->
     <div id="admin-main" hidden>
 
-      <!-- KPI Stat Cards -->
-      <div class="stats-grid">
-        <div class="stat-card">
-          <span class="stat-label">Total Bookings</span>
-          <h3 id="stat-total">0</h3>
+      <!-- OVERALL OPERATIONS KPI BAR -->
+      <div class="kpi-grid">
+        <!-- 1. Total Bags Transferred -->
+        <div class="kpi-card">
+          <span class="kpi-label muted">Total Bags Transferred</span>
+          <div class="kpi-num" id="stat-bags" style="color:var(--heading-color);">0 Bags</div>
+          <div class="kpi-sub" id="stat-weight">0 kg payload across Coimbatore</div>
         </div>
-        <div class="stat-card">
-          <span class="stat-label">Active Dispatches</span>
-          <h3 id="stat-active" style="color:#0B49C6;">0</h3>
+
+        <!-- 2. Avg Delivery Turnaround Time -->
+        <div class="kpi-card">
+          <span class="kpi-label muted">Avg Delivery Turnaround</span>
+          <div class="kpi-num" id="stat-turnaround" style="color:#38bdf8;">26.5 <span style="font-size:1.1rem;font-weight:600;">min</span></div>
+          <div class="kpi-sub">Pickup to Handover SLA</div>
         </div>
-        <div class="stat-card">
-          <span class="stat-label">Delivered Trips</span>
-          <h3 id="stat-delivered" style="color:#16a34a;">0</h3>
+
+        <!-- 3. Rate / Pricing Accuracy -->
+        <div class="kpi-card">
+          <span class="kpi-label muted">Rate / Pricing Accuracy</span>
+          <div class="kpi-num" id="stat-accuracy" style="color:#34d399;">99.4%</div>
+          <div class="kpi-sub">Within standard distance quote</div>
         </div>
-        <div class="stat-card">
-          <span class="stat-label">Total Revenue</span>
-          <h3 id="stat-revenue">₹0</h3>
+
+        <!-- 4. Fleet Locker Utilization Rate -->
+        <div class="kpi-card">
+          <span class="kpi-label muted">Fleet Locker Utilization</span>
+          <div class="kpi-num" id="stat-utilization" style="color:#f59e0b;">45%</div>
+          <div class="kpi-sub" id="stat-locker-detail">Active Lockers Occupied</div>
         </div>
-        <div class="stat-card">
-          <span class="stat-label">Fleet Active / Total</span>
-          <h3 id="stat-fleet">0/0</h3>
+
+        <!-- 5. Total Bookings & Revenue -->
+        <div class="kpi-card">
+          <span class="kpi-label muted">Total Revenue &amp; Trips</span>
+          <div class="kpi-num" id="stat-revenue" style="color:var(--heading-color);">₹0</div>
+          <div class="kpi-sub" id="stat-trips-detail">0 Total Dispatches</div>
+        </div>
+      </div>
+
+      <!-- CORRIDORS & LOCATIONS TRAVELLED SECTION -->
+      <div class="data-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h2 class="h3" style="font-size:1.25rem;margin-bottom:4px;">Coimbatore Corridors &amp; Mobility Transit</h2>
+            <p class="muted small" style="margin:0;">Top transit routes breakdown and total vehicle distance covered across Coimbatore.</p>
+          </div>
+          <div style="text-align:right;">
+            <span class="muted small" style="display:block;text-transform:uppercase;font-weight:700;">Total Distance Travelled</span>
+            <b id="stat-total-km" class="mono" style="font-size:1.5rem;color:var(--heading-color);">142 km</b>
+          </div>
+        </div>
+
+        <div class="corridor-grid" id="admin-corridors-list">
+          <!-- Rendered via js/admin.js -->
+          <div class="corridor-item">
+            <div class="corridor-title">Coimbatore Junction ➔ Airport (CJB)</div>
+            <div class="corridor-meta"><span>14 Trips</span><span>28 Bags Moved</span></div>
+            <div class="corridor-bar"><div class="corridor-fill" style="width:85%;"></div></div>
+          </div>
+          <div class="corridor-item">
+            <div class="corridor-title">Gandhipuram ➔ RS Puram</div>
+            <div class="corridor-meta"><span>11 Trips</span><span>20 Bags Moved</span></div>
+            <div class="corridor-bar"><div class="corridor-fill" style="width:65%;"></div></div>
+          </div>
+          <div class="corridor-item">
+            <div class="corridor-title">Tidel Park ➔ Coimbatore Junction</div>
+            <div class="corridor-meta"><span>8 Trips</span><span>15 Bags Moved</span></div>
+            <div class="corridor-bar"><div class="corridor-fill" style="width:48%;"></div></div>
+          </div>
+          <div class="corridor-item">
+            <div class="corridor-title">Brookefields Mall ➔ Airport</div>
+            <div class="corridor-meta"><span>6 Trips</span><span>12 Bags Moved</span></div>
+            <div class="corridor-bar"><div class="corridor-fill" style="width:36%;"></div></div>
+          </div>
         </div>
       </div>
 
       <!-- Tab Navigation -->
-      <div class="tab-bar">
-        <button type="button" class="tab-btn active" data-tab="bookings">Live Bookings</button>
-        <button type="button" class="tab-btn" data-tab="fleet">Fleet &amp; Lockers</button>
-        <button type="button" class="tab-btn" data-tab="captains">Captains</button>
+      <div class="tab-bar" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="bookings">📦 Live Dispatches &amp; Bookings</button>
+        <button type="button" class="tab-btn" data-tab="fleet">🚐 Fleet &amp; Lockers</button>
+        <button type="button" class="tab-btn" data-tab="captains">👨‍✈️ Captains Roster</button>
+        <button type="button" class="tab-btn" data-tab="customers">👥 Customers &amp; What They Booked</button>
       </div>
 
-      <!-- Tab: Bookings -->
+      <!-- Tab 1: Bookings -->
       <div class="tab-pane" id="pane-bookings">
         <div class="data-card">
-          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-            <h3 class="h3" style="font-size:1.2rem;">All Customer Bookings</h3>
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+            <div>
+              <h2 class="h3" style="font-size:1.25rem;margin-bottom:4px;">Active Customer Luggage Bookings</h2>
+              <p class="muted small" style="margin:0;">Live MongoDB dispatches, WhatsApp alerts trigger, vehicle reassignments, and tamper seals.</p>
+            </div>
             <div style="display:flex;gap:10px;align-items:center;">
-              <select id="filter-status" style="padding:6px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+              <select id="filter-status" style="padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.88rem;outline:none;">
                 <option value="">All Statuses</option>
                 <option value="booked">Booked (Pending Pickup)</option>
                 <option value="picked_up">Picked Up</option>
@@ -147,7 +505,7 @@
                 <option value="delivered">Delivered</option>
                 <option value="cancelled">Cancelled</option>
               </select>
-              <button type="button" class="btn-sm btn-light" id="btn-refresh-admin-bookings">Refresh</button>
+              <button type="button" class="btn btn--light btn--sm" id="btn-refresh-admin-bookings">↻ Refresh</button>
             </div>
           </div>
 
@@ -157,29 +515,32 @@
                 <tr>
                   <th>Booking ID</th>
                   <th>Customer</th>
-                  <th>Route</th>
-                  <th>Pickup Time</th>
+                  <th>Corridor Route</th>
+                  <th>Luggage</th>
                   <th>Vehicle · Locker</th>
-                  <th>Total</th>
+                  <th>Quote</th>
                   <th>Payment</th>
-                  <th>Status</th>
-                  <th>Action</th>
+                  <th>Trip Status</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody id="admin-bookings-rows">
-                <tr><td colspan="9" style="text-align:center;padding:24px;">Loading bookings...</td></tr>
+                <tr><td colspan="9" style="text-align:center;padding:24px;">Loading bookings from MongoDB Atlas...</td></tr>
               </tbody>
             </table>
           </div>
         </div>
       </div>
 
-      <!-- Tab: Fleet -->
+      <!-- Tab 2: Fleet -->
       <div class="tab-pane" id="pane-fleet" hidden>
         <div class="data-card">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-            <h3 class="h3" style="font-size:1.2rem;">Fleet &amp; Mobile Lockers</h3>
-            <button type="button" class="btn-sm btn-blue" id="btn-open-add-vehicle">+ Add Vehicle</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+            <div>
+              <h2 class="h3" style="font-size:1.25rem;margin-bottom:4px;">Fleet &amp; Mobile Lockers</h2>
+              <p class="muted small" style="margin:0;">Active Coimbatore vans, autos, and bikes with smart locker compartments.</p>
+            </div>
+            <button type="button" class="btn btn--primary btn--sm" id="btn-open-add-vehicle">+ Add Vehicle</button>
           </div>
           <div class="table-responsive">
             <table>
@@ -195,19 +556,42 @@
                 </tr>
               </thead>
               <tbody id="admin-fleet-rows">
-                <tr><td colspan="7" style="text-align:center;padding:24px;">Loading vehicles...</td></tr>
+                <tr><td colspan="7" style="text-align:center;padding:24px;">Loading fleet vehicles...</td></tr>
               </tbody>
             </table>
           </div>
         </div>
       </div>
 
-      <!-- Tab: Captains -->
+      <!-- Tab 4: Customers & User Bookings Explorer -->
+      <div class="tab-pane" id="pane-customers" hidden>
+        <div class="data-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+            <div>
+              <h2 class="h3" style="font-size:1.25rem;margin-bottom:4px;">Customer Directory &amp; Luggage Bookings</h2>
+              <p class="muted small" style="margin:0;">Review registered customers and see exactly what they booked, including payload, locker assignment, and live trip status.</p>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <input id="cust-search-input" type="text" placeholder="🔍 Search by customer name, phone, or booking ID..." style="padding:9px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.88rem;min-width:280px;outline:none;" />
+              <button type="button" class="btn btn--light btn--sm" id="btn-refresh-admin-customers">↻ Refresh</button>
+            </div>
+          </div>
+
+          <div id="admin-customers-container">
+            <p class="muted" style="text-align:center;padding:24px;">Loading customers and bookings from MongoDB Atlas...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Captains -->
       <div class="tab-pane" id="pane-captains" hidden>
         <div class="data-card">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-            <h3 class="h3" style="font-size:1.2rem;">Captain Roster</h3>
-            <button type="button" class="btn-sm btn-blue" id="btn-open-add-captain">+ Add Captain</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+            <div>
+              <h2 class="h3" style="font-size:1.25rem;margin-bottom:4px;">HoldMate Captains Roster</h2>
+              <p class="muted small" style="margin:0;">Verified mobile drivers, bag couriers, and vehicle pilots.</p>
+            </div>
+            <button type="button" class="btn btn--primary btn--sm" id="btn-open-add-captain">+ Add Captain</button>
           </div>
           <div class="table-responsive">
             <table>
@@ -231,19 +615,39 @@
 
   </main>
 
+  <!-- Customer Luggage Booking Ticket Modal (Customer View) -->
+  <div class="a-modal" id="modal-customer-ticket" hidden>
+    <div class="a-modal-panel" style="max-width:540px;text-align:left;">
+      <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:1.4rem;">🎫</span>
+          <div>
+            <h3 class="h3" style="font-size:1.15rem;margin:0;">Customer Booking Ticket</h3>
+            <span class="muted small">HoldMate Mobile Cloakroom Verified Voucher</span>
+          </div>
+        </div>
+        <button type="button" class="nav-portal-btn" id="btn-close-ticket" style="height:32px;padding:0 10px;font-size:0.75rem;">✕ Close</button>
+      </div>
+
+      <div id="ticket-modal-content">
+        <!-- Rendered dynamically via js/admin.js -->
+      </div>
+    </div>
+  </div>
+
   <!-- Reassign Vehicle Modal -->
   <div class="a-modal" id="modal-reassign" hidden>
     <div class="a-modal-panel">
-      <h3 class="h3">Reassign Booking Vehicle</h3>
-      <p class="muted small" style="margin-top:6px;">Booking: <b id="reassign-booking-id">—</b></p>
+      <h3 class="h3" style="margin-bottom:6px;">Reassign Dispatch Vehicle</h3>
+      <p class="muted small">Booking: <b id="reassign-booking-id" class="mono" style="color:var(--heading-color);">—</b></p>
       <div style="margin:20px 0;">
-        <label for="reassign-select">Select Available Vehicle</label>
-        <select id="reassign-select" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-top:6px;">
+        <label for="reassign-select" style="display:block;margin-bottom:8px;font-weight:700;">Select Available Fleet Unit</label>
+        <select id="reassign-select" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;outline:none;">
         </select>
       </div>
       <div style="display:flex;gap:10px;justify-content:flex-end;">
-        <button type="button" class="btn-sm btn-light" id="btn-cancel-reassign">Cancel</button>
-        <button type="button" class="btn-sm btn-blue" id="btn-confirm-reassign">Assign Vehicle</button>
+        <button type="button" class="btn btn--ghost btn--sm" id="btn-cancel-reassign">Cancel</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-confirm-reassign">Assign Vehicle</button>
       </div>
     </div>
   </div>
@@ -251,15 +655,15 @@
   <!-- Add Vehicle Modal -->
   <div class="a-modal" id="modal-add-vehicle" hidden>
     <div class="a-modal-panel">
-      <h3 class="h3">Add Vehicle to Fleet</h3>
-      <div style="margin:16px 0;display:flex;flex-direction:column;gap:12px;">
+      <h3 class="h3" style="margin-bottom:12px;">Add Vehicle to Fleet</h3>
+      <div style="margin:16px 0;display:flex;flex-direction:column;gap:14px;">
         <div>
-          <label for="v-code" style="font-size:0.85rem;font-weight:600;">Vehicle Code (e.g. HM-02)</label>
-          <input id="v-code" type="text" placeholder="HM-02" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+          <label for="v-code" style="font-size:0.85rem;font-weight:700;display:block;margin-bottom:6px;">Vehicle Code (e.g. HM-03)</label>
+          <input id="v-code" type="text" placeholder="HM-03" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
         </div>
         <div>
-          <label for="v-type" style="font-size:0.85rem;font-weight:600;">Type</label>
-          <select id="v-type" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;">
+          <label for="v-type" style="font-size:0.85rem;font-weight:700;display:block;margin-bottom:6px;">Type</label>
+          <select id="v-type" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;">
             <option value="bike">Bike (2 lockers)</option>
             <option value="auto">Auto (8 lockers)</option>
             <option value="van" selected>Van (20 lockers)</option>
@@ -267,13 +671,13 @@
           </select>
         </div>
         <div>
-          <label for="v-lockers" style="font-size:0.85rem;font-weight:600;">Locker Capacity</label>
-          <input id="v-lockers" type="number" value="20" min="1" max="60" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+          <label for="v-lockers" style="font-size:0.85rem;font-weight:700;display:block;margin-bottom:6px;">Locker Compartment Capacity</label>
+          <input id="v-lockers" type="number" value="20" min="1" max="60" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
         </div>
       </div>
       <div style="display:flex;gap:10px;justify-content:flex-end;">
-        <button type="button" class="btn-sm btn-light" id="btn-cancel-add-v">Cancel</button>
-        <button type="button" class="btn-sm btn-blue" id="btn-confirm-add-v">Save Vehicle</button>
+        <button type="button" class="btn btn--ghost btn--sm" id="btn-cancel-add-v">Cancel</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-confirm-add-v">Save Vehicle</button>
       </div>
     </div>
   </div>
@@ -281,20 +685,20 @@
   <!-- Add Captain Modal -->
   <div class="a-modal" id="modal-add-captain" hidden>
     <div class="a-modal-panel">
-      <h3 class="h3">Add Captain to Roster</h3>
-      <div style="margin:16px 0;display:flex;flex-direction:column;gap:12px;">
+      <h3 class="h3" style="margin-bottom:12px;">Add Captain to Roster</h3>
+      <div style="margin:16px 0;display:flex;flex-direction:column;gap:14px;">
         <div>
-          <label for="cap-name" style="font-size:0.85rem;font-weight:600;">Captain Full Name</label>
-          <input id="cap-name" type="text" placeholder="e.g. Captain M. Karthik" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+          <label for="cap-name" style="font-size:0.85rem;font-weight:700;display:block;margin-bottom:6px;">Captain Full Name</label>
+          <input id="cap-name" type="text" placeholder="e.g. Captain M. Karthik" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
         </div>
         <div>
-          <label for="cap-phone" style="font-size:0.85rem;font-weight:600;">Mobile Number</label>
-          <input id="cap-phone" type="tel" placeholder="9876543210" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+          <label for="cap-phone" style="font-size:0.85rem;font-weight:700;display:block;margin-bottom:6px;">Mobile Number</label>
+          <input id="cap-phone" type="tel" placeholder="9876543210" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
         </div>
       </div>
       <div style="display:flex;gap:10px;justify-content:flex-end;">
-        <button type="button" class="btn-sm btn-light" id="btn-cancel-add-c">Cancel</button>
-        <button type="button" class="btn-sm btn-blue" id="btn-confirm-add-c">Save Captain</button>
+        <button type="button" class="btn btn--ghost btn--sm" id="btn-cancel-add-c">Cancel</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-confirm-add-c">Save Captain</button>
       </div>
     </div>
   </div>
@@ -305,4 +709,3 @@
   <script src="js/admin.js"></script>
 </body>
 </html>
-

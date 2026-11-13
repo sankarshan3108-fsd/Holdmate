@@ -835,11 +835,12 @@ input, textarea {
 .hero.is-in .hero__line .ch { transform: none; opacity: 1; }
 .hero__brandline { font-family: var(--f-head); font-weight: 600; font-style: italic; font-size: clamp(1.1rem, 2vw, 1.55rem); color: var(--heading-color) !important; max-width: 34ch; line-height: 1.4; letter-spacing: -.01em; }
 .hero__lead { margin: 16px 0 clamp(32px, 4vw, 48px); max-width: 62ch; color: var(--text) !important; font-size: clamp(.98rem, 1.2vw, 1.08rem); }
-.js .hero .hero__brandline, .js .hero .hero__lead, .js .hero .eyebrow, .js .hero .hero__cta-wrap, .js .hero .hero__trust-strip { opacity: 0; transform: translateY(20px); transition: opacity var(--d-slow) var(--ease), transform var(--d-slow) var(--ease); }
+.js .hero .hero__brandline, .js .hero .hero__lead, .js .hero .eyebrow, .js .hero .hero__cta-wrap, .js .hero .hero__ops-wrap, .js .hero .hero__trust-strip { opacity: 0; transform: translateY(20px); transition: opacity var(--d-slow) var(--ease), transform var(--d-slow) var(--ease); }
 .js .hero.is-in .eyebrow { opacity: 1; transform: none; }
 .js .hero.is-in .hero__brandline { opacity: 1; transform: none; transition-delay: .55s; }
 .js .hero.is-in .hero__lead { opacity: 1; transform: none; transition-delay: .7s; }
 .js .hero.is-in .hero__cta-wrap { opacity: 1; transform: none; transition-delay: .7s; }
+.js .hero.is-in .hero__ops-wrap { opacity: 1; transform: none; transition-delay: .78s; }
 .js .hero.is-in .hero__trust-strip { opacity: 1; transform: none; transition-delay: .85s; }
 
 /* Quote widget */
@@ -2676,6 +2677,99 @@ body.theme-light,
   transform: translateY(-1px) !important;
 }
 
+/* 2b. Hero Operations Portals (Admin & Captain) */
+.hero__ops-wrap {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 12px !important;
+  margin-top: 14px !important;
+  margin-bottom: 22px !important;
+  flex-wrap: wrap !important;
+}
+
+.hero__portal-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 8px 18px !important;
+  border-radius: 999px !important;
+  font-size: 0.88rem !important;
+  font-weight: 600 !important;
+  text-decoration: none !important;
+  transition: all 0.25s ease !important;
+}
+
+.hero__portal-btn .ic {
+  width: 15px !important;
+  height: 15px !important;
+  flex-shrink: 0 !important;
+}
+
+.hero__ops-sep {
+  opacity: 0.4;
+  font-size: 0.85rem;
+}
+
+[data-theme="dark"] .hero__portal-btn,
+:root .hero__portal-btn {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(36, 211, 181, 0.3) !important;
+  color: #CBD5E1 !important;
+}
+[data-theme="dark"] .hero__portal-btn span,
+:root .hero__portal-btn span {
+  color: #CBD5E1 !important;
+}
+[data-theme="dark"] .hero__portal-btn .ic,
+:root .hero__portal-btn .ic {
+  color: #24D3B5 !important;
+  stroke: #24D3B5 !important;
+}
+[data-theme="dark"] .hero__portal-btn:hover,
+:root .hero__portal-btn:hover {
+  background: rgba(36, 211, 181, 0.15) !important;
+  border-color: #24D3B5 !important;
+  color: #24D3B5 !important;
+  box-shadow: 0 0 14px rgba(36, 211, 181, 0.3) !important;
+  transform: translateY(-1px) !important;
+}
+[data-theme="dark"] .hero__portal-btn:hover span,
+:root .hero__portal-btn:hover span {
+  color: #24D3B5 !important;
+}
+[data-theme="dark"] .hero__ops-sep,
+:root .hero__ops-sep {
+  color: rgba(255, 255, 255, 0.35) !important;
+}
+
+[data-theme="light"] .hero__portal-btn {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(13, 122, 104, 0.28) !important;
+  color: #334155 !important;
+  box-shadow: 0 2px 8px rgba(10, 107, 91, 0.08) !important;
+}
+[data-theme="light"] .hero__portal-btn span {
+  color: #1e293b !important;
+}
+[data-theme="light"] .hero__portal-btn .ic {
+  color: #0A6B5B !important;
+  stroke: #0A6B5B !important;
+}
+[data-theme="light"] .hero__portal-btn:hover {
+  background: rgba(13, 122, 104, 0.08) !important;
+  border-color: #0A6B5B !important;
+  color: #0A6B5B !important;
+  box-shadow: 0 0 14px rgba(10, 107, 91, 0.2) !important;
+  transform: translateY(-1px) !important;
+}
+[data-theme="light"] .hero__portal-btn:hover span {
+  color: #0A6B5B !important;
+}
+[data-theme="light"] .hero__ops-sep {
+  color: rgba(0, 0, 0, 0.35) !important;
+}
+
 /* 3. Service Type Tabs (.tabs & .tab) */
 .quote .tabs {
   display: grid !important;
@@ -2904,3 +2998,26 @@ body.theme-light,
   background: #FFFFFF !important;
   color: #000000 !important;
 }
+
+/* Global Light Mode Ghost & Secondary Button Visibility Fixes */
+[data-theme="light"] .btn--ghost {
+  color: #0F172A !important;
+  background: #F8FAFC !important;
+  box-shadow: inset 0 0 0 1.5px rgba(10, 107, 91, 0.28) !important;
+}
+[data-theme="light"] .btn--ghost:hover {
+  color: #0A6B5B !important;
+  background: #E6F4F1 !important;
+  box-shadow: inset 0 0 0 2px #0A6B5B !important;
+}
+
+[data-theme="light"] .btn--light {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  box-shadow: inset 0 0 0 1.5px rgba(10, 107, 91, 0.25) !important;
+}
+[data-theme="light"] .btn--light:hover {
+  background: #F1F5F9 !important;
+  color: #0A6B5B !important;
+}
+

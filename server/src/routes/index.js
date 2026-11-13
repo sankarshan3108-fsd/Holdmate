@@ -66,7 +66,8 @@ router.post(
   }),
   a(auth.verifyOtp)
 );
-router.get('/auth/me', optionalAuth, a(auth.me)); // { user: null } when logged out
+router.get('/auth/me', optionalAuth, a(auth.me));
+router.post('/auth/quick-role', validate({ body: z.object({ role: z.string().optional(), phone: z.string().optional() }).passthrough() }), a(auth.quickRole)); // { user: null } when logged out
 router.post('/auth/logout', validate({ body: z.object({}).passthrough() }), a(auth.logout));
 
 /* ---------- Places & pricing ---------- */
@@ -242,5 +243,8 @@ router.patch(
   a(admin.updateCaptain)
 );
 router.delete('/admin/captains/:id', ...adminOnly, validate({ params: objectIdParam }), a(admin.deleteCaptain));
+
+/* ---------- Customers & User Bookings Directory ---------- */
+router.get('/admin/customers', ...adminOnly, validate({ query: empty }), a(admin.listCustomers));
 
 module.exports = router;

@@ -44,9 +44,29 @@ exports.jobs = async (req, res) => {
       $or: [{ status: { $in: svc.ACTIVE } }, { pickupTime: { $gte: start, $lt: end } }]
     }).sort({ pickupTime: 1 })
   );
+
+  // Pure execution view: strictly remove all prices and invoices for drivers
+  const safeJobs = bookings.map((b) => {
+    const v = svc.staffView(b);
+    delete v.price;
+    delete v.payment;
+    return {
+      ...v,
+      nextStatus: svc.NEXT_STATUS[b.status] || null,
+      supportPhone: '9000000001',
+      driverPhone: (req.user && req.user.phone) || '9000000002'
+    };
+  });
+
   res.json({
+    captain: {
+      id: req.user._id,
+      name: req.user.name,
+      phone: req.user.phone || '9000000002',
+      supportPhone: '9000000001'
+    },
     vehicles: vehicles.map((v) => ({ code: v.code, type: v.type })),
-    jobs: bookings.map((b) => ({ ...svc.staffView(b), nextStatus: svc.NEXT_STATUS[b.status] || null }))
+    jobs: safeJobs
   });
 };
 

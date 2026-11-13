@@ -200,6 +200,15 @@
       z-index: 100;
       transition: background 0.3s ease, border-color 0.3s ease;
     }
+    [data-theme="dark"] .dash-nav {
+      background: rgba(0, 0, 0, 0.92);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    [data-theme="light"] .dash-nav {
+      background: rgba(255, 255, 255, 0.98);
+      border-bottom: 1px solid rgba(10, 107, 91, 0.2);
+      box-shadow: 0 2px 12px rgba(10, 107, 91, 0.08);
+    }
     .dash-brand {
       display: flex;
       align-items: center;
@@ -259,17 +268,69 @@
       gap: 12px;
     }
     .dash-nav-link {
-      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 700;
       text-decoration: none;
-      font-size: 0.88rem;
-      font-weight: 600;
-      padding: 6px 12px;
-      border-radius: 8px;
-      transition: all 0.2s;
+      transition: all 0.2s ease;
+      cursor: pointer;
     }
-    .dash-nav-link:hover {
-      color: var(--brand-neon);
-      background: var(--brand-light);
+    [data-theme="dark"] .dash-nav-link {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #FFFFFF !important;
+    }
+    [data-theme="dark"] .dash-nav-link:hover {
+      background: rgba(36, 211, 181, 0.15);
+      border-color: #24D3B5;
+      color: #24D3B5 !important;
+    }
+    [data-theme="light"] .dash-nav-link {
+      background: #F8FAFC;
+      border: 1.5px solid rgba(10, 107, 91, 0.28);
+      color: #0F172A !important;
+    }
+    [data-theme="light"] .dash-nav-link:hover {
+      background: #E6F4F1;
+      border-color: #0A6B5B;
+      color: #0A6B5B !important;
+    }
+
+    .nav-logout-btn {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      transition: all 0.2s ease;
+      border: none;
+    }
+    [data-theme="dark"] .nav-logout-btn {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #F87171;
+    }
+    [data-theme="dark"] .nav-logout-btn:hover {
+      background: rgba(239, 68, 68, 0.25);
+      color: #FFFFFF;
+    }
+    [data-theme="light"] .nav-logout-btn {
+      background: #FEF2F2;
+      border: 1.5px solid #FCA5A5;
+      color: #DC2626;
+    }
+    [data-theme="light"] .nav-logout-btn:hover {
+      background: #FEE2F2;
+      border-color: #DC2626;
+      color: #B91C1C;
     }
 
     /* Theme Switcher Toggle Button */
@@ -1060,9 +1121,7 @@
     </a>
 
     <div class="dash-user">
-      <a href="/" class="dash-nav-link">← Website Home</a>
-      <a href="/captain.html" class="dash-nav-link" style="color:var(--brand-neon);">Captain Portal</a>
-      <a href="/admin.html" class="dash-nav-link" style="color:var(--accent-gold);">Admin</a>
+      <a href="/" class="dash-nav-link"><span>← Website Home</span></a>
 
       <!-- Dark & White Mode Toggle -->
       <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle dark and white mode" title="Switch theme">
@@ -1074,45 +1133,12 @@
         <span class="user-dot"></span>
         <span id="dash-user-name">Member</span>
       </div>
-      <button type="button" class="btn btn--ghost btn--sm" id="btn-dash-logout">Log out</button>
+      <button type="button" class="nav-logout-btn" id="btn-dash-logout">Log out</button>
     </div>
   </header>
 
   <main class="dash-container">
 
-    <!-- KPI / STATS BAR -->
-    <div class="stats-grid">
-      <div class="stat-card">
-        <div class="stat-icon">🎒</div>
-        <div class="stat-info">
-          <div class="num" id="stat-bags">2 Bags (15 kg)</div>
-          <div class="label">Stored Luggage</div>
-        </div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">🔒</div>
-        <div class="stat-info">
-          <div class="num" id="stat-locker">Locker B3 · HM-01</div>
-          <div class="label">Assigned Vehicle</div>
-        </div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">🛡️</div>
-        <div class="stat-info">
-          <div class="num" style="color:var(--accent-green);">₹10,000 Verified</div>
-          <div class="label">Luggage Insurance</div>
-        </div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">💳</div>
-        <div class="stat-info">
-          <div class="num" id="stat-pay" style="color:var(--brand-neon);">Razorpay Active</div>
-          <div class="label">Payment Gateway</div>
-        </div>
-      </div>
-    </div>
-    
-    
     <!-- Hover Slide-out Navigation Sidebar -->
     <aside class="dash-hover-sidebar" id="dash-hover-sidebar" aria-label="Dashboard Navigation Quick Bar">
       <!-- Edge Tab handle visible in idle/collapsed state -->
@@ -1173,14 +1199,6 @@
         </nav>
       </div>
     </aside>
-
-    <!-- Tab Controls -->
-    <div class="dash-tabs">
-      <button type="button" class="dash-tab-btn active" data-tab="my-bookings">📦 My Bookings &amp; Lockers</button>
-      <button type="button" class="dash-tab-btn" data-tab="book">🧳 Book New Locker</button>
-      <button type="button" class="dash-tab-btn" data-tab="gps">📍 Live GPS Fleet Radar</button>
-      <button type="button" class="dash-tab-btn" data-tab="support">🛡️ Safety &amp; Concierge</button>
-    </div>
 
     <!-- PANEL 1: MY BOOKINGS (DEFAULT) -->
     <section class="dash-panel active" id="tab-my-bookings">

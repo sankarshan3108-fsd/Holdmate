@@ -17,6 +17,12 @@
     const userNameEl = document.getElementById('dash-user-name');
     if (userNameEl) userNameEl.textContent = user.name || user.email.split('@')[0];
 
+    const userEmailEl = document.getElementById('dash-user-email');
+    if (userEmailEl && user.email) {
+      userEmailEl.textContent = user.email;
+      userEmailEl.style.display = 'block';
+    }
+
     // Logout
     const btnLogout = document.getElementById('btn-dash-logout');
     if (btnLogout) {
@@ -409,11 +415,11 @@
                   <span>✔ Paid · Razorpay Ref: ${b.payment?.ref || 'pay_online'}</span>
                 </div>
               `}
-              <button type="button" class="btn btn--light btn--sm" onclick="trackBooking('${b.bookingId}')">
+              <button type="button" class="btn btn--light btn--sm" data-track-booking="${b.bookingId}" onclick="window.trackBooking('${b.bookingId}')">
                 <svg class="ic"><use href="#i-target"/></svg>
                 <span>Live GPS Radar</span>
               </button>
-              <button type="button" class="btn btn--sm" onclick="openWhatsAppDelivery('${b.bookingId}')" style="background:#22c55e;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding:8px 14px;border:none;cursor:pointer;">
+              <button type="button" class="btn btn--sm" data-whatsapp-booking="${b.bookingId}" onclick="window.openWhatsAppDelivery('${b.bookingId}', '${b.whatsappUrl || ''}')" style="background:#22c55e;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding:8px 14px;border:none;cursor:pointer;">
                 <span>📲 WhatsApp Delivery &amp; Map</span>
               </button>
             </div>
@@ -426,29 +432,87 @@
     }
 
     // -------------------------------------------------------------
-    // TRACK BOOKING
+    // TRACK BOOKING & WHATSAPP ACTIONS (Global & Popup-Safe)
     // -------------------------------------------------------------
     
-    window.openWhatsAppDelivery = window.openWhatsAppDelivery || async function openWhatsAppDelivery(id) {
+    window.openWhatsAppDelivery = async function openWhatsAppDelivery(id, precomputedUrl) {
+      if (precomputedUrl && precomputedUrl.startsWith('http')) {
+        window.open(precomputedUrl, '_blank');
+        return;
+      }
+
+      // Open new window synchronously on user click to avoid browser popup blockers
+      const win = window.open('about:blank', '_blank');
       try {
-        HM.toast('Fetching WhatsApp delivery notification...', 'ok');
+        if (HM.toast) HM.toast('Fetching WhatsApp delivery notification...', 'ok');
         const res = await HM.api('/bookings/' + encodeURIComponent(id) + '/whatsapp');
         if (res && res.whatsappUrl) {
-          window.open(res.whatsappUrl, '_blank');
+          if (win) {
+            win.location.href = res.whatsappUrl;
+          } else {
+            window.location.href = res.whatsappUrl;
+          }
+        } else {
+          if (win) win.close();
+          if (HM.toast) HM.toast('Could not find WhatsApp details for ' + id, 'err');
         }
       } catch (err) {
-        HM.toast('Could not open WhatsApp for ' + id, 'err');
+        if (win) win.close();
+        if (HM.toast) HM.toast('Could not open WhatsApp for ' + id, 'err');
       }
     };
 
     window.trackBooking = async function trackBooking(id) {
-      const gpsTab = document.querySelector('[data-tab=gps]');
-      if (gpsTab) gpsTab.click();
-      const input = document.getElementById('track-id-input');
-      if (input) input.value = id;
-      const btn = document.getElementById('btn-track-booking');
-      if (btn) btn.click();
+      if (!id) return;
+      // 1. Switch to GPS tab
+      if (typeof window.switchDashboardTab === 'function') {
+        window.switchDashboardTab('gps');
+      } else {
+        const gpsTab = document.querySelector('.dash-tab-btn[data-tab="gps"]') || document.querySelector('[data-tab="gps"]');
+        if (gpsTab) gpsTab.click();
+      }
+
+      // 2. Put ID in real GPS input
+      const trackInput = document.getElementById('track-id');
+      if (trackInput) trackInput.value = id;
+
+      // 3. Trigger tracking in HM.gps
+      if (window.HM && window.HM.gps && typeof window.HM.gps.track === 'function') {
+        try {
+          await window.HM.gps.track(id);
+        } catch (e) {
+          console.error('GPS track error:', e);
+        }
+      } else {
+        const form = document.getElementById('track-form');
+        if (form) {
+          form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        }
+      }
+
+      // 4. Smooth scroll to GPS tracker
+      const gpsSec = document.getElementById('tab-gps');
+      if (gpsSec) {
+        gpsSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     };
+
+    // Delegated click listener for action buttons
+    document.addEventListener('click', (e) => {
+      const trackBtn = e.target.closest('[data-track-booking]');
+      if (trackBtn) {
+        e.preventDefault();
+        window.trackBooking(trackBtn.dataset.trackBooking);
+        return;
+      }
+      const waBtn = e.target.closest('[data-whatsapp-booking]');
+      if (waBtn) {
+        e.preventDefault();
+        const id = waBtn.dataset.whatsappBooking;
+        window.openWhatsAppDelivery(id);
+        return;
+      }
+    });
 
     const btnTrack = document.getElementById('btn-track-booking');
     if (btnTrack) {

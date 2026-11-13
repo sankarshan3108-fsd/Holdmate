@@ -808,15 +808,28 @@
   }
 
   
-  // Global WhatsApp delivery notification opener
-  window.openWhatsAppDelivery = window.openWhatsAppDelivery || async function openWhatsAppDelivery(id) {
+  // Global WhatsApp delivery notification opener (Popup-safe)
+  window.openWhatsAppDelivery = window.openWhatsAppDelivery || async function openWhatsAppDelivery(id, precomputedUrl) {
+    if (precomputedUrl && precomputedUrl.startsWith('http')) {
+      window.open(precomputedUrl, '_blank');
+      return;
+    }
+    const win = window.open('about:blank', '_blank');
     try {
       HM.toast('Fetching WhatsApp delivery notification...', 'ok');
       const res = await HM.api(`/bookings/${encodeURIComponent(id)}/whatsapp`);
       if (res && res.whatsappUrl) {
-        window.open(res.whatsappUrl, '_blank');
+        if (win) {
+          win.location.href = res.whatsappUrl;
+        } else {
+          window.location.href = res.whatsappUrl;
+        }
+      } else {
+        if (win) win.close();
+        HM.toast('Could not open WhatsApp for ' + id, 'err');
       }
     } catch (err) {
+      if (win) win.close();
       HM.toast('Could not open WhatsApp for ' + id, 'err');
     }
   };

@@ -72,8 +72,16 @@ async function findUserByEmailOrPhone(identifier, UserModel) {
 async function createUser(data, UserModel) {
   if (isDbConnected()) {
     try {
-      return await UserModel.create(data);
-    } catch (e) {}
+      const doc = await UserModel.create(data);
+      console.log(`[db] User permanently saved to MongoDB Atlas: ${doc.email} (id: ${doc._id})`);
+      return doc;
+    } catch (e) {
+      console.error('[db] MongoDB create error:', e.message);
+      // If validation or duplicate error, rethrow so controller returns proper error to user
+      if (e.code === 11000 || e.name === 'ValidationError') {
+        throw e;
+      }
+    }
   }
   const hashedPassword = data.password ? await bcrypt.hash(data.password, 10) : undefined;
   const user = {

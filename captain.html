@@ -1,112 +1,519 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" class="theme-dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>HoldMate Captain — Mobile Dispatch &amp; Handover</title>
-  <meta name="description" content="HoldMate Captain Portal — Real GPS tracking, job dispatch, tamper-proof seal capture, and OTP delivery handover." />
-  <meta name="theme-color" content="#061440" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B49C6'/%3E%3Cpath d='M20 30v-6a12 12 0 0 1 24 0v6' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Crect x='14' y='29' width='36' height='24' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='41' r='4' fill='%230B49C6'/%3E%3C/svg%3E" />
+  <meta name="description" content="HoldMate Captain Portal — Luggage essentials, live GPS broadcasting, locker seals, navigation routes, and OTP customer handover in Coimbatore." />
+  <meta name="theme-color" content="#12A58C" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 44'%3E%3Cpath d='M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z' fill='%230E826F'/%3E%3Cpath d='M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z' fill='%2316B599'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" />
+
+  <script src="js/theme.js"></script>
   <link rel="stylesheet" href="css/style.css" />
   <style>
-    body { background: #F3F7FF; min-height: 100vh; padding-bottom: 60px; }
-    .portal-nav { background: #061440; color: #fff; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; box-shadow: 0 4px 12px rgba(6,20,64,0.15); }
-    .portal-nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; color: #fff; text-decoration: none; }
-    .portal-nav .brand span { color: #5EC8FF; font-size: 0.8rem; background: rgba(94,200,255,0.15); padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
-    .portal-nav .user-info { display: flex; align-items: center; gap: 12px; font-size: 0.9rem; }
-    .portal-container { max-width: 800px; margin: 24px auto; padding: 0 16px; }
-    
-    .card { background: #fff; border-radius: 16px; border: 1px solid rgba(6,20,64,0.08); padding: 20px; box-shadow: 0 4px 14px rgba(6,20,64,0.04); margin-bottom: 20px; }
-    .gps-card { border-left: 5px solid #2563EB; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+    body { min-height: 100vh; padding-bottom: 80px; }
+    .portal-nav {
+      height: 72px;
+      padding: 0 var(--gutter);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(16px);
+      transition: background 0.25s, border-color 0.25s;
+    }
+    [data-theme="dark"] .portal-nav {
+      background: rgba(0, 0, 0, 0.92);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    [data-theme="light"] .portal-nav {
+      background: rgba(255, 255, 255, 0.98);
+      border-bottom: 1px solid rgba(10, 107, 91, 0.2);
+      box-shadow: 0 2px 12px rgba(10, 107, 91, 0.08);
+    }
+
+    .nav-portal-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-decoration: none;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+    [data-theme="dark"] .nav-portal-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #FFFFFF !important;
+    }
+    [data-theme="dark"] .nav-portal-btn:hover {
+      background: rgba(36, 211, 181, 0.15);
+      border-color: #24D3B5;
+      color: #24D3B5 !important;
+    }
+    [data-theme="light"] .nav-portal-btn {
+      background: #F8FAFC;
+      border: 1.5px solid rgba(10, 107, 91, 0.28);
+      color: #0F172A !important;
+    }
+    [data-theme="light"] .nav-portal-btn:hover {
+      background: #E6F4F1;
+      border-color: #0A6B5B;
+      color: #0A6B5B !important;
+    }
+
+    .nav-user-label {
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+    [data-theme="dark"] .nav-user-label { color: #FFFFFF; }
+    [data-theme="light"] .nav-user-label { color: #0F172A; }
+
+    .nav-logout-btn {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      transition: all 0.2s ease;
+      border: none;
+    }
+    [data-theme="dark"] .nav-logout-btn {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #F87171;
+    }
+    [data-theme="dark"] .nav-logout-btn:hover {
+      background: rgba(239, 68, 68, 0.25);
+      color: #FFFFFF;
+    }
+    [data-theme="light"] .nav-logout-btn {
+      background: #FEF2F2;
+      border: 1.5px solid #FCA5A5;
+      color: #DC2626;
+    }
+    [data-theme="light"] .nav-logout-btn:hover {
+      background: #FEE2E2;
+      border-color: #DC2626;
+      color: #B91C1C;
+    }
+
+    .brand-wrap { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+    .role-badge {
+      font-size: 0.72rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+    }
+    [data-theme="dark"] .role-badge { background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
+    [data-theme="light"] .role-badge { background: rgba(14, 130, 111, 0.12); color: #0E826F; border: 1px solid rgba(14, 130, 111, 0.25); }
+
+    .portal-container { max-width: 900px; margin: 24px auto; padding: 0 16px; }
+
+    .card {
+      border-radius: 20px;
+      padding: 24px;
+      border: 1px solid var(--line);
+      margin-bottom: 20px;
+    }
+    [data-theme="dark"] .card { background: #060A10; }
+    [data-theme="light"] .card { background: #FFFFFF; box-shadow: 0 4px 16px rgba(10, 107, 91, 0.06); }
+
+    /* Escalation Header Bar */
+    .escalation-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 14px 20px;
+      border-radius: 16px;
+      margin-bottom: 20px;
+      border: 1px solid var(--line);
+    }
+    [data-theme="dark"] .escalation-bar { background: rgba(239, 68, 68, 0.08); border-color: rgba(239, 68, 68, 0.25); }
+    [data-theme="light"] .escalation-bar { background: #FEF2F2; border-color: #FECACA; }
+
+    .btn-hq-escalate {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #dc2626;
+      color: #ffffff !important;
+      font-weight: 800;
+      font-size: 0.88rem;
+      padding: 10px 18px;
+      border-radius: 12px;
+      text-decoration: none;
+      box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .btn-hq-escalate:hover { background: #b91c1c; transform: translateY(-1px); }
+
+    /* GPS Card */
+    .gps-card {
+      border-left: 5px solid #22c55e !important;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
     .gps-status { display: flex; align-items: center; gap: 10px; }
     .status-dot { width: 12px; height: 12px; border-radius: 50%; background: #94a3b8; display: inline-block; }
-    .status-dot.active { background: #16a34a; box-shadow: 0 0 10px #16a34a; animation: pulse 1.8s infinite; }
+    .status-dot.active { background: #22c55e; box-shadow: 0 0 12px #22c55e; animation: pulse 1.8s infinite; }
     @keyframes pulse { 0% { opacity: 0.6; } 50% { opacity: 1; } 100% { opacity: 0.6; } }
 
-    .job-card { position: relative; border-left: 5px solid #0B49C6; margin-bottom: 16px; }
-    .job-card.delivered { border-left-color: #16a34a; opacity: 0.85; }
-    .job-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(6,20,64,0.06); padding-bottom: 12px; margin-bottom: 14px; }
-    .job-id { font-size: 1.25rem; font-weight: 800; font-family: var(--f-mono); color: #061440; }
-    .badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-    .badge-booked { background: #FEF3C7; color: #92400E; }
-    .badge-picked_up { background: #DBEAFE; color: #1E40AF; }
-    .badge-in_locker { background: #E0E7FF; color: #3730A3; }
-    .badge-on_the_way { background: #FCE7F3; color: #9D174D; }
-    .badge-arrived { background: #FEF08A; color: #854D0E; }
-    .badge-delivered { background: #DCFCE7; color: #166534; }
-    
-    .job-body { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; font-size: 0.92rem; margin-bottom: 16px; }
-    @media (max-width: 600px) { .job-body { grid-template-columns: 1fr; } }
-    .job-point { display: flex; flex-direction: column; gap: 4px; }
-    .job-point span.label { font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 600; }
-    .job-point b { color: #061440; }
-    .customer-box { background: #F8FAFC; border: 1px solid #E2E8F0; padding: 12px 14px; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-    .call-btn { background: #16a34a; color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 0.85rem; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
-    .call-btn:hover { background: #15803d; }
-    
-    .photo-preview { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
-    .photo-preview img { width: 70px; height: 70px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1; }
-    
-    .job-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    .btn-action { background: #0B49C6; color: #fff; border: 0; padding: 10px 18px; border-radius: 10px; font-weight: 600; font-size: 0.95rem; cursor: pointer; transition: background 0.2s; }
-    .btn-action:hover { background: #2563EB; }
-    .btn-action:disabled { opacity: 0.6; cursor: not-allowed; }
-    .btn-outline { background: transparent; border: 1px solid #0B49C6; color: #0B49C6; padding: 9px 16px; border-radius: 10px; font-weight: 600; font-size: 0.9rem; cursor: pointer; }
-    .btn-outline:hover { background: #E3EDFF; }
+    /* Job Card */
+    .job-card {
+      position: relative;
+      border-left: 5px solid var(--heading-color);
+      margin-bottom: 22px;
+    }
+    .job-card.delivered { border-left-color: #22c55e; opacity: 0.92; }
+    .job-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .job-id { font-size: 1.25rem; font-weight: 800; font-family: 'JetBrains Mono', monospace; }
+
+    /* Luggage Essentials Banner */
+    .luggage-essentials-banner {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      padding: 16px;
+      border-radius: 14px;
+      margin-bottom: 16px;
+      border: 1px solid var(--line);
+    }
+    [data-theme="dark"] .luggage-essentials-banner { background: rgba(36, 211, 181, 0.05); border-color: rgba(36, 211, 181, 0.2); }
+    [data-theme="light"] .luggage-essentials-banner { background: #F0FDF4; border-color: #BBF7D0; }
+
+    .essentials-item { display: flex; align-items: center; gap: 12px; }
+    .essentials-icon {
+      font-size: 1.6rem;
+      width: 44px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+    }
+    [data-theme="dark"] .essentials-icon { background: rgba(255, 255, 255, 0.06); }
+    [data-theme="light"] .essentials-icon { background: rgba(10, 107, 91, 0.08); }
+    .essentials-title { font-weight: 800; font-size: 1.05rem; line-height: 1.2; }
+    [data-theme="dark"] .essentials-title { color: #FFFFFF; }
+    [data-theme="light"] .essentials-title { color: #0A6B5B; }
+    .essentials-sub { font-size: 0.76rem; text-transform: uppercase; font-weight: 700; letter-spacing: 0.04em; color: var(--text-muted); }
+
+    /* Navigation & Route Banner */
+    .route-banner {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      padding: 16px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      margin-bottom: 16px;
+    }
+    @media (max-width: 600px) { .route-banner { grid-template-columns: 1fr; } }
+    [data-theme="dark"] .route-banner { background: rgba(255, 255, 255, 0.02); }
+    [data-theme="light"] .route-banner { background: #F8FAFC; }
+
+    .route-node { display: flex; flex-direction: column; gap: 4px; }
+    .route-node-title { font-weight: 700; font-size: 1.05rem; }
+    .route-badge { font-size: 0.72rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.05em; display: inline-flex; align-items: center; gap: 4px; }
+
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #38bdf8;
+      text-decoration: none;
+      margin-top: 6px;
+    }
+    .nav-btn:hover { text-decoration: underline; }
+
+    /* Sequential 5-Step Workflow Tracker */
+    .stepper {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      margin: 18px 0;
+      padding: 0 8px;
+    }
+    .stepper::before {
+      content: '';
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      top: 14px;
+      height: 3px;
+      background: var(--line);
+      z-index: 1;
+    }
+    .step-item {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-align: center;
+      color: var(--text-muted);
+    }
+    .step-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--bg-card);
+      border: 2px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.8rem;
+      font-weight: 800;
+    }
+    .step-item.active .step-dot {
+      background: var(--heading-color);
+      color: #000;
+      border-color: var(--heading-color);
+      box-shadow: 0 0 10px rgba(36, 211, 181, 0.5);
+    }
+    .step-item.completed .step-dot {
+      background: #22c55e;
+      color: #fff;
+      border-color: #22c55e;
+    }
+    .step-item.active { color: var(--heading-color); }
+    .step-item.completed { color: #22c55e; }
+
+    .customer-box {
+      border: 1px solid var(--line);
+      padding: 12px 16px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    [data-theme="dark"] .customer-box { background: rgba(255, 255, 255, 0.03); }
+    [data-theme="light"] .customer-box { background: #F8FAFC; }
+
+    .call-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #3b82f6;
+      color: #fff;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-weight: 700;
+      text-decoration: none;
+      font-size: 0.82rem;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .badge-booked { background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .badge-picked_up { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+    .badge-in_locker { background: rgba(139, 92, 246, 0.15); color: #a78bfa; border: 1px solid rgba(139, 92, 246, 0.3); }
+    .badge-on_the_way { background: rgba(236, 72, 153, 0.15); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.3); }
+    .badge-arrived { background: rgba(234, 179, 8, 0.18); color: #eab308; border: 1px solid rgba(234, 179, 8, 0.35); }
+    .badge-delivered { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+
+    .btn-action {
+      background: var(--heading-color);
+      color: #000;
+      font-weight: 800;
+      border: none;
+      padding: 12px 22px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .btn-action:hover { filter: brightness(1.1); transform: translateY(-1px); }
+
+    .btn-outline {
+      background: transparent;
+      color: inherit;
+      border: 1px solid var(--line);
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
 
     /* Modal */
-    .c-modal { position: fixed; inset: 0; background: rgba(6,20,64,0.6); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+    .c-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+      backdrop-filter: blur(8px);
+    }
     .c-modal[hidden] { display: none; }
-    .c-modal-panel { background: #fff; border-radius: 20px; padding: 26px; max-width: 440px; width: 100%; box-shadow: 0 20px 40px rgba(0,0,0,0.25); text-align: center; }
-    .otp-input { width: 100%; font-size: 2.2rem; text-align: center; letter-spacing: 0.4em; font-family: var(--f-mono); padding: 10px; border: 2px solid #2563EB; border-radius: 12px; margin: 20px 0; }
+    .c-modal-panel {
+      border-radius: 22px;
+      padding: 28px;
+      max-width: 440px;
+      width: 100%;
+      text-align: center;
+      border: 1px solid var(--line);
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+    }
+    [data-theme="dark"] .c-modal-panel { background: #060A10; }
+    [data-theme="light"] .c-modal-panel { background: #FFFFFF; }
+
+    .otp-input {
+      width: 100%;
+      font-size: 2.2rem;
+      text-align: center;
+      letter-spacing: 0.4em;
+      font-family: 'JetBrains Mono', monospace;
+      padding: 12px;
+      border: 2px solid var(--heading-color);
+      border-radius: 14px;
+      margin: 20px 0;
+      background: var(--bg-canvas);
+      color: inherit;
+    }
   </style>
 </head>
-<body>
+<body class="theme-dark" data-theme="dark">
 
   <!-- Top Navbar -->
   <header class="portal-nav">
-    <a href="/" class="brand">
-      HoldMate <span>CAPTAIN</span>
-    </a>
-    <div class="user-info">
-      <a href="/" style="color:#cbd5e1;text-decoration:none;font-size:0.85rem;">← Customer Site</a>
-      <a href="/admin.html" style="color:#FDE047;text-decoration:none;font-size:0.85rem;">Admin Portal</a>
-      <span id="captain-name">Loading...</span>
-      <button type="button" class="btn-outline" style="color:#fff;border-color:rgba(255,255,255,0.3);padding:4px 10px;font-size:0.8rem;" id="btn-logout">Logout</button>
+    <div style="display:flex;align-items:center;gap:14px;">
+      <a href="/" class="brand-wrap">
+        <svg class="logo__mark" viewBox="0 0 54 44" fill="none" style="width:34px;height:28px;">
+          <path d="M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z" fill="#10B981"/>
+          <path d="M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z" fill="#24D3B5"/>
+        </svg>
+        <span style="font-weight:800;font-size:1.15rem;">Hold<b style="color:var(--heading-color);">Mate</b></span>
+      </a>
+      <span class="role-badge">CAPTAIN DISPATCH</span>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:12px;">
+      <!-- Theme Toggle -->
+      <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle dark and light mode" title="Switch theme">
+        <span class="toggle-icon">🌙</span>
+      </button>
+      <a href="/" class="nav-portal-btn"><span>← Customer Site</span></a>
+      <span id="captain-name" class="nav-user-label">Loading...</span>
+      <button type="button" class="nav-logout-btn" id="btn-logout">Logout</button>
     </div>
   </header>
 
   <main class="portal-container">
 
     <!-- Auth Card (shown if logged out) -->
-    <div class="card" id="auth-card" hidden>
-      <h2 class="h3" style="margin-bottom:8px;">Captain Verification</h2>
-      <p class="muted small" style="margin-bottom:20px;">Log in with your registered captain phone number to access vehicle dispatch.</p>
+    <div class="card" id="auth-card" style="max-width:480px;margin:40px auto;" hidden>
+      <div style="text-align:center;margin-bottom:20px;">
+        <span style="font-size:2.2rem;display:block;margin-bottom:8px;">👨‍✈️</span>
+        <h1 class="h3" style="margin-bottom:6px;">Captain Verification</h1>
+        <p class="muted small" style="margin:0;">Log in to access assigned mobile cloakroom lockers, luggage handovers, and live GPS route telemetry.</p>
+      </div>
+
+      <!-- Quick 1-Click Captain Login for Demo -->
+      <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px;">
+        <button type="button" class="btn btn--primary btn--block" id="btn-quick-cap-1" style="padding:12px;">
+          <span>⚡ 1-Click Login: Capt. R. Kumar (Van HM-01)</span>
+        </button>
+        <button type="button" class="btn btn--light btn--block" id="btn-quick-cap-2" style="padding:12px;">
+          <span>⚡ 1-Click Login: Capt. S. Priya (Auto HM-A2)</span>
+        </button>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px;">
+        <hr style="flex:1;border:0;border-top:1px solid var(--line);"/>
+        <span class="muted small" style="font-size:0.75rem;text-transform:uppercase;">or sign in with mobile phone</span>
+        <hr style="flex:1;border:0;border-top:1px solid var(--line);"/>
+      </div>
       
       <div id="step-phone">
         <div class="field" style="margin-bottom:14px;">
-          <label for="c-phone">Captain Mobile Number</label>
+          <label for="c-phone">Captain Registered Mobile</label>
           <div class="field__row" style="margin-top:6px;">
-            <input id="c-phone" type="tel" inputmode="tel" placeholder="e.g. 9000000002" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
+            <input id="c-phone" type="tel" inputmode="tel" value="9000000002" placeholder="e.g. 9000000002" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
           </div>
           <p class="muted small" style="margin-top:4px;">Demo Captains: <b>9000000002</b> (Van HM-01) or <b>9000000003</b> (Auto HM-A2)</p>
         </div>
-        <button type="button" class="btn-action" id="btn-send-otp" style="width:100%;">Send Login Code</button>
+        <button type="button" class="btn btn--light btn--block" id="btn-send-otp"><span>Send Login Code</span></button>
       </div>
 
       <div id="step-otp" hidden>
         <div class="field" style="margin-bottom:14px;">
           <label for="c-otp">6-Digit Code</label>
           <div class="field__row" style="margin-top:6px;">
-            <input id="c-otp" type="text" inputmode="numeric" maxlength="6" placeholder="000000" class="mono" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:1.4rem;text-align:center;letter-spacing:0.2em;" />
+            <input id="c-otp" type="text" inputmode="numeric" maxlength="6" placeholder="000000" class="mono" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:1.4rem;text-align:center;letter-spacing:0.25em;background:var(--bg-canvas);color:inherit;" />
           </div>
-          <p class="muted small" id="c-dev-otp" style="margin-top:6px;color:#2563EB;">Code dispatched via Message Central (or check server terminal in dev mode).</p>
+          <p class="muted small" id="c-dev-otp" style="margin-top:6px;color:var(--heading-color);">Dispatched via SMS / Server terminal.</p>
         </div>
-        <button type="button" class="btn-action" id="btn-verify-otp" style="width:100%;">Verify &amp; Enter Portal</button>
+        <button type="button" class="btn btn--primary btn--block" id="btn-verify-otp"><span>Verify &amp; Enter Portal</span></button>
       </div>
+    </div>
+
+    <!-- Active Captain & Escalation Bar -->
+    <div class="escalation-bar" id="captain-escalation-bar" hidden>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span style="font-size:1.5rem;">👨‍✈️</span>
+        <div>
+          <div style="font-weight:800;font-size:0.95rem;">
+            <span id="bar-driver-name">Captain R. Kumar</span> · <span id="bar-driver-phone" class="mono">+91 9000000002</span>
+          </div>
+          <div class="muted small">Vehicle Callsign: <b id="bar-driver-callsign" style="color:var(--heading-color);">HM-01 (Van)</b></div>
+        </div>
+      </div>
+
+      <a href="tel:+919000000001" class="btn-hq-escalate">
+        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+        <span>🚨 Call Operations HQ (+91 9000000001)</span>
+      </a>
     </div>
 
     <!-- Active Vehicle & GPS Transmitter Card -->
@@ -116,23 +523,26 @@
           <span class="status-dot" id="gps-dot"></span>
           <b id="gps-text">GPS Idle (Tracking Off)</b>
         </div>
-        <p class="muted small" style="margin-top:4px;" id="gps-detail">Assigned Vehicle: <b id="vehicle-code">—</b> · Coordinates: <span id="gps-coords">—</span></p>
+        <p class="muted small" style="margin-top:6px;" id="gps-detail">
+          Assigned Fleet Unit: <b id="vehicle-code" style="color:var(--heading-color);">HM-01 (VAN)</b> · 
+          Live Radar: <span id="gps-coords" class="mono">10.9965° N, 76.9667° E</span>
+        </p>
       </div>
       <div>
-        <button type="button" class="btn-action" id="btn-toggle-gps">Start Live GPS Broadcast</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-toggle-gps"><span>📡 Start Live GPS Broadcast</span></button>
       </div>
     </div>
 
     <!-- Jobs Section -->
     <div id="jobs-section" hidden>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
-        <h2 class="h3" style="font-size:1.3rem;">Assigned Jobs (<span id="jobs-count">0</span>)</h2>
-        <button type="button" class="btn-outline" id="btn-refresh-jobs" style="padding:6px 12px;font-size:0.85rem;">Refresh</button>
+        <h2 class="h3" style="font-size:1.3rem;margin:0;">Active Luggage Dispatches (<span id="jobs-count">0</span>)</h2>
+        <button type="button" class="btn btn--light btn--sm" id="btn-refresh-jobs">↻ Refresh Jobs</button>
       </div>
 
       <div id="jobs-list">
         <!-- Rendered via js/captain.js -->
-        <p class="muted">Loading assigned jobs...</p>
+        <p class="muted">Loading assigned jobs from MongoDB Atlas...</p>
       </div>
     </div>
 
@@ -141,38 +551,38 @@
   <!-- Handover OTP Modal -->
   <div class="c-modal" id="modal-handover" hidden>
     <div class="c-modal-panel">
-      <h3 class="h3">Customer Handover OTP</h3>
-      <p class="muted small" style="margin-top:8px;">Ask the customer for their 4-digit handover OTP from their booking confirmation ticket.</p>
+      <span style="font-size:2.4rem;display:block;margin-bottom:8px;">🔑</span>
+      <h3 class="h3" style="margin-bottom:6px;">Step 5: Verify Handover OTP</h3>
+      <p class="muted small">Ask the customer for their 4-digit handover OTP from their ticket or WhatsApp dispatch to release the luggage.</p>
       <input type="text" inputmode="numeric" maxlength="4" placeholder="0000" id="handover-otp-input" class="otp-input" />
-      <p id="handover-err" style="color:#dc2626;font-size:0.85rem;margin-bottom:16px;" hidden></p>
+      <p id="handover-err" style="color:#ef4444;font-size:0.85rem;margin-bottom:16px;" hidden></p>
       <div style="display:flex;gap:10px;justify-content:center;">
-        <button type="button" class="btn-outline" id="btn-cancel-handover">Cancel</button>
-        <button type="button" class="btn-action" id="btn-confirm-handover">Verify &amp; Release Bags</button>
+        <button type="button" class="btn btn--ghost btn--sm" id="btn-cancel-handover">Cancel</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-confirm-handover"><span>Verify &amp; Release Bags</span></button>
       </div>
     </div>
   </div>
 
-  <!-- Camera / Seal Photo Upload Modal -->
+  <!-- Photo Modal -->
   <div class="c-modal" id="modal-photo" hidden>
     <div class="c-modal-panel">
-      <h3 class="h3">Snap / Upload Seal Photo</h3>
-      <p class="muted small" style="margin-top:8px;">Attach tamper-evident seal and bag verification photo before placing in locker.</p>
-      <div style="margin:20px 0;text-align:left;">
-        <input type="file" id="photo-file-input" accept="image/*" capture="environment" style="display:block;margin-bottom:12px;width:100%;" />
-        <div id="photo-status" class="muted small"></div>
+      <span style="font-size:2.4rem;display:block;margin-bottom:8px;">📸</span>
+      <h3 class="h3" style="margin-bottom:6px;">Snap / Upload Luggage Seal Photo</h3>
+      <p class="muted small">Take a clear photo of the tamper-proof E-Tag seal secured on the luggage before placing in locker.</p>
+      <div style="margin:20px 0;">
+        <input type="file" id="photo-file-input" accept="image/*" capture="environment" style="display:block;margin:0 auto;" />
+        <div id="photo-status" style="margin-top:10px;font-size:0.85rem;"></div>
       </div>
       <div style="display:flex;gap:10px;justify-content:center;">
-        <button type="button" class="btn-outline" id="btn-cancel-photo">Cancel</button>
-        <button type="button" class="btn-action" id="btn-upload-photo" disabled>Upload &amp; Save</button>
+        <button type="button" class="btn btn--ghost btn--sm" id="btn-cancel-photo">Cancel</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-upload-photo" disabled><span>Upload &amp; Save Seal</span></button>
       </div>
     </div>
   </div>
 
-  <!-- Toast notification banner -->
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
   <script src="js/api.js"></script>
   <script src="js/captain.js"></script>
 </body>
 </html>
-

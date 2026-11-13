@@ -124,6 +124,41 @@ exports.me = async (req, res) => {
   res.json({ user: req.user ? req.user.toPublic() : null });
 };
 
+// POST /api/auth/quick-role { role: 'admin' | 'captain', phone? }
+exports.quickRole = async (req, res) => {
+  const { role, phone } = req.body;
+  let targetPhone = phone;
+  if (!targetPhone) {
+    if (role === 'admin') targetPhone = '9000000001';
+    else if (role === 'captain') targetPhone = '9000000002';
+    else targetPhone = '9000000009';
+  }
+
+  let user = await findUserByPhone(targetPhone, User);
+  if (!user) {
+    user = await User.findOne({ phone: targetPhone });
+  }
+  if (!user && role) {
+    user = await User.findOne({ role });
+  }
+  if (!user) {
+    user = await createUser({
+      name: role === 'admin' ? 'HoldMate Admin' : 'Captain R. Kumar',
+      phone: targetPhone,
+      role: role || 'admin'
+    }, User);
+  }
+
+  const token = signToken(user);
+  setAuthCookie(res, user);
+  res.json({
+    ok: true,
+    message: `Logged in as ${user.name} (${user.role})`,
+    user: user.toPublic(),
+    token
+  });
+};
+
 // POST /api/auth/logout
 exports.logout = async (req, res) => {
   clearAuthCookie(res);

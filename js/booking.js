@@ -985,9 +985,6 @@
 
   /* Drawer actions (delegated) */
   document.addEventListener('click', async (e) => {
-    const acct = e.target.closest('[data-account]');
-    if (acct) { openAccount(); return; }
-
     const tr = e.target.closest('[data-acct-track]');
     if (tr) {
       HM.closeDrawer();
