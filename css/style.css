@@ -3021,3 +3021,364 @@ body.theme-light,
   color: #0A6B5B !important;
 }
 
+/* ==========================================================================
+   HOLDMATE RESERVATION & RAZORPAY CHECKOUT MODAL STYLES
+   ========================================================================== */
+.reserve-modal {
+  z-index: 1000;
+}
+
+.reserve-modal__panel {
+  max-width: 540px;
+  width: 94%;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: 24px;
+  padding: 28px 24px;
+  background: #090e17;
+  border: 1px solid rgba(36, 211, 181, 0.25);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 30px rgba(36, 211, 181, 0.1);
+  color: #FFFFFF;
+}
+
+[data-theme="light"] .reserve-modal__panel {
+  background: #FFFFFF !important;
+  border: 1px solid #CBD5E1 !important;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15) !important;
+  color: #0F172A !important;
+}
+
+.reserve-modal__header {
+  margin-bottom: 20px;
+}
+
+.rzp-brand-badge {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.reserve-summary-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  padding: 18px;
+  margin-bottom: 20px;
+}
+
+[data-theme="light"] .reserve-summary-card {
+  background: #F8FAFC !important;
+  border: 1px solid #E2E8F0 !important;
+}
+
+.reserve-route-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="light"] .reserve-route-box {
+  border-bottom: 1px solid #E2E8F0 !important;
+}
+
+.reserve-route-point {
+  flex: 1;
+}
+
+.route-badge {
+  display: inline-block;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  margin-bottom: 4px;
+}
+
+.pickup-badge {
+  background: rgba(36, 211, 181, 0.15);
+  color: #24D3B5;
+}
+
+.drop-badge {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10B981;
+}
+
+[data-theme="light"] .pickup-badge {
+  background: #E6F4F1;
+  color: #0A6B5B;
+}
+
+[data-theme="light"] .drop-badge {
+  background: #ECFDF5;
+  color: #059669;
+}
+
+.route-name {
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.route-connector-line {
+  color: var(--text-muted);
+  font-size: 1.1rem;
+}
+
+.reserve-grid-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="light"] .reserve-grid-stats {
+  border-bottom: 1px solid #E2E8F0 !important;
+}
+
+.res-stat-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.res-stat-lbl {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 2px;
+}
+
+.res-stat-val {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: inherit;
+}
+
+.reserve-total-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 14px;
+}
+
+.total-lbl {
+  font-size: 0.85rem;
+  font-weight: 800;
+  display: block;
+}
+
+.total-sub {
+  font-size: 0.72rem;
+  color: #10B981;
+  font-weight: 600;
+}
+
+.total-price {
+  font-size: 1.55rem;
+  font-weight: 900;
+  color: #24D3B5;
+  font-family: var(--f-head);
+}
+
+[data-theme="light"] .total-price {
+  color: #0A6B5B !important;
+}
+
+/* Razorpay Gateway Box */
+.rzp-gateway-container {
+  background: rgba(11, 73, 198, 0.05);
+  border: 1px solid rgba(11, 73, 198, 0.25);
+  border-radius: 18px;
+  padding: 18px;
+}
+
+[data-theme="light"] .rzp-gateway-container {
+  background: #F0F5FF !important;
+  border: 1px solid rgba(11, 73, 198, 0.2) !important;
+}
+
+.rzp-header-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.rzp-pill {
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  background: rgba(11, 73, 198, 0.15);
+  color: #0B49C6;
+  border-radius: 999px;
+  letter-spacing: 0.5px;
+}
+
+.rzp-lock-note {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.rzp-tabs-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.rzp-tab-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: inherit;
+  border-radius: 10px;
+  padding: 9px 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+}
+
+[data-theme="light"] .rzp-tab-btn {
+  background: #FFFFFF !important;
+  border: 1px solid #CBD5E1 !important;
+  color: #0F172A !important;
+}
+
+.rzp-tab-btn.is-active {
+  background: #0B49C6 !important;
+  color: #FFFFFF !important;
+  border-color: #0B49C6 !important;
+  box-shadow: 0 4px 12px rgba(11, 73, 198, 0.35);
+}
+
+.rzp-upi-apps-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.rzp-app-chip {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: inherit;
+  border-radius: 10px;
+  padding: 8px 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.2s;
+}
+
+[data-theme="light"] .rzp-app-chip {
+  background: #FFFFFF !important;
+  border: 1px solid #CBD5E1 !important;
+  color: #0F172A !important;
+}
+
+.rzp-app-chip.is-selected {
+  border-color: #0B49C6 !important;
+  background: rgba(11, 73, 198, 0.12) !important;
+  box-shadow: 0 0 0 1px #0B49C6;
+}
+
+.rzp-control {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #FFFFFF;
+  box-sizing: border-box;
+}
+
+[data-theme="light"] .rzp-control {
+  background: #FFFFFF !important;
+  border: 1px solid #CBD5E1 !important;
+  color: #0F172A !important;
+}
+
+.rzp-submit-btn {
+  background: linear-gradient(135deg, #0B49C6 0%, #002D80 100%) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  height: 50px;
+  font-size: 1.05rem !important;
+  font-weight: 800 !important;
+  border-radius: 12px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(11, 73, 198, 0.35);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.rzp-submit-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(11, 73, 198, 0.45);
+}
+
+.rzp-footer-sub {
+  text-align: center;
+  margin: 10px 0 0 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* Success View */
+.rzp-payment-verified {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #10B981;
+  background: rgba(16, 185, 129, 0.15);
+  padding: 3px 10px;
+  border-radius: 999px;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+}
+
+.confirmed-ticket-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 16px;
+  text-align: left;
+}
+
+[data-theme="light"] .confirmed-ticket-card {
+  background: #F8FAFC !important;
+  border: 1px solid #E2E8F0 !important;
+}
+
+.ticket-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.88rem;
+}
+
+[data-theme="light"] .ticket-row {
+  border-bottom: 1px solid #E2E8F0 !important;
+}
+
+.ticket-row:last-child {
+  border-bottom: none;
+}
+
+

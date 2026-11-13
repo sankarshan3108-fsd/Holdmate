@@ -1595,6 +1595,205 @@
       </div>
     </section>
 
+    <!-- =========================================================
+         HOLDMATE RESERVATION & RAZORPAY CHECKOUT MODAL
+         ========================================================= -->
+    <div class="modal reserve-modal" id="reserve-modal" role="dialog" aria-modal="true" aria-hidden="true" inert>
+      <div class="modal__backdrop" id="reserve-backdrop" tabindex="-1"></div>
+      <div class="modal__panel reserve-modal__panel" data-lenis-prevent>
+        <button type="button" class="modal__close" id="reserve-close" aria-label="Close dialog">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+
+        <!-- View 1: Review Itinerary & Razorpay Payment -->
+        <div id="reserve-view-checkout">
+          <div class="reserve-modal__header">
+            <div class="rzp-brand-badge">
+              <span style="font-size:1.4rem;">🛡️</span>
+              <div>
+                <h3 class="reserve-title" style="margin:0;font-size:1.25rem;font-weight:800;color:var(--text-main);">Confirm &amp; Reserve Mobile Locker</h3>
+                <p class="muted small" style="margin:2px 0 0 0;color:var(--text-muted);">Coimbatore Express Fleet · Real-Time Luggage Courier</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Luggage & Itinerary Summary Dossier -->
+          <div class="reserve-summary-card">
+            <div class="reserve-route-box">
+              <div class="reserve-route-point">
+                <span class="route-badge pickup-badge">PICKUP</span>
+                <div class="route-name" id="res-pickup-name">Coimbatore Junction</div>
+              </div>
+              <div class="route-connector-line">
+                <span class="route-arrow">➔</span>
+              </div>
+              <div class="reserve-route-point">
+                <span class="route-badge drop-badge">DROP-OFF</span>
+                <div class="route-name" id="res-drop-name">Coimbatore Airport</div>
+              </div>
+            </div>
+
+            <div class="reserve-grid-stats">
+              <div class="res-stat-item">
+                <span class="res-stat-lbl">Luggage Details</span>
+                <b class="res-stat-val" id="res-bags-val">2 Bags · 15 kg</b>
+              </div>
+              <div class="res-stat-item">
+                <span class="res-stat-lbl">Storage Duration</span>
+                <b class="res-stat-val" id="res-hours-val">4 Hours Hold</b>
+              </div>
+              <div class="res-stat-item">
+                <span class="res-stat-lbl">Assigned Vehicle</span>
+                <b class="res-stat-val" id="res-van-val" style="color:var(--brand-neon);">HM-01 Van · Compartment Assigned</b>
+              </div>
+              <div class="res-stat-item">
+                <span class="res-stat-lbl">Pickup Schedule</span>
+                <b class="res-stat-val" id="res-schedule-val">Immediate Dispatch</b>
+              </div>
+            </div>
+
+            <div class="reserve-total-strip">
+              <div>
+                <span class="total-lbl">Guaranteed Total Fare</span>
+                <small class="total-sub">Includes ₹10,000 transit cover &amp; digital seal</small>
+              </div>
+              <div class="total-price" id="res-total-price">₹180</div>
+            </div>
+          </div>
+
+          <!-- Razorpay Payment Gateway Box -->
+          <div class="rzp-gateway-container">
+            <div class="rzp-header-bar">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="rzp-logo-text" style="font-weight:900;color:#0B49C6;font-size:1.15rem;letter-spacing:-0.5px;">Razorpay</span>
+                <span class="rzp-pill">SECURE PAYMENT</span>
+              </div>
+              <span class="rzp-lock-note">🔒 256-Bit SSL Encrypted</span>
+            </div>
+
+            <!-- Razorpay Payment Methods -->
+            <div class="rzp-tabs-bar">
+              <button type="button" class="rzp-tab-btn is-active" data-rzp-tab="upi">
+                <span>⚡ UPI Instant</span>
+              </button>
+              <button type="button" class="rzp-tab-btn" data-rzp-tab="cards">
+                <span>💳 Debit / Credit Card</span>
+              </button>
+              <button type="button" class="rzp-tab-btn" data-rzp-tab="netbanking">
+                <span>🏦 NetBanking</span>
+              </button>
+            </div>
+
+            <!-- UPI Tab Content -->
+            <div class="rzp-tab-pane is-active" id="rzp-pane-upi">
+              <div class="rzp-upi-apps-row">
+                <button type="button" class="rzp-app-chip is-selected" data-upi-app="Google Pay">
+                  <span class="rzp-app-icon">🟢</span>
+                  <span>Google Pay</span>
+                </button>
+                <button type="button" class="rzp-app-chip" data-upi-app="PhonePe">
+                  <span class="rzp-app-icon">🟣</span>
+                  <span>PhonePe</span>
+                </button>
+                <button type="button" class="rzp-app-chip" data-upi-app="Paytm">
+                  <span class="rzp-app-icon">🔵</span>
+                  <span>Paytm</span>
+                </button>
+                <button type="button" class="rzp-app-chip" data-upi-app="BHIM UPI">
+                  <span class="rzp-app-icon">🟠</span>
+                  <span>BHIM UPI</span>
+                </button>
+              </div>
+              <div class="rzp-vpa-wrap" style="margin-top:12px;">
+                <input type="text" id="rzp-vpa-input" class="rzp-control" placeholder="UPI ID / VPA (e.g. mobile@okhdfcbank)" value="customer@upi" />
+              </div>
+            </div>
+
+            <!-- Cards Tab Content -->
+            <div class="rzp-tab-pane" id="rzp-pane-cards" style="display:none;">
+              <div class="rzp-card-grid">
+                <input type="text" id="rzp-card-num" class="rzp-control" placeholder="Card Number (4000 1234 5678 9010)" value="4111 2222 3333 4444" />
+                <div style="display:flex;gap:10px;margin-top:8px;">
+                  <input type="text" id="rzp-card-expiry" class="rzp-control" placeholder="MM/YY" value="12/28" />
+                  <input type="password" id="rzp-card-cvv" class="rzp-control" placeholder="CVV" style="max-width:90px;" value="123" />
+                </div>
+              </div>
+            </div>
+
+            <!-- NetBanking Tab Content -->
+            <div class="rzp-tab-pane" id="rzp-pane-netbanking" style="display:none;">
+              <select id="rzp-nb-select" class="rzp-control">
+                <option value="HDFC">HDFC Bank</option>
+                <option value="SBI">State Bank of India</option>
+                <option value="ICICI">ICICI Bank</option>
+                <option value="AXIS">Axis Bank</option>
+                <option value="KOTAK">Kotak Mahindra Bank</option>
+              </select>
+            </div>
+
+            <!-- Primary Razorpay Action Button -->
+            <button type="button" class="btn btn--primary btn--block rzp-submit-btn" id="btn-submit-razorpay" style="margin-top:16px;">
+              <span id="rzp-btn-text">💳 Pay ₹180 with Razorpay</span>
+            </button>
+
+            <p class="muted small rzp-footer-sub">
+              ⚡ Razorpay Official Gateway · 100% Secure Checkout · Instant Lock Confirmation
+            </p>
+          </div>
+        </div>
+
+        <!-- View 2: Booking Confirmed Success Voucher -->
+        <div id="reserve-view-success" style="display:none;text-align:center;padding:10px 0;">
+          <div class="rzp-success-badge">
+            <svg viewBox="0 0 52 52" style="width:60px;height:60px;margin:0 auto 12px;display:block;">
+              <circle cx="26" cy="26" r="25" fill="#10B981" fill-opacity="0.18" stroke="#10B981" stroke-width="2"/>
+              <path d="M14 27l8 8 16-16" fill="none" stroke="#10B981" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="rzp-payment-verified">✔ PAYMENT VERIFIED BY RAZORPAY</span>
+          </div>
+
+          <h3 style="margin:4px 0 6px 0;font-size:1.35rem;font-weight:800;color:var(--text-main);">Mobile Locker Reserved!</h3>
+          <p class="muted small" style="margin-bottom:18px;color:var(--text-muted);">Your luggage courier dispatch is active in Coimbatore.</p>
+
+          <div class="confirmed-ticket-card">
+            <div class="ticket-row">
+              <span>Booking Reference</span>
+              <b class="mono" id="suc-booking-id" style="color:var(--brand-neon);font-size:1.15rem;">HM-0000</b>
+            </div>
+            <div class="ticket-row">
+              <span>Secret Handover OTP</span>
+              <b class="mono" id="suc-otp" style="font-size:1.3rem;color:#10B981;letter-spacing:2px;">0000</b>
+            </div>
+            <div class="ticket-row">
+              <span>Assigned Locker Compartment</span>
+              <b id="suc-locker">Compartment B2 (HM-01 Van)</b>
+            </div>
+            <div class="ticket-row">
+              <span>Tamper-Proof Digital E-Tag</span>
+              <b id="suc-etag" class="mono" style="color:var(--accent-cyan);">ETAG-20417-X</b>
+            </div>
+            <div class="ticket-row">
+              <span>Razorpay Transaction Ref</span>
+              <b id="suc-pay-ref" class="mono" style="font-size:0.85rem;color:var(--text-muted);">pay_rzp_live</b>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:10px;margin-top:20px;">
+            <button type="button" class="btn btn--primary btn--block" id="suc-track-btn" style="height:48px;">
+              <span>🛰️ Track Live Van on GPS Radar</span>
+            </button>
+            <button type="button" class="btn btn--block" id="suc-whatsapp-btn" style="background:#22c55e;color:#fff;border:none;height:48px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border-radius:12px;">
+              <span>📲 Send Delivery Details to WhatsApp</span>
+            </button>
+            <button type="button" class="btn btn--ghost btn--block" id="suc-close-btn" style="margin-top:4px;">
+              <span>Close &amp; View Active Bookings</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
   </main>
 
   <script src="js/api.js"></script>

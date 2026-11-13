@@ -176,6 +176,8 @@
      ========================================================================== */
   const pt = (p) => ({ lat: p.lat, lng: p.lng });
   const placeBody = (p) => ({ name: String(p.name).slice(0, 160), lat: p.lat, lng: p.lng });
+  HM.placeBody = placeBody;
+  HM.resolvePlace = resolvePlace;
   HM.quote = (body) => HM.api('/quote', { method: 'POST', body, silent: true }).then((d) => d.quote);
 
   const inr = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -416,7 +418,16 @@
       if (bookBtn) bookBtn.disabled = true;
       if (focusEl) focusEl.focus();
     }
-    if (bookBtn) bookBtn.addEventListener('click', () => { if (last) HM.booking.open(last); });
+    if (bookBtn) {
+      bookBtn.addEventListener('click', async () => {
+        if (!last) {
+          await estimate();
+        }
+        if (last && window.HM && window.HM.booking && typeof window.HM.booking.open === 'function') {
+          window.HM.booking.open(last);
+        }
+      });
+    }
     setTab('pickup');
   })();
 
@@ -491,14 +502,16 @@
   /* ==========================================================================
      BOOKING MODAL: 1 Route → 2 Bags & details (→ phone OTP if logged out) → 3 Confirmed
      ========================================================================== */
+  HM.booking = HM.booking || {};
   const modal = $('#booking');
   const form = $('#bk-form');
-  const steps = $$('.bk-step', modal);
-  const prog = $$('.bk-progress li', modal);
-  const f = {
-    from: $('#b-from'), to: $('#b-to'), time: $('#b-time'), service: $('#b-service'),
-    bags: $('#b-bags'), kg: $('#b-kg'), hours: $('#b-hours'), name: $('#b-name'), phone: $('#b-phone')
-  };
+  if (modal && form) {
+    const steps = $$('.bk-step', modal);
+    const prog = $$('.bk-progress li', modal);
+    const f = {
+      from: $('#b-from'), to: $('#b-to'), time: $('#b-time'), service: $('#b-service'),
+      bags: $('#b-bags'), kg: $('#b-kg'), hours: $('#b-hours'), name: $('#b-name'), phone: $('#b-phone')
+    };
   const state = { step: 1, from: null, to: null, booking: null, phone: null, channel: null, resendAt: 0, verifying: false };
   const otpUi = HM.otpBoxes($('#b-otp-boxes'), { onComplete: () => verifyBookingOtp() });
   const PHONE_RE = /^(?:\+?91|0)?[6-9]\d{9}$/;
@@ -873,6 +886,7 @@
       }
     });
   }
+  } // end if (modal && form)
 
   /* ==========================================================================
      MY BOOKINGS PANEL (drawer) + login

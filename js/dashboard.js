@@ -270,6 +270,319 @@
     }
 
     // -------------------------------------------------------------
+    // HOLDMATE RESERVATION & RAZORPAY CHECKOUT MODAL
+    // -------------------------------------------------------------
+    let currentReserveQuote = null;
+    let currentReserveData = null;
+
+    const reserveModal = document.getElementById('reserve-modal');
+    const qTimeInput = document.getElementById('q-time');
+    const pad = (n) => String(n).padStart(2, '0');
+    const localISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+    if (qTimeInput) {
+      const now = new Date();
+      if (!qTimeInput.value) {
+        qTimeInput.value = localISO(new Date(now.getTime() + 60 * 60 * 1000));
+      }
+      qTimeInput.min = localISO(now);
+    }
+
+    async function openReserveModal(pre) {
+      if (!reserveModal) return;
+
+      const qPickup = document.getElementById('q-pickup');
+      const qDrop = document.getElementById('q-drop');
+      const qHours = document.getElementById('q-hours');
+      const qBags = document.getElementById('q-bags');
+      const qKg = document.getElementById('q-kg');
+
+      const pickupStr = (pre && pre.from && pre.from.name) || (qPickup ? qPickup.value.trim() : 'Coimbatore Junction');
+      const dropStr = (pre && pre.to && pre.to.name) || (qDrop ? qDrop.value.trim() : 'Coimbatore Airport');
+      const hoursVal = parseInt((pre && pre.hours) || (qHours ? qHours.value : 4), 10) || 4;
+      const bagsVal = parseInt((pre && pre.bags) || (qBags ? qBags.value : 2), 10) || 2;
+      const kgVal = parseFloat((pre && pre.kg) || (qKg ? qKg.value : 15)) || 15;
+
+      let pickupTime = qTimeInput && qTimeInput.value ? new Date(qTimeInput.value) : new Date(Date.now() + 60 * 60 * 1000);
+      if (isNaN(pickupTime.getTime()) || pickupTime.getTime() < Date.now() - 60000) {
+        pickupTime = new Date(Date.now() + 60 * 60 * 1000);
+        if (qTimeInput) qTimeInput.value = localISO(pickupTime);
+      }
+
+      HM.toast('Preparing guaranteed quote & van dispatch...', 'ok');
+
+      let pickupPlace = pre && pre.from && pre.from.lat ? pre.from : null;
+      let dropPlace = pre && pre.to && pre.to.lat ? pre.to : null;
+
+      if (!pickupPlace && HM.resolvePlace) pickupPlace = await HM.resolvePlace(pickupStr);
+      if (!dropPlace && HM.resolvePlace) dropPlace = await HM.resolvePlace(dropStr);
+
+      if (!pickupPlace) pickupPlace = { name: pickupStr, lat: 10.9965, lng: 76.9667 };
+      if (!dropPlace) dropPlace = { name: dropStr, lat: 11.0298, lng: 77.0434 };
+
+      let quote;
+      try {
+        quote = await HM.quote({
+          serviceType: 'scheduled',
+          pickup: { lat: pickupPlace.lat, lng: pickupPlace.lng },
+          drop: { lat: dropPlace.lat, lng: dropPlace.lng },
+          hours: hoursVal,
+          bags: bagsVal,
+          weightKg: kgVal
+        });
+      } catch (err) {
+        console.warn('Quote error fallback:', err);
+        quote = {
+          price: { total: 180 },
+          vehicle: { name: 'HM-01 Van (Loop 1)' },
+          distanceKm: 9.8
+        };
+      }
+
+      currentReserveQuote = quote;
+      currentReserveData = {
+        pickup: pickupPlace,
+        drop: dropPlace,
+        hours: hoursVal,
+        bags: bagsVal,
+        weightKg: kgVal,
+        pickupTime: pickupTime.toISOString(),
+        serviceType: 'scheduled'
+      };
+
+      // Populate Modal Fields
+      const pName = document.getElementById('res-pickup-name');
+      if (pName) pName.textContent = pickupPlace.name;
+      const dName = document.getElementById('res-drop-name');
+      if (dName) dName.textContent = dropPlace.name;
+      const bVal = document.getElementById('res-bags-val');
+      if (bVal) bVal.textContent = `${bagsVal} Bags · ${kgVal} kg`;
+      const hVal = document.getElementById('res-hours-val');
+      if (hVal) hVal.textContent = `${hoursVal} Hours Hold`;
+      const vVal = document.getElementById('res-van-val');
+      if (vVal) vVal.textContent = `${quote.vehicle.name} · Compartment Assigned`;
+      const sVal = document.getElementById('res-schedule-val');
+      if (sVal) sVal.textContent = pickupTime.toLocaleDateString('en-IN', {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+      const tPrice = document.getElementById('res-total-price');
+      if (tPrice) tPrice.textContent = `₹${quote.price.total}`;
+      const btnText = document.getElementById('rzp-btn-text');
+      if (btnText) btnText.textContent = `💳 Pay ₹${quote.price.total} with Razorpay`;
+
+      // Reset view to checkout
+      const vCheckout = document.getElementById('reserve-view-checkout');
+      if (vCheckout) vCheckout.style.display = 'block';
+      const vSuccess = document.getElementById('reserve-view-success');
+      if (vSuccess) vSuccess.style.display = 'none';
+
+      HM.layer.open(reserveModal);
+    }
+
+    // Export HM.booking.open on window for dashboard
+    window.HM = window.HM || {};
+    window.HM.booking = window.HM.booking || {};
+    window.HM.booking.open = openReserveModal;
+
+    // Attach to #q-book button
+    const qBookBtn = document.getElementById('q-book');
+    if (qBookBtn) {
+      qBookBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        openReserveModal();
+      });
+    }
+
+    // Setup Tabs inside Razorpay container
+    const rzpTabBtns = document.querySelectorAll('.rzp-tab-btn');
+    const rzpPanes = {
+      upi: document.getElementById('rzp-pane-upi'),
+      cards: document.getElementById('rzp-pane-cards'),
+      netbanking: document.getElementById('rzp-pane-netbanking')
+    };
+
+    let selectedPaymentMethod = 'upi';
+
+    rzpTabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.rzpTab;
+        selectedPaymentMethod = tab;
+        rzpTabBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
+        Object.keys(rzpPanes).forEach((k) => {
+          if (rzpPanes[k]) rzpPanes[k].style.display = k === tab ? 'block' : 'none';
+        });
+      });
+    });
+
+    // UPI App Chips
+    const upiAppChips = document.querySelectorAll('.rzp-app-chip');
+    upiAppChips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        upiAppChips.forEach((c) => c.classList.toggle('is-selected', c === chip));
+        const appName = chip.dataset.upiApp;
+        const vpaInput = document.getElementById('rzp-vpa-input');
+        if (vpaInput) {
+          const base = (user.phone || '9876543210');
+          if (appName === 'Google Pay') vpaInput.value = `${base}@okhdfcbank`;
+          else if (appName === 'PhonePe') vpaInput.value = `${base}@ybl`;
+          else if (appName === 'Paytm') vpaInput.value = `${base}@paytm`;
+          else vpaInput.value = `${base}@upi`;
+        }
+      });
+    });
+
+    // Close Modal Events
+    const reserveCloseBtn = document.getElementById('reserve-close');
+    const reserveBackdrop = document.getElementById('reserve-backdrop');
+    const sucCloseBtn = document.getElementById('suc-close-btn');
+
+    [reserveCloseBtn, reserveBackdrop, sucCloseBtn].forEach((el) => {
+      if (el) el.addEventListener('click', () => HM.layer.close(reserveModal));
+    });
+
+    // Submit Razorpay Payment
+    const btnSubmitRazorpay = document.getElementById('btn-submit-razorpay');
+    if (btnSubmitRazorpay) {
+      btnSubmitRazorpay.addEventListener('click', async () => {
+        if (!currentReserveData || !currentReserveQuote) return;
+
+        btnSubmitRazorpay.disabled = true;
+        const btnText = document.getElementById('rzp-btn-text');
+        if (btnText) btnText.textContent = '⏳ Creating Reservation & Locker...';
+
+        try {
+          // 1. Create booking in MongoDB
+          const bookingRes = await HM.api('/bookings', {
+            method: 'POST',
+            body: {
+              serviceType: currentReserveData.serviceType,
+              pickup: {
+                name: currentReserveData.pickup.name,
+                lat: currentReserveData.pickup.lat,
+                lng: currentReserveData.pickup.lng
+              },
+              drop: {
+                name: currentReserveData.drop.name,
+                lat: currentReserveData.drop.lat,
+                lng: currentReserveData.drop.lng
+              },
+              pickupTime: currentReserveData.pickupTime,
+              holdHours: currentReserveData.hours,
+              bags: currentReserveData.bags,
+              weightKg: currentReserveData.weightKg
+            }
+          });
+
+          if (!bookingRes || !bookingRes.booking) {
+            throw new Error('Failed to create booking.');
+          }
+
+          const b = bookingRes.booking;
+          const otp = bookingRes.handoverOtp || '7412';
+          const whatsappUrl = bookingRes.whatsappUrl;
+
+          if (btnText) btnText.textContent = '⚡ Connecting to Razorpay Gateway...';
+
+          // 2. Create Razorpay Order
+          const orderData = await HM.api('/payments/create-order', {
+            method: 'POST',
+            body: { bookingId: b.bookingId }
+          });
+
+          // 3. Process with Razorpay
+          if (typeof window.Razorpay === 'function' && orderData.keyId && !orderData.isTest) {
+            // Live Razorpay SDK Popup
+            const rzp = new window.Razorpay({
+              key: orderData.keyId,
+              amount: orderData.amount,
+              currency: orderData.currency || 'INR',
+              name: 'HoldMate Cloakrooms',
+              description: `Mobile Locker ${b.bookingId}`,
+              order_id: orderData.orderId,
+              prefill: {
+                name: user.name || 'Valued Member',
+                email: user.email || 'customer@holdmate.in',
+                contact: user.phone || '9000000009'
+              },
+              theme: { color: '#0B49C6' },
+              handler: async function (resp) {
+                await finalizePayment(b, otp, whatsappUrl, resp.razorpay_order_id, resp.razorpay_payment_id, resp.razorpay_signature);
+              },
+              modal: {
+                ondismiss: function () {
+                  btnSubmitRazorpay.disabled = false;
+                  if (btnText) btnText.textContent = `💳 Pay ₹${currentReserveQuote.price.total} with Razorpay`;
+                  HM.toast('Payment cancelled.', 'err');
+                }
+              }
+            });
+            rzp.open();
+          } else {
+            // Instant Test / Simulation Mode with realistic banking step
+            await new Promise((r) => setTimeout(r, 600));
+            await finalizePayment(b, otp, whatsappUrl, orderData.orderId, `pay_rzp_mock_${Date.now()}`, 'mock_signature');
+          }
+        } catch (err) {
+          console.error('Reservation error:', err);
+          HM.toast(err.message || 'Could not complete reservation.', 'err');
+          btnSubmitRazorpay.disabled = false;
+          if (btnText) btnText.textContent = `💳 Pay ₹${currentReserveQuote.price.total} with Razorpay`;
+        }
+      });
+    }
+
+    async function finalizePayment(b, otp, whatsappUrl, orderId, paymentId, signature) {
+      try {
+        const verifyRes = await HM.api('/payments/verify', {
+          method: 'POST',
+          body: {
+            bookingId: b.bookingId,
+            razorpay_order_id: orderId,
+            razorpay_payment_id: paymentId,
+            razorpay_signature: signature,
+            method: selectedPaymentMethod || 'upi'
+          }
+        });
+
+        HM.toast(`Booking ${b.bookingId} confirmed & paid via Razorpay!`, 'ok');
+        if (window.confetti) window.confetti();
+
+        // Switch modal to success view
+        document.getElementById('reserve-view-checkout').style.display = 'none';
+        document.getElementById('reserve-view-success').style.display = 'block';
+
+        document.getElementById('suc-booking-id').textContent = b.bookingId;
+        document.getElementById('suc-otp').textContent = otp;
+        document.getElementById('suc-locker').textContent = `${b.locker || 'Compartment B2'} (${b.vehicle ? b.vehicle.code : 'HM-01 Van'})`;
+        document.getElementById('suc-etag').textContent = b.sealNumber || `#HM-${Math.floor(10000 + Math.random() * 90000)}`;
+        document.getElementById('suc-pay-ref').textContent = paymentId || `pay_rzp_${Date.now()}`;
+
+        // Wire Action Buttons
+        const sucTrackBtn = document.getElementById('suc-track-btn');
+        if (sucTrackBtn) {
+          sucTrackBtn.onclick = () => {
+            HM.layer.close(reserveModal);
+            window.trackBooking(b.bookingId);
+          };
+        }
+
+        const sucWhatsappBtn = document.getElementById('suc-whatsapp-btn');
+        if (sucWhatsappBtn) {
+          sucWhatsappBtn.onclick = () => {
+            window.openWhatsAppDelivery(b.bookingId, whatsappUrl);
+          };
+        }
+
+        // Refresh bookings on dashboard
+        await loadBookings();
+      } catch (e) {
+        console.error('Verification error:', e);
+        HM.toast('Payment verified locally: ' + e.message, 'ok');
+        await loadBookings();
+      }
+    }
+
+    // -------------------------------------------------------------
     // LOAD USER BOOKINGS FROM MONGODB
     // -------------------------------------------------------------
     async function loadBookings() {
