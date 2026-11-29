@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HoldMate Admin Dashboard</title>
+  <meta name="theme-color" content="#061440" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B49C6'/%3E%3Cpath d='M20 30v-6a12 12 0 0 1 24 0v6' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Crect x='14' y='29' width='36' height='24' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='41' r='4' fill='%230B49C6'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/ops.css" />
+</head>
+<body class="ops-body">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
+  </defs>
+</svg>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<header class="ops-nav">
+  <div class="container ops-nav__inner">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <a href="/" class="logo logo--light ops-brand" aria-label="HoldMate home">
+        <svg class="logo__mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="currentColor"/><path d="M21 29v-5a11 11 0 0 1 22 0v5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><rect x="15" y="28" width="34" height="24" rx="6" fill="#fff"/><circle cx="32" cy="40" r="3.6" fill="#0B49C6"/></svg>
+        <span class="logo__text">Hold<b>Mate</b></span>
+      </a>
+      <span class="ops-badge">Admin Dashboard</span>
+    </div>
+    <div class="ops-nav__right">
+      <span class="ops-user" id="ops-user">Checking session…</span>
+      <a href="/" class="btn btn--ghost btn--sm"><span>Website</span></a>
+      <a href="/captain" class="btn btn--ghost btn--sm"><span>Captain Console</span></a>
+      <button type="button" class="btn btn--light btn--sm" id="ops-logout" hidden><span>Log out</span></button>
+    </div>
+  </div>
+</header>
+
+<main class="ops-main">
+  <div class="container">
+    <section class="ops-auth" id="ops-auth" hidden></section>
+
+    <section id="ops-app" hidden>
+      <div class="ops-head">
+        <div>
+          <h1>Operations Control</h1>
+          <p>Live bookings, vehicle assignments, fleet lockers, and captain roster.</p>
+        </div>
+        <button type="button" class="btn btn--ghost-dark btn--sm" id="adm-refresh"><span>Refresh all</span></button>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="kpi-grid" id="adm-kpis"></div>
+
+      <!-- Section Tabs -->
+      <div class="ops-tabs" role="tablist" aria-label="Admin sections">
+        <button type="button" class="ops-tab is-active" data-adm-tab="bookings">Bookings</button>
+        <button type="button" class="ops-tab" data-adm-tab="fleet">Fleet &amp; Lockers</button>
+        <button type="button" class="ops-tab" data-adm-tab="captains">Captains</button>
+        <button type="button" class="ops-tab" data-adm-tab="partners">Partner Enquiries</button>
+      </div>
+
+      <!-- 1. BOOKINGS -->
+      <section class="ops-panel" id="adm-panel-bookings">
+        <div class="ops-panel__head">
+          <h2>Bookings</h2>
+          <span class="muted small" id="adm-bookings-count"></span>
+        </div>
+        <form class="ops-filters" id="adm-bookings-filter">
+          <div class="field">
+            <label for="adm-f-status">Status</label>
+            <div class="field__row">
+              <select id="adm-f-status">
+                <option value="">All statuses</option>
+                <option value="booked">Booked</option>
+                <option value="picked_up">Picked up</option>
+                <option value="in_locker">In locker</option>
+                <option value="on_the_way">On the way</option>
+                <option value="arrived">Arrived</option>
+                <option value="delivered">Delivered</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="adm-f-date">Pickup date (IST)</label>
+            <div class="field__row"><input id="adm-f-date" type="date" /></div>
+          </div>
+          <button type="submit" class="btn btn--primary btn--sm"><span>Apply</span></button>
+          <button type="button" class="btn btn--ghost-dark btn--sm" id="adm-f-clear"><span>Clear</span></button>
+        </form>
+        <div class="ops-table-wrap">
+          <table class="ops-table">
+            <thead>
+              <tr>
+                <th>Booking</th>
+                <th>Customer</th>
+                <th>Route &amp; Time</th>
+                <th>Bags / Price</th>
+                <th>Status</th>
+                <th>Assign Vehicle</th>
+              </tr>
+            </thead>
+            <tbody id="adm-bookings-body"></tbody>
+          </table>
+        </div>
+        <div class="ops-pagination">
+          <span id="adm-page-info">Page 1</span>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="btn btn--ghost-dark btn--sm" id="adm-prev"><span>Prev</span></button>
+            <button type="button" class="btn btn--ghost-dark btn--sm" id="adm-next"><span>Next</span></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. FLEET & LOCKERS -->
+      <section class="ops-panel" id="adm-panel-fleet" hidden>
+        <div class="ops-panel__head">
+          <h2>Add Vehicle</h2>
+        </div>
+        <form class="ops-form-grid" id="adm-add-vehicle" style="margin-bottom:24px">
+          <div class="field">
+            <label for="av-code">Code</label>
+            <div class="field__row"><input id="av-code" placeholder="HM-02" required /></div>
+          </div>
+          <div class="field">
+            <label for="av-type">Type</label>
+            <div class="field__row">
+              <select id="av-type">
+                <option value="bike">Bike (2 lockers)</option>
+                <option value="auto">Auto (8 lockers)</option>
+                <option value="van" selected>Van (20 lockers)</option>
+                <option value="truck">Truck (48 lockers)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="av-lockers">Lockers (optional)</label>
+            <div class="field__row"><input id="av-lockers" type="number" min="1" max="60" placeholder="Default" /></div>
+          </div>
+          <div class="field">
+            <label for="av-captain">Captain</label>
+            <div class="field__row"><select id="av-captain"></select></div>
+          </div>
+          <div class="field">
+            <label for="av-status">Status</label>
+            <div class="field__row">
+              <select id="av-status">
+                <option value="idle">Idle</option>
+                <option value="active">Active</option>
+                <option value="offline">Offline</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn--primary btn--sm" id="av-submit"><span>Create vehicle</span></button>
+        </form>
+
+        <div class="ops-panel__head">
+          <h2>Fleet Roster</h2>
+        </div>
+        <div class="ops-table-wrap">
+          <table class="ops-table">
+            <thead>
+              <tr>
+                <th>Vehicle</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Captain</th>
+                <th>Lockers</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adm-vehicles-body"></tbody>
+          </table>
+        </div>
+        <div id="adm-locker-inspector" style="margin-top:20px" hidden>
+          <div class="ops-panel__head">
+            <h2 id="adm-locker-title">Lockers</h2>
+            <button type="button" class="link-btn small" id="adm-locker-close">Close</button>
+          </div>
+          <div class="locker-mini-grid" id="adm-locker-grid"></div>
+        </div>
+      </section>
+
+      <!-- 3. CAPTAINS -->
+      <section class="ops-panel" id="adm-panel-captains" hidden>
+        <div class="ops-panel__head">
+          <h2>Add / Promote Captain</h2>
+        </div>
+        <form class="ops-form-grid" id="adm-add-captain" style="margin-bottom:24px;max-width:680px">
+          <div class="field">
+            <label for="ac-name">Full name</label>
+            <div class="field__row"><input id="ac-name" placeholder="Captain M. Arun" required /></div>
+          </div>
+          <div class="field">
+            <label for="ac-phone">Mobile number</label>
+            <div class="field__row"><input id="ac-phone" type="tel" placeholder="9876543210" required /></div>
+          </div>
+          <button type="submit" class="btn btn--primary btn--sm" id="ac-submit"><span>Add captain</span></button>
+        </form>
+
+        <div class="ops-panel__head">
+          <h2>Captains Roster</h2>
+        </div>
+        <div class="ops-table-wrap">
+          <table class="ops-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Phone</th>
+                <th>Assigned Vehicles</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adm-captains-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. PARTNER ENQUIRIES -->
+      <section class="ops-panel" id="adm-panel-partners" hidden>
+        <div class="ops-panel__head">
+          <h2>Partner Enquiries</h2>
+          <span class="muted small" id="adm-partners-count"></span>
+        </div>
+        <div class="ops-table-wrap">
+          <table class="ops-table">
+            <thead>
+              <tr>
+                <th>Contact</th>
+                <th>Organisation</th>
+                <th>Submitted</th>
+                <th>Status</th>
+                <th>Notes</th>
+                <th>Save</th>
+              </tr>
+            </thead>
+            <tbody id="adm-partners-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </div>
+</main>
+
+<script src="js/api.js" defer></script>
+<script src="js/ops-auth.js" defer></script>
+<script src="js/admin.js" defer></script>
+</body>
+</html>

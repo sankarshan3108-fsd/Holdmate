@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HoldMate — Terms, Privacy, Cancellation &amp; Prohibited Items</title>
+  <meta name="theme-color" content="#061440" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B49C6'/%3E%3Cpath d='M20 30v-6a12 12 0 0 1 24 0v6' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Crect x='14' y='29' width='36' height='24' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='41' r='4' fill='%230B49C6'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/ops.css" />
+</head>
+<body class="ops-body">
+
+<header class="ops-nav">
+  <div class="container ops-nav__inner">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <a href="/" class="logo logo--light ops-brand" aria-label="HoldMate home">
+        <svg class="logo__mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="currentColor"/><path d="M21 29v-5a11 11 0 0 1 22 0v5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><rect x="15" y="28" width="34" height="24" rx="6" fill="#fff"/><circle cx="32" cy="40" r="3.6" fill="#0B49C6"/></svg>
+        <span class="logo__text">Hold<b>Mate</b></span>
+      </a>
+      <span class="ops-badge">Policies &amp; Legal</span>
+    </div>
+    <div class="ops-nav__right">
+      <a href="/" class="btn btn--ghost btn--sm"><span>Back to website</span></a>
+    </div>
+  </div>
+</header>
+
+<main class="ops-main">
+  <div class="container" style="max-width:860px">
+    <div class="ops-head">
+      <div>
+        <h1>HoldMate Policies</h1>
+        <p>Clear rules for luggage storage, pickup &amp; delivery in Coimbatore.</p>
+      </div>
+    </div>
+
+    <section class="ops-panel" id="terms">
+      <div class="ops-panel__head"><h2>Terms of Service</h2></div>
+      <p class="muted" style="margin-bottom:10px">HoldMate provides mobile luggage pickup, sealed smart-locker storage, and scheduled delivery within our active 15 km service radius around Coimbatore Junction.</p>
+      <p class="muted">At pickup, bags are weighed, tagged with a numbered tamper-evident seal, and photographed for chain-of-custody verification. Handover at drop-off requires matching the 4-digit customer OTP or booking QR code.</p>
+    </section>
+
+    <section class="ops-panel" id="privacy">
+      <div class="ops-panel__head"><h2>Privacy Policy</h2></div>
+      <p class="muted" style="margin-bottom:10px">We collect only the mobile number, name, pickup/drop coordinates, and seal photos needed to fulfil your booking and send live tracking updates.</p>
+      <p class="muted">Public tracking views (`GET /api/track/:id`) never expose customer names, phone numbers, or handover OTPs. Temporary login OTP records expire automatically after 5 minutes, and vehicle GPS pings expire after 7 days.</p>
+    </section>
+
+    <section class="ops-panel" id="cancellation">
+      <div class="ops-panel__head"><h2>Cancellation &amp; Refund Policy</h2></div>
+      <p class="muted" style="margin-bottom:10px">Bookings may be cancelled free of charge up to <strong>60 minutes</strong> before the scheduled pickup time while status is still <code>booked</code>.</p>
+      <p class="muted">For bookings paid online via Razorpay, a full refund is initiated automatically to your original UPI, card, or wallet method upon eligible cancellation.</p>
+    </section>
+
+    <section class="ops-panel" id="prohibited">
+      <div class="ops-panel__head"><h2>Prohibited Items</h2></div>
+      <p class="muted" style="margin-bottom:10px">For safety and compliance, captains cannot accept or store:</p>
+      <ul class="drawer__list" style="margin-bottom:0">
+        <li><span>Cash, jewellery, passports, or high-value electronics not declared</span></li>
+        <li><span>Perishable food, unsealed liquids that may leak, or live animals</span></li>
+        <li><span>Flammable, explosive, hazardous chemicals, weapons, or illegal items</span></li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+</body>
+</html>

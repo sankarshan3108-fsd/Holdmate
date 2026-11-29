@@ -131,6 +131,30 @@ Content-Type: application/json
 GET {{baseUrl}}/track/{{bookingId}}
 
 ###############################################################################
+# PAYMENTS (RAZORPAY)
+###############################################################################
+
+### Public payment config (checks if Razorpay keys are set)
+GET {{baseUrl}}/payments/config
+
+### Create Razorpay order for a booking
+POST {{baseUrl}}/payments/razorpay/order
+Content-Type: application/json
+
+{ "bookingId": "{{bookingId}}" }
+
+### Verify Razorpay payment signature
+POST {{baseUrl}}/payments/razorpay/verify
+Content-Type: application/json
+
+{
+  "bookingId": "{{bookingId}}",
+  "razorpay_order_id": "order_REPLACE_ME",
+  "razorpay_payment_id": "pay_REPLACE_ME",
+  "razorpay_signature": "REPLACE_WITH_64_HEX_SIGNATURE"
+}
+
+###############################################################################
 # CAPTAIN  (captain 9000000002 drives van HM-01 and truck HM-T1;
 #           captain 9000000003 drives bike HM-B4 and auto HM-A2)
 ###############################################################################
@@ -220,6 +244,12 @@ Content-Type: application/json
 
 { "vehicleId": "HM-T1" }
 
+### Unlock a handover-locked booking (and optionally issue a new 4-digit OTP)
+POST {{baseUrl}}/admin/bookings/{{bookingId}}/unlock-handover
+Content-Type: application/json
+
+{ "regenerateOtp": true }
+
 ### Vehicles (with captains and locker counts)
 GET {{baseUrl}}/admin/vehicles
 
@@ -257,6 +287,12 @@ Content-Type: application/json
 DELETE {{baseUrl}}/admin/captains/REPLACE_WITH_CAPTAIN_ID
 
 ###############################################################################
+
+### Partner enquiry (public)
+POST {{baseUrl}}/partners
+Content-Type: application/json
+
+{ "name": "Priya Nair", "organisation": "Residency Towers", "email": "priya@example.com" }
 
 ### Log out
 POST {{baseUrl}}/auth/logout

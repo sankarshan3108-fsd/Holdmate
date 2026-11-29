@@ -7,6 +7,9 @@ server/.env
 node_modules/
 server/node_modules/
 
+# Runtime uploads
+server/uploads/
+
 # Logs / OS
 npm-debug.log*
 *.log

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HoldMate Captain Console</title>
+  <meta name="theme-color" content="#061440" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B49C6'/%3E%3Cpath d='M20 30v-6a12 12 0 0 1 24 0v6' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Crect x='14' y='29' width='36' height='24' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='41' r='4' fill='%230B49C6'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/ops.css" />
+</head>
+<body class="ops-body">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
+    <symbol id="i-van" viewBox="0 0 24 24"><path d="M2.5 16.5V7.5A1.5 1.5 0 0 1 4 6h10v10.5"/><path d="M14 9h4l3.5 4v3.5H14"/><circle cx="7" cy="17.5" r="2"/><circle cx="17.5" cy="17.5" r="2"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10.5" width="16" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  </defs>
+</svg>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<header class="ops-nav">
+  <div class="container ops-nav__inner">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <a href="/" class="logo logo--light ops-brand" aria-label="HoldMate home">
+        <svg class="logo__mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="currentColor"/><path d="M21 29v-5a11 11 0 0 1 22 0v5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><rect x="15" y="28" width="34" height="24" rx="6" fill="#fff"/><circle cx="32" cy="40" r="3.6" fill="#0B49C6"/></svg>
+        <span class="logo__text">Hold<b>Mate</b></span>
+      </a>
+      <span class="ops-badge">Captain Console</span>
+    </div>
+    <div class="ops-nav__right">
+      <span class="ops-user" id="ops-user">Checking session…</span>
+      <a href="/" class="btn btn--ghost btn--sm"><span>Website</span></a>
+      <a href="/admin" class="btn btn--ghost btn--sm" id="cap-admin-link" hidden><span>Admin</span></a>
+      <button type="button" class="btn btn--light btn--sm" id="ops-logout" hidden><span>Log out</span></button>
+    </div>
+  </div>
+</header>
+
+<main class="ops-main">
+  <div class="container">
+    <section class="ops-auth" id="ops-auth" hidden></section>
+
+    <section id="ops-app" hidden>
+      <div class="ops-head">
+        <div>
+          <h1>Captain Dispatch</h1>
+          <p id="cap-subtitle">Manage pickups, locker seals, live GPS streaming, and OTP handovers.</p>
+        </div>
+        <button type="button" class="btn btn--ghost-dark btn--sm" id="cap-refresh"><span>Refresh jobs</span></button>
+      </div>
+
+      <!-- Live GPS Broadcast Panel -->
+      <section class="ops-panel ops-panel--dark" style="margin-bottom:20px">
+        <div class="gps-bar">
+          <div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+              <span class="gps-live-pill" id="cap-gps-pill"><span class="gps-live-dot"></span><span id="cap-gps-state">GPS idle</span></span>
+              <span class="muted small" id="cap-gps-meta">Select a vehicle and start GPS to update live customer tracking.</span>
+            </div>
+            <div class="gps-bar__controls">
+              <select class="ops-inline-select" id="cap-vehicle-select" aria-label="Assigned vehicle" style="min-width:190px"></select>
+              <button type="button" class="btn btn--primary btn--sm" id="cap-gps-toggle"><svg class="ic"><use href="#i-target"/></svg><span>Start live GPS</span></button>
+              <button type="button" class="btn btn--ghost btn--sm" id="cap-gps-ping"><span>Send test ping (Hub)</span></button>
+            </div>
+          </div>
+          <div>
+            <div class="ops-panel__head" style="margin-bottom:8px">
+              <h2 style="font-size:1rem;color:#fff">Vehicle Lockers</h2>
+              <button type="button" class="link-btn small" id="cap-lockers-refresh" style="color:var(--sky)">Reload</button>
+            </div>
+            <div class="locker-mini-grid" id="cap-lockers"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Job Filter Tabs -->
+      <div class="ops-tabs" role="tablist" aria-label="Filter jobs">
+        <button type="button" class="ops-tab is-active" data-cap-tab="active">Active &amp; Action Needed (<span id="cnt-active">0</span>)</button>
+        <button type="button" class="ops-tab" data-cap-tab="done">Completed / Cancelled (<span id="cnt-done">0</span>)</button>
+        <button type="button" class="ops-tab" data-cap-tab="all">All Today &amp; Active (<span id="cnt-all">0</span>)</button>
+      </div>
+
+      <div id="cap-jobs" class="jobs-grid"></div>
+    </section>
+  </div>
+</main>
+
+<script src="js/api.js" defer></script>
+<script src="js/ops-auth.js" defer></script>
+<script src="js/captain.js" defer></script>
+</body>
+</html>

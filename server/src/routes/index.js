@@ -5,7 +5,7 @@ const express = require('express');
 const a = require('../utils/asyncHandler');
 const validate = require('../middleware/validate');
 const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth');
-const { otpRequestPerIp, otpRequestPerPhone, otpVerifyPerIp, otpVerifyPerPhone, handoverLimiter } = require('../middleware/rateLimit');
+const { otpRequestPerIp, otpRequestPerPhone, otpVerifyPerIp, otpVerifyPerPhone, handoverLimiter, partnerLimiter } = require('../middleware/rateLimit');
 const s = require('../utils/schemas');
 const { z } = s;
 
@@ -15,6 +15,8 @@ const bookings = require('../controllers/bookings.controller');
 const vehicles = require('../controllers/vehicles.controller');
 const captain = require('../controllers/captain.controller');
 const admin = require('../controllers/admin.controller');
+const payments = require('../controllers/payments.controller');
+const partners = require('../controllers/partners.controller');
 
 const router = express.Router();
 const empty = z.object({}).strict();
@@ -22,7 +24,22 @@ const vehicleParam = z.object({ id: s.vehicleRef });
 const objectIdParam = z.object({ id: s.objectId });
 
 /* ---------- Health ---------- */
-router.get('/health', validate({ query: z.object({}).passthrough() }), (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
+const mongoose = require('mongoose');
+const env = require('../config/env');
+const redisSvc = require('../services/redis');
+
+router.get('/health', validate({ query: z.object({}).passthrough() }), (req, res) => {
+  const dbUp = mongoose.connection.readyState === 1;
+  const payload = {
+    ok: dbUp,
+    db: dbUp ? 'up' : 'down',
+    redis: redisSvc.status(),
+    razorpay: env.razorpayEnabled ? 'configured' : 'disabled',
+    smsProvider: env.SMS_PROVIDER,
+    time: new Date().toISOString()
+  };
+  res.status(dbUp ? 200 : 503).json(payload);
+});
 
 /* ---------- Auth ---------- */
 router.post('/auth/request-otp', otpRequestPerIp, otpRequestPerPhone, validate({ body: z.object({ phone: s.phone }).strict() }), a(auth.requestOtp));
@@ -76,6 +93,20 @@ router.get('/bookings', requireAuth, validate({ query: z.object({}).passthrough(
 router.get('/bookings/:id', requireAuth, validate({ params: s.bookingIdParam }), a(bookings.getMine));
 router.patch('/bookings/:id/cancel', requireAuth, validate({ params: s.bookingIdParam, body: z.object({}).passthrough() }), a(bookings.cancelMine));
 
+/* ---------- Payments (Razorpay) ---------- */
+const bookingIdBody = z.object({ bookingId: s.bookingIdParam.shape.id }).strict();
+const verifyRazorpayBody = z.object({
+  bookingId: s.bookingIdParam.shape.id,
+  razorpay_order_id: z.string().trim().min(6).max(80),
+  razorpay_payment_id: z.string().trim().min(6).max(80),
+  razorpay_signature: z.string().trim().min(32).max(128)
+}).strict();
+
+router.get('/payments/config', validate({ query: empty }), payments.config);
+router.post('/payments/razorpay/order', requireAuth, validate({ body: bookingIdBody }), a(payments.createOrder));
+router.post('/payments/razorpay/verify', requireAuth, validate({ body: verifyRazorpayBody }), a(payments.verifyPayment));
+router.post('/payments/razorpay/webhook', a(payments.webhook));
+
 /* ---------- Public tracking ---------- */
 router.get('/track/:bookingId', validate({ params: s.bookingIdParamAlt }), a(pub.track));
 
@@ -100,7 +131,18 @@ router.post(
 
 /* ---------- Captain ---------- */
 const captainOnly = [requireAuth, requireRole('captain', 'admin')];
+const photoUrl = z.string().trim().max(500).refine(
+  (v) => /^https?:\/\/.+|^\/uploads\/.+/.test(v),
+  'Photo must be an http(s) URL or uploaded /uploads/ path'
+);
 router.get('/captain/jobs', ...captainOnly, validate({ query: z.object({}).passthrough() }), a(captain.jobs));
+router.post(
+  '/captain/bookings/:id/photos',
+  ...captainOnly,
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '5mb' }),
+  validate({ params: s.bookingIdParam }),
+  a(captain.uploadPhoto)
+);
 router.patch(
   '/captain/bookings/:id/status',
   ...captainOnly,
@@ -108,7 +150,7 @@ router.patch(
     params: s.bookingIdParam,
     body: z.object({
       status: z.enum(['picked_up', 'in_locker', 'on_the_way', 'arrived']),
-      photos: z.array(z.string().url().max(500)).max(10).optional()
+      photos: z.array(photoUrl).max(10).optional()
     }).strict()
   }),
   a(captain.updateStatus)
@@ -138,6 +180,12 @@ router.get(
 );
 router.get('/admin/stats', ...adminOnly, validate({ query: empty }), a(admin.stats));
 router.patch('/admin/bookings/:id/assign', ...adminOnly, validate({ params: s.bookingIdParam, body: z.object({ vehicleId: s.vehicleRef }).strict() }), a(admin.assign));
+router.post(
+  '/admin/bookings/:id/unlock-handover',
+  ...adminOnly,
+  validate({ params: s.bookingIdParam, body: z.object({ regenerateOtp: z.boolean().optional() }).strict() }),
+  a(admin.unlockHandover)
+);
 
 const vehicleType = z.enum(['bike', 'auto', 'van', 'truck']);
 const vehicleStatus = z.enum(['active', 'idle', 'offline']);
@@ -185,5 +233,37 @@ router.patch(
   a(admin.updateCaptain)
 );
 router.delete('/admin/captains/:id', ...adminOnly, validate({ params: objectIdParam }), a(admin.deleteCaptain));
+
+/* ---------- Partner enquiries ---------- */
+router.post(
+  '/partners',
+  partnerLimiter,
+  validate({
+    body: z.object({
+      name: z.string().trim().min(2, 'Please enter your name').max(80),
+      organisation: z.string().trim().min(2, 'Please enter your organisation').max(120),
+      email: z.string().trim().email('Please enter a valid email address').max(160)
+    }).strict()
+  }),
+  a(partners.submit)
+);
+router.get(
+  '/admin/partners',
+  ...adminOnly,
+  validate({ query: z.object({ status: z.enum(['new', 'contacted', 'closed']).optional() }).strict() }),
+  a(partners.listAdmin)
+);
+router.patch(
+  '/admin/partners/:id',
+  ...adminOnly,
+  validate({
+    params: objectIdParam,
+    body: z.object({
+      status: z.enum(['new', 'contacted', 'closed']).optional(),
+      notes: z.string().trim().max(500).optional()
+    }).strict().refine((b) => Object.keys(b).length > 0, { message: 'Nothing to update' })
+  }),
+  a(partners.updateAdmin)
+);
 
 module.exports = router;

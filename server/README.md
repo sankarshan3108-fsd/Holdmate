@@ -30,6 +30,9 @@ SMS_PROVIDER=console            # or messagecentral / msg91 / fast2sms (see sect
 MC_AUTH_TOKEN=                  # Message Central dashboard token (preferred)
 MC_CUSTOMER_ID=                 # fallback, only if MC_AUTH_TOKEN is empty
 MC_KEY=
+RAZORPAY_KEY_ID=                # optional in dev; leave empty for pay-at-pickup
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=        # required if you enable Razorpay webhooks
 ```
 
 - Generate a JWT secret: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
@@ -174,7 +177,15 @@ Distance = haversine × 1.3. Vehicle: Bike ≤2 bags & ≤15 kg, Auto ≤8 bags 
 | POST | `/api/bookings` | validates zone/time, recalculates the price, assigns vehicle + locker, returns the handover OTP **once** |
 | GET | `/api/bookings` | my bookings |
 | GET | `/api/bookings/:id` | my booking |
-| PATCH | `/api/bookings/:id/cancel` | free until 1 hour before pickup; frees the locker |
+| PATCH | `/api/bookings/:id/cancel` | free until 1 hour before pickup; frees the locker and initiates a Razorpay refund if paid online |
+
+### Payments (Razorpay)
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/payments/config` | public | `{ enabled, keyId, currency }` (never exposes secrets) |
+| POST | `/api/payments/razorpay/order` | customer | `{ bookingId }` → creates a Razorpay order for the server-computed total |
+| POST | `/api/payments/razorpay/verify` | customer | `{ bookingId, razorpay_order_id, razorpay_payment_id, razorpay_signature }` → verifies HMAC + fetches payment, marks `paid` |
+| POST | `/api/payments/razorpay/webhook` | Razorpay | verifies `X-Razorpay-Signature` on raw body; handles `payment.captured`, `payment.failed`, `refund.processed` |
 
 ### Tracking & vehicles
 | Method | Path | Who | Notes |
@@ -188,7 +199,8 @@ Distance = haversine × 1.3. Vehicle: Bike ≤2 bags & ≤15 kg, Auto ≤8 bags 
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/captain/jobs` | active jobs + today's pickups (IST) on my vehicles, with customer name/phone |
-| PATCH | `/api/captain/bookings/:id/status` | `{ status }` in order: `picked_up → in_locker → on_the_way → arrived` (optional `photos` on pickup) |
+| POST | `/api/captain/bookings/:id/photos` | raw `image/jpeg`, `image/png`, or `image/webp` body (max 5 MB) → saves locally or to Cloudinary and attaches to `booking.photos` |
+| PATCH | `/api/captain/bookings/:id/status` | `{ status }` in order: `picked_up → in_locker → on_the_way → arrived` (optional `photos`) |
 | POST | `/api/captain/bookings/:id/handover` | `{ otp }` → `delivered`, frees the locker (locks after 5 wrong OTPs) |
 
 ### Admin (role `admin`)
@@ -197,10 +209,13 @@ Distance = haversine × 1.3. Vehicle: Bike ≤2 bags & ≤15 kg, Auto ≤8 bags 
 | GET | `/api/admin/bookings` | `?status=&date=YYYY-MM-DD&page=&limit=` |
 | GET | `/api/admin/stats` | bookings by status, today, booked value, lockers, vehicles, customers |
 | PATCH | `/api/admin/bookings/:id/assign` | `{ vehicleId }` (code or id) — moves the booking to a free locker on that vehicle |
+| POST | `/api/admin/bookings/:id/unlock-handover` | `{ regenerateOtp? }` — resets wrong handover OTP attempts (and optionally issues a new 4-digit OTP) |
 | GET/POST | `/api/admin/vehicles` | list / create (lockers created automatically) |
 | PATCH/DELETE | `/api/admin/vehicles/:id` | update (type, status, captainId, lockerCount when all free) / delete (no active bookings) |
 | GET/POST | `/api/admin/captains` | list / create (promotes an existing customer with that phone) |
 | PATCH/DELETE | `/api/admin/captains/:id` | update / delete (unassigns their vehicles) |
+| POST | `/api/partners` | public partner enquiry submission (rate-limited) |
+| GET/PATCH | `/api/admin/partners` | list / update (`status`, `notes`) partner enquiries |
 
 ### Socket.IO
 The browser loads `/socket.io/socket.io.js` from this server, then:
@@ -241,12 +256,19 @@ Data retention: OTP documents expire automatically after 5 minutes; GPS pings (`
 
 - **SMS in production**: Message Central is wired up (`SMS_PROVIDER=messagecentral`). For MSG91, finish DLT
   registration first (see section 5).
-- **Payments (Razorpay)** — bookings are created with `payment.status = "pending"`; add an order + webhook to mark
-  them `paid`, and trigger refunds where `PAYMENT HOOK` is noted in the cancel handler.
-- **Captain mobile app UI** — today captains use the API (`requests.http`). The app should post GPS every few seconds
-  to `POST /api/vehicles/:id/location`, update statuses, upload seal photos (photos currently take URLs) and do the OTP handover.
-- **Admin dashboard UI** — the admin API is ready; there is no admin screen yet.
-- **Deployment** — e.g. Render/Railway/a VPS behind HTTPS with `NODE_ENV=production`, Atlas IP access list for the server,
-  a Redis store for rate limits and the Socket.IO adapter if you run more than one instance.
-- Booking IDs are `HM-` + 4 digits (9,000 possible) — widen the format before volume grows.
-- The "Inside the van" locker grid on the homepage is still a demo animation (the real data is at `GET /api/vehicles/HM-01/lockers`).
+- **Razorpay live keys & webhooks**: add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`
+  in production and point your Razorpay dashboard webhook to `/api/payments/razorpay/webhook`.
+- **Deployment** — includes a root `Dockerfile` and `render.yaml` blueprint, `/api/health` readiness checks,
+  graceful shutdown, and optional `REDIS_URL` support in `src/services/redis.js` for multi-instance rate limits
+  and Socket.IO (`redis`, `rate-limit-redis`, `@socket.io/redis-adapter`).
+- **Tests & CI** — run `npm run lint` and `npm test` inside `server/` (automated in `.github/workflows/ci.yml`).
+- **Cloud seal photo storage (optional)** — seal photo upload works out of the box to `server/uploads/seals/`; add
+  `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in `.env` for cloud storage in production.
+- Booking IDs now use `HM-` + 6 alphanumeric characters (`^HM-[A-Z0-9]{4,8}$`, over 1 billion combinations; legacy 4-digit IDs like `HM-4821` remain valid).
+
+## Web Portals
+
+- **Customer site**: `http://localhost:5000/`
+- **Captain Console**: `http://localhost:5000/captain` (login as captain `9000000002` / `9000000003` or admin `9000000001`)
+- **Admin Dashboard**: `http://localhost:5000/admin` (login as admin `9000000001`)
+- **Policies & Legal**: `http://localhost:5000/legal`
