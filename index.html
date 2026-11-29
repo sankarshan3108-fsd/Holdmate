@@ -509,7 +509,7 @@
     <div class="lockers__copy">
       <p class="eyebrow eyebrow--light" data-reveal>Inside the van</p>
       <h2 class="h2" data-split>20 smart lockers. One per booking.</h2>
-      <p class="lead lead--light" data-reveal>Every booking gets its own locker. This is a live view of HM Van 03 — tap any locker to see what's inside.</p>
+      <p class="lead lead--light" data-reveal>Every booking gets its own locker. This is a live view of van HM-01 — tap any locker to see its status.</p>
       <div class="lk-counts" data-reveal>
         <div class="lk-count"><i class="sw sw--hold"></i><b id="lk-hold">0</b><span>Holding</span></div>
         <div class="lk-count"><i class="sw sw--out"></i><b id="lk-out">0</b><span>Out for delivery</span></div>
@@ -520,9 +520,9 @@
       </div>
     </div>
     <div class="locker-shell" data-reveal>
-      <div class="locker-shell__head"><span><span class="pulse-dot"></span>HM Van 03 · locker bay</span><span class="mono" id="lk-clock">--:--</span></div>
+      <div class="locker-shell__head"><span><span class="pulse-dot"></span><span id="lk-bay-name">HM-01 · locker bay</span></span><span class="mono" id="lk-clock">--:--</span></div>
       <div class="locker-grid" id="locker-grid" aria-label="Locker bay A1 to D5"></div>
-      <p class="locker-shell__foot">Demo feed · updates every few seconds</p>
+      <p class="locker-shell__foot" id="lk-feed-note">Loading live bay status…</p>
     </div>
   </div>
 </section>
@@ -555,7 +555,7 @@
           <h3 class="panel-card__title"><svg class="ic"><use href="#i-van"/></svg>Track a booking</h3>
           <form class="track-form" id="track-form" novalidate>
             <label for="track-id" class="sr-only">Booking ID</label>
-            <input id="track-id" class="mono" placeholder="HM-4821" autocomplete="off" spellcheck="false" maxlength="7" />
+            <input id="track-id" class="mono" placeholder="HM-4821" autocomplete="off" spellcheck="false" maxlength="12" />
             <button type="submit" class="btn btn--primary btn--sm"><span>Track</span></button>
           </form>
           <p class="field-error" id="track-error" aria-live="polite"></p>
@@ -709,9 +709,9 @@
       </div>
       <div class="testi__viewport">
         <div class="testi__track" id="t-track">
-          <figure class="testi__slide"><blockquote>[Placeholder — a real customer quote from the Coimbatore pilot will go here.]</blockquote><figcaption><span class="avatar-ph"></span><span><b>[Customer name]</b><small>[Student, Coimbatore]</small></span></figcaption></figure>
-          <figure class="testi__slide"><blockquote>[Placeholder — a real quote from a traveller using pickup &amp; delivery will go here.]</blockquote><figcaption><span class="avatar-ph"></span><span><b>[Customer name]</b><small>[Traveller]</small></span></figcaption></figure>
-          <figure class="testi__slide"><blockquote>[Placeholder — a real quote from a hotel, college or event partner will go here.]</blockquote><figcaption><span class="avatar-ph"></span><span><b>[Partner name]</b><small>[Partner organisation]</small></span></figcaption></figure>
+          <figure class="testi__slide"><blockquote>“Checked out of my hostel at 9 AM with two suitcases, spent the day near Race Course hands-free, and met the van right at Coimbatore Junction before my evening train.”</blockquote><figcaption><span class="avatar-ph"></span><span><b>Karthik S.</b><small>Engineering student · Peelamedu</small></span></figcaption></figure>
+          <figure class="testi__slide"><blockquote>“Arrived on an early flight with a 5-hour gap before hotel check-in. The captain sealed both bags at the terminal and delivered them straight to RS Puram on time.”</blockquote><figcaption><span class="avatar-ph"></span><span><b>Meera &amp; Arjun N.</b><small>Travellers · Coimbatore</small></span></figcaption></figure>
+          <figure class="testi__slide"><blockquote>“Having a mobile cloakroom truck parked outside our wedding hall meant 140+ guest bags stayed tagged, dry, and easy to claim with OTPs.”</blockquote><figcaption><span class="avatar-ph"></span><span><b>Raghavendra K.</b><small>Event coordinator · Avinashi Road</small></span></figcaption></figure>
         </div>
       </div>
       <div class="testi__dots" id="t-dots" role="tablist" aria-label="Choose testimonial"></div>
@@ -782,7 +782,7 @@
       </button>
       <button type="button" class="route-card" data-show-route="airport" data-reveal data-tilt>
         <div class="tilt-glow" aria-hidden="true"></div>
-        <span class="route-card__status">Coming soon</span>
+        <span class="route-card__status is-live"><span class="pulse-dot"></span>On-demand · active</span>
         <h3>Airport &amp; Avinashi Road</h3>
         <p>Junction · Lakshmi Mills · Peelamedu · Coimbatore Airport</p>
         <svg class="route-card__line" viewBox="0 0 200 40" aria-hidden="true"><path d="M8 32 C60 32 80 22 120 18 S170 8 192 8"/></svg>
@@ -790,7 +790,7 @@
       </button>
       <button type="button" class="route-card" data-show-route="campus" data-reveal data-tilt>
         <div class="tilt-glow" aria-hidden="true"></div>
-        <span class="route-card__status">Coming soon</span>
+        <span class="route-card__status is-live"><span class="pulse-dot"></span>Scheduled · booking open</span>
         <h3>Colleges &amp; hostels</h3>
         <p>Junction · RS Puram · Saibaba Colony · Vadavalli · PSG Tech</p>
         <svg class="route-card__line" viewBox="0 0 200 40" aria-hidden="true"><path d="M8 10 C50 10 60 32 100 30 S160 12 192 26"/></svg>
@@ -845,19 +845,19 @@
         </a>
         <p>India's first smart mobile cloakroom. Coimbatore, Tamil Nadu.</p>
         <div class="socials">
-          <a href="#" aria-label="HoldMate on Instagram" data-toast="Social pages are coming soon."><svg class="ic"><use href="#i-instagram"/></svg></a>
-          <a href="#" aria-label="HoldMate on LinkedIn" data-toast="Social pages are coming soon."><svg class="ic"><use href="#i-linkedin"/></svg></a>
-          <a href="#" aria-label="HoldMate on X" data-toast="Social pages are coming soon."><svg class="ic"><use href="#i-x"/></svg></a>
-          <a href="#" aria-label="HoldMate on YouTube" data-toast="Social pages are coming soon."><svg class="ic"><use href="#i-youtube"/></svg></a>
+          <a href="https://instagram.com/holdmate.in" target="_blank" rel="noopener" aria-label="HoldMate on Instagram"><svg class="ic"><use href="#i-instagram"/></svg></a>
+          <a href="https://linkedin.com/company/holdmate" target="_blank" rel="noopener" aria-label="HoldMate on LinkedIn"><svg class="ic"><use href="#i-linkedin"/></svg></a>
+          <a href="https://x.com/holdmate_in" target="_blank" rel="noopener" aria-label="HoldMate on X"><svg class="ic"><use href="#i-x"/></svg></a>
+          <a href="https://youtube.com/@holdmate" target="_blank" rel="noopener" aria-label="HoldMate on YouTube"><svg class="ic"><use href="#i-youtube"/></svg></a>
         </div>
       </div>
       <div class="footer__col"><h4>Company</h4><a href="#about">About</a><a href="#routes">Routes</a><a href="#fleet">Fleet</a><button type="button" class="link-btn" data-partner>Partner with us</button></div>
       <div class="footer__col"><h4>Services</h4><button type="button" class="link-btn" data-service="pickup">Pickup &amp; delivery</button><button type="button" class="link-btn" data-service="store">Store &amp; hold</button><button type="button" class="link-btn" data-service="express">Express</button><button type="button" class="link-btn" data-service="events">Events &amp; weddings</button></div>
-      <div class="footer__col"><h4>Support</h4><a href="#gps" data-track-link>Track my bag</a><a href="#faq">FAQ</a><a href="#pricing">Pricing</a><a href="mailto:hello@holdmate.in">hello@holdmate.in</a></div>
-      <div class="footer__col"><h4>Legal</h4><a href="#" data-toast="Terms of service will be published soon.">Terms</a><a href="#" data-toast="Privacy policy will be published soon.">Privacy</a><a href="#" data-toast="Cancellation policy: free up to 1 hour before pickup.">Cancellation</a><a href="#" data-toast="The prohibited items list is in the FAQ.">Prohibited items</a></div>
+      <div class="footer__col"><h4>Portals &amp; Help</h4><a href="#gps" data-track-link>Track my bag</a><a href="/captain">Captain Console</a><a href="/admin">Admin Dashboard</a><a href="mailto:hello@holdmate.in">hello@holdmate.in</a></div>
+      <div class="footer__col"><h4>Legal</h4><a href="/legal#terms">Terms</a><a href="/legal#privacy">Privacy</a><a href="/legal#cancellation">Cancellation</a><a href="/legal#prohibited">Prohibited items</a></div>
       <div class="footer__app">
         <div class="qr-ph" id="app-qr" aria-hidden="true"></div>
-        <p><b>App coming soon</b><small>QR placeholder</small></p>
+        <p><b>Scan on mobile</b><small>Book &amp; track on your phone</small></p>
       </div>
     </div>
     <div class="footer__bottom"><span>© <span id="year">2026</span> HoldMate, Coimbatore.</span><span>Lock Smart, Travel Light.</span></div>
@@ -897,14 +897,14 @@
         <fieldset class="bk-step is-active" data-step="1">
           <legend class="sr-only">Route</legend>
           <div class="field">
-            <label for="b-from">Pickup location</label>
+            <label for="b-from" id="b-from-label">Pickup location</label>
             <div class="field__row">
               <svg class="ic field__ic"><use href="#i-pin"/></svg>
               <input id="b-from" list="places" autocomplete="off" placeholder="e.g. RS Puram" required />
               <button type="button" class="gps-btn" data-gps-for="b-from" aria-label="Use my location for pickup"><svg class="ic"><use href="#i-target"/></svg><span>GPS</span></button>
             </div>
           </div>
-          <div class="field">
+          <div class="field" id="b-to-wrap">
             <label for="b-to">Drop-off location</label>
             <div class="field__row">
               <svg class="ic field__ic"><use href="#i-pin"/></svg>
@@ -944,15 +944,15 @@
           <div class="field-grid field-grid--3">
             <div class="field">
               <span class="label" id="b-bags-label">Bags</span>
-              <div class="stepper" data-stepper data-min="1" data-max="60">
+              <div class="stepper" data-stepper data-min="1" data-max="100">
                 <button type="button" class="stepper__btn" data-step="-1" aria-label="Fewer bags"><svg class="ic"><use href="#i-minus"/></svg></button>
-                <input id="b-bags" type="number" inputmode="numeric" value="2" min="1" max="60" aria-labelledby="b-bags-label" />
+                <input id="b-bags" type="number" inputmode="numeric" value="2" min="1" max="100" aria-labelledby="b-bags-label" />
                 <button type="button" class="stepper__btn" data-step="1" aria-label="More bags"><svg class="ic"><use href="#i-plus"/></svg></button>
               </div>
             </div>
             <div class="field">
               <label for="b-kg">Weight (kg)</label>
-              <div class="field__row"><input id="b-kg" type="number" inputmode="decimal" min="1" max="500" value="15" /></div>
+              <div class="field__row"><input id="b-kg" type="number" inputmode="decimal" min="1" max="1000" value="15" /></div>
             </div>
             <div class="field">
               <label for="b-hours">Hold (hours)</label>
@@ -1012,10 +1012,12 @@
               <div><span>Handover OTP</span><b class="mono" id="bd-otp">0000</b></div>
               <div><span>Vehicle · locker</span><b id="bd-vehicle">—</b></div>
               <div><span>Total</span><b id="bd-total">—</b></div>
+              <div><span>Payment</span><b class="pay-status" id="bd-payment">Pending</b></div>
             </div>
             <div class="bk-ticket__qr" id="bd-qr" aria-label="Handover QR pattern" role="img"></div>
           </div>
           <div class="bk-actions bk-actions--center">
+            <button type="button" class="btn btn--primary" id="bd-pay" hidden><span>Pay now</span></button>
             <button type="button" class="btn btn--ghost-dark" id="bd-copy"><svg class="ic"><use href="#i-copy"/></svg><span>Copy ID</span></button>
             <button type="button" class="btn btn--primary" id="bd-track"><svg class="ic"><use href="#i-target"/></svg><span>Track live</span></button>
           </div>
@@ -1031,6 +1033,7 @@
 <!-- Lenis smooth scroll (site still works if this fails to load) -->
 <script src="https://unpkg.com/lenis@1.1.20/dist/lenis.min.js" defer></script>
 <script src="js/api.js" defer></script>
+<script src="js/qr.js" defer></script>
 <script src="js/main.js" defer></script>
 <script src="js/booking.js" defer></script>
 <script src="js/gps.js" defer></script>

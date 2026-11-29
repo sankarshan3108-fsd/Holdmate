@@ -32,12 +32,19 @@ instead of a blank box (for example, tracking falls back to straight-line routes
 ```
 holdmate/
   index.html        All page sections, the booking modal, the service drawer and an inline SVG icon sprite
+  captain.html      Captain Dispatch Console (/captain): jobs queue, status flow, OTP handover & live GPS
+  admin.html        Admin Operations Dashboard (/admin): stats, bookings, vehicle assignment, fleet & captains
   css/style.css     Design tokens (colours, type, easing), layout, components, responsive rules, reduced-motion
+  css/ops.css       Shared styling for Captain Console and Admin Dashboard
   js/main.js        One rAF loop, Lenis smooth scroll, preloader, scroll effects, cursor, tilt, reveals,
-                    counters, slider, FAQ, drawer, toasts, confetti, locker grid, mobile menu
+                    counters, slider, FAQ, drawer, toasts, confetti, live locker grid, mobile menu
+  js/qr.js          ISO/IEC 18004 scannable QR code generator (SVG, Byte mode, ECC Level M)
   js/api.js         Fetch helper for the backend (API base URL config, cookies, error toasts) + login state
+  js/ops-auth.js    Shared OTP login gate, role guard and UI helpers for /captain and /admin
+  js/captain.js     Captain Console controller
+  js/admin.js       Admin Dashboard controller
   js/booking.js     Places from the API, server quotes, hero quote widget, pricing calculator,
-                    3-step booking modal with phone-OTP login, "My bookings" panel
+                    3-step booking modal with phone-OTP login + Razorpay Checkout, "My bookings" panel
   js/gps.js         Lazy-loaded Leaflet map, 15 km zone, live location, reverse geocoding,
                     OSRM road routes, booking tracking (API + Socket.IO), route chips, map tools
   server/           Express API, MongoDB models, Socket.IO, seed, requests.http (see server/README.md)
@@ -116,8 +123,9 @@ The backend is in `server/` — install, `.env`, seed, test accounts, the full A
 (SMS provider, Razorpay payments, captain app, admin dashboard, deployment) are in **server/README.md**.
 `server/requests.http` has every endpoint ready for the VS Code REST Client extension.
 
-The "Inside the van" locker grid on the homepage is still a demo animation, and the vehicle simulation in
-tracking is used only when a vehicle has no live GPS yet; both are labelled "Demo feed" on the page.
+The "Inside the van" locker grid on the homepage syncs live from `GET /api/vehicles/HM-01/lockers` (falling back
+to the local demo animation only when the server is offline), and the vehicle simulation in tracking is used
+only when a vehicle has no live GPS yet (labelled "Demo feed" on the page).
 
 ---
 

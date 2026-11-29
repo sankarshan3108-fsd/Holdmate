@@ -325,8 +325,8 @@
      ========================================================================== */
   const ROUTES = {
     loop: { name: 'Junction loop', live: true, stops: ['Coimbatore Junction', 'Town Hall', 'Ukkadam', 'RS Puram', 'Gandhipuram', 'Race Course', 'Coimbatore Junction'] },
-    airport: { name: 'Airport & Avinashi Road', live: false, stops: ['Coimbatore Junction', 'Avinashi Road (Lakshmi Mills)', 'PSG Tech', 'Peelamedu', 'Coimbatore Airport'] },
-    campus: { name: 'Colleges & hostels', live: false, stops: ['Coimbatore Junction', 'RS Puram', 'Saibaba Colony', 'Vadavalli', 'Ganapathy', 'PSG Tech'] }
+    airport: { name: 'Airport & Avinashi Road', live: true, stops: ['Coimbatore Junction', 'Avinashi Road (Lakshmi Mills)', 'PSG Tech', 'Peelamedu', 'Coimbatore Airport'] },
+    campus: { name: 'Colleges & hostels', live: true, stops: ['Coimbatore Junction', 'RS Puram', 'Saibaba Colony', 'Vadavalli', 'Ganapathy', 'PSG Tech'] }
   };
   let routeLayer = null;
   let routeReq = 0;
@@ -352,7 +352,7 @@
       }).bindTooltip(s.name, { className: 'hm-tip', direction: 'top', offset: [0, -6] }))
     ]).addTo(map);
     map.flyToBounds(L.latLngBounds(ll).pad(0.15), { duration: 1.1 });
-    HM.toast(`${r.name}${r.live ? ' — running now (pilot)' : ' — coming soon'}`);
+    HM.toast(`${r.name} — active corridor`);
   }
   $$('[data-route]').forEach((c) => c.addEventListener('click', () => showRoute(c.dataset.route)));
   document.addEventListener('click', (e) => {
@@ -394,8 +394,8 @@
 
   function normaliseId(v) {
     let s = String(v || '').trim().toUpperCase().replace(/\s+/g, '');
-    if (/^\d{4}$/.test(s)) s = `HM-${s}`;
-    if (/^HM\d{4}$/.test(s)) s = `HM-${s.slice(2)}`;
+    if (/^[A-Z0-9]{4,8}$/.test(s)) s = `HM-${s}`;
+    else if (/^HM[A-Z0-9]{4,8}$/.test(s)) s = `HM-${s.slice(2)}`;
     return s;
   }
 
@@ -434,7 +434,7 @@
     const id = normaliseId(rawId);
     trackInput.value = id;
     trackErr.textContent = '';
-    if (!/^HM-\d{4}$/.test(id)) { trackErr.textContent = 'Booking IDs look like HM-1234. Try the demo ID HM-4821.'; trackInput.focus(); return; }
+    if (!/^HM-[A-Z0-9]{4,8}$/.test(id)) { trackErr.textContent = 'Booking IDs look like HM-4821 or HM-9K4P2X. Try the demo ID HM-4821.'; trackInput.focus(); return; }
 
     let data;
     try {

@@ -483,6 +483,23 @@
     }
   });
 
+  function syncModalService() {
+    const svc = f.service.value;
+    const singlePlace = svc === 'store' || svc === 'events';
+    const toWrap = $('#b-to-wrap');
+    const fromLabel = $('#b-from-label');
+    if (toWrap) toWrap.hidden = singlePlace;
+    f.to.required = !singlePlace;
+    if (fromLabel) {
+      fromLabel.textContent = svc === 'store'
+        ? 'Pick up from (we return here)'
+        : svc === 'events'
+          ? 'Event venue'
+          : 'Pickup location';
+    }
+    if (singlePlace) invalid(f.to, false);
+  }
+
   HM.booking = {
     async open(pre = {}) {
       form.reset();
@@ -494,6 +511,7 @@
       if (pre.from) setPlace(f.from, pre.from);
       if (pre.to) setPlace(f.to, pre.to);
       if (pre.service) f.service.value = pre.service;
+      syncModalService();
       f.bags.value = pre.bags || (pre.service === 'events' ? 40 : 2);
       f.kg.value = pre.kg || (pre.service === 'events' ? 300 : 15);
       f.hours.value = pre.hours || 4;
@@ -533,23 +551,25 @@
   $('#bk-next1').addEventListener('click', async () => {
     const err = $('#b-err-1');
     const btn = $('#bk-next1');
+    const svc = f.service.value;
+    const needsDrop = svc !== 'store' && svc !== 'events';
     err.textContent = '';
     [f.from, f.to, f.time].forEach((i) => invalid(i, false));
     if (!f.from.value.trim()) { invalid(f.from, true); err.textContent = 'Please enter a pickup location.'; f.from.focus(); return; }
-    if (!f.to.value.trim()) { invalid(f.to, true); err.textContent = 'Please enter a drop-off location.'; f.to.focus(); return; }
+    if (needsDrop && !f.to.value.trim()) { invalid(f.to, true); err.textContent = 'Please enter a drop-off location.'; f.to.focus(); return; }
     const t = new Date(f.time.value);
     if (!f.time.value || isNaN(t) || t.getTime() < Date.now() - 60000) { invalid(f.time, true); err.textContent = 'Please choose a pickup time in the future.'; f.time.focus(); return; }
 
     busy(btn, true, 'Checking…');
     try {
-      const [a, b] = await Promise.all([resolvePlace(f.from), resolvePlace(f.to)]);
+      const a = await resolvePlace(f.from);
+      const b = needsDrop ? await resolvePlace(f.to) : a;
       if (!a) { invalid(f.from, true); err.textContent = `We couldn't find “${f.from.value}”. Choose a suggestion or use GPS.`; return; }
-      if (!b) { invalid(f.to, true); err.textContent = `We couldn't find “${f.to.value}”. Choose a suggestion or use GPS.`; return; }
-      const q = await HM.quote({ serviceType: f.service.value, pickup: pt(a), drop: pt(b), hours: 1, bags: 1, weightKg: 1 });
+      if (needsDrop && !b) { invalid(f.to, true); err.textContent = `We couldn't find “${f.to.value}”. Choose a suggestion or use GPS.`; return; }
+      const q = await HM.quote({ serviceType: svc, pickup: pt(a), ...(needsDrop ? { drop: pt(b) } : {}), hours: 1, bags: 1, weightKg: 1 });
       if (!q.zone.pickup.inside) { invalid(f.from, true); err.textContent = `Pickup is ${q.zone.pickup.kmFromHub} km from Coimbatore Junction — outside our ${q.zone.radiusKm} km zone.`; return; }
-      if (!q.zone.drop.inside) { invalid(f.to, true); err.textContent = `Drop-off is ${q.zone.drop.kmFromHub} km from Coimbatore Junction — outside our ${q.zone.radiusKm} km zone.`; return; }
-      const svc = f.service.value;
-      if (haversine(a, b) < 0.05 && svc !== 'store' && svc !== 'events') { invalid(f.to, true); err.textContent = 'Pickup and drop-off are the same. Choose “Store & hold” to get your bags back at the same place.'; return; }
+      if (needsDrop && !q.zone.drop.inside) { invalid(f.to, true); err.textContent = `Drop-off is ${q.zone.drop.kmFromHub} km from Coimbatore Junction — outside our ${q.zone.radiusKm} km zone.`; return; }
+      if (needsDrop && haversine(a, b) < 0.05) { invalid(f.to, true); err.textContent = 'Pickup and drop-off are the same. Choose “Store & hold” to get your bags back at the same place.'; return; }
       state.from = a; state.to = b;
       goStep(2);
       liveQuote();
@@ -590,7 +610,11 @@
     }, 150);
   }
   ['bags', 'kg', 'hours'].forEach((k) => f[k].addEventListener('input', liveQuote));
-  f.service.addEventListener('change', () => { if (state.step === 2) liveQuote(); });
+  f.service.addEventListener('change', () => {
+    syncModalService();
+    if (f.service.value === 'store' || f.service.value === 'events') state.to = state.from;
+    if (state.step === 2) liveQuote();
+  });
 
   $('#bk-back2').addEventListener('click', () => goStep(1, true));
 
@@ -699,6 +723,125 @@
     createBooking(err, btn);
   }
 
+  /* ==========================================================================
+     RAZORPAY CHECKOUT (lazy-loaded on demand)
+     ========================================================================== */
+  const RAZORPAY_JS = 'https://checkout.razorpay.com/v1/checkout.js';
+  let razorpayLoadPromise = null;
+
+  function loadRazorpay() {
+    if (window.Razorpay) return Promise.resolve(window.Razorpay);
+    if (razorpayLoadPromise) return razorpayLoadPromise;
+    razorpayLoadPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = RAZORPAY_JS;
+      s.async = true;
+      const timer = setTimeout(() => reject(new Error('Razorpay checkout timed out.')), 12000);
+      s.onload = () => {
+        clearTimeout(timer);
+        if (window.Razorpay) resolve(window.Razorpay);
+        else reject(new Error('Razorpay checkout could not initialize.'));
+      };
+      s.onerror = () => {
+        clearTimeout(timer);
+        razorpayLoadPromise = null;
+        reject(new Error('Could not load Razorpay checkout. Check your connection.'));
+      };
+      document.head.appendChild(s);
+    });
+    return razorpayLoadPromise;
+  }
+
+  function paymentLabel(payment) {
+    if (!payment || !payment.status) return 'Pending';
+    if (payment.status === 'paid') return payment.method ? `Paid (${payment.method.toUpperCase()})` : 'Paid';
+    if (payment.status === 'refund_pending') return 'Refund pending';
+    if (payment.status === 'refunded') return 'Refunded';
+    if (payment.status === 'failed') return 'Failed · retry';
+    return 'Pending';
+  }
+
+  async function payWithRazorpay(booking) {
+    const cfg = await HM.paymentConfigReady;
+    if (!cfg || !cfg.enabled) return { skipped: true };
+
+    const [RazorpayCtor, orderData] = await Promise.all([
+      loadRazorpay(),
+      HM.api('/payments/razorpay/order', { method: 'POST', body: { bookingId: booking.bookingId }, silent: true })
+    ]);
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const rzp = new RazorpayCtor({
+        key: orderData.keyId,
+        amount: orderData.order.amount,
+        currency: orderData.order.currency,
+        name: 'HoldMate',
+        description: `Booking ${booking.bookingId} · ${SERVICE_NAMES[booking.serviceType] || booking.serviceType}`,
+        order_id: orderData.order.id,
+        prefill: orderData.prefill || {},
+        notes: { bookingId: booking.bookingId },
+        theme: { color: '#0B49C6' },
+        handler: async (response) => {
+          settled = true;
+          try {
+            const verified = await HM.api('/payments/razorpay/verify', {
+              method: 'POST',
+              silent: true,
+              body: {
+                bookingId: booking.bookingId,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature
+              }
+            });
+            resolve({ paid: true, booking: verified.booking });
+          } catch (err) {
+            reject(err);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            if (!settled) resolve({ paid: false, dismissed: true });
+          }
+        }
+      });
+      rzp.on('payment.failed', (resp) => {
+        if (settled) return;
+        settled = true;
+        const msg = (resp && resp.error && resp.error.description) || 'Payment failed. Please try again.';
+        reject(new HM.ApiError(402, msg, 'PAYMENT_FAILED'));
+      });
+      rzp.open();
+    });
+  }
+
+  function renderConfirmation(b, handoverOtp, payEnabled) {
+    state.booking = b;
+    if (handoverOtp) HM.sessionOtps[b.bookingId] = handoverOtp; // kept in memory for this tab only
+    const otp = handoverOtp || HM.sessionOtps[b.bookingId] || '—';
+    $('#bd-id').textContent = b.bookingId;
+    $('#bd-otp').textContent = otp;
+    $('#bd-vehicle').textContent = b.vehicle ? `${VEHICLE_NAMES[b.vehicle.type] || b.vehicle.type} ${b.vehicle.code} · ${b.locker}` : '—';
+    $('#bd-total').textContent = inr(b.price.total);
+    $('#bd-qr').innerHTML = HM.qrSvg(`${b.bookingId}:${otp}`, 25);
+
+    const payEl = $('#bd-payment');
+    const payBtn = $('#bd-pay');
+    const paid = b.payment && b.payment.status === 'paid';
+    const failed = b.payment && b.payment.status === 'failed';
+    payEl.textContent = paid ? paymentLabel(b.payment) : payEnabled ? paymentLabel(b.payment) : 'Pay at pickup';
+    payEl.className = `pay-status ${paid ? 'is-paid' : failed ? 'is-failed' : 'is-pending'}`;
+    if (payEnabled && !paid && b.status !== 'cancelled') {
+      payBtn.hidden = false;
+      const label = `Pay ${inr(b.price.total)}`;
+      $('span', payBtn).textContent = label;
+      payBtn.dataset.label = label;
+    } else {
+      payBtn.hidden = true;
+    }
+  }
+
   async function createBooking(errEl, btn) {
     const d = details();
     busy(btn, true, 'Booking…');
@@ -723,21 +866,55 @@
       errEl.textContent = e.message;
       return;
     }
+
+    let b = res.booking;
+    const cfg = await HM.paymentConfigReady;
+    const payEnabled = !!(cfg && cfg.enabled);
+    renderConfirmation(b, res.handoverOtp, payEnabled);
+
+    if (payEnabled) {
+      busy(btn, true, 'Opening payment…');
+      try {
+        const payRes = await payWithRazorpay(b);
+        if (payRes.paid && payRes.booking) {
+          b = payRes.booking;
+          renderConfirmation(b, res.handoverOtp, true);
+          HM.toast(`Booking ${b.bookingId} confirmed & paid.`, 'ok');
+          HM.confetti();
+        } else {
+          HM.toast(`Booking ${b.bookingId} reserved. Complete payment anytime from My bookings.`, 'info', 4500);
+        }
+      } catch (payErr) {
+        HM.toast(payErr.message || 'Payment not completed yet. You can retry on the next screen.', 'err', 5000);
+      }
+    } else {
+      HM.confetti();
+      HM.toast(`Booking ${b.bookingId} confirmed.`, 'ok');
+    }
+
     busy(btn, false);
-    const b = res.booking;
-    state.booking = b;
-    HM.sessionOtps[b.bookingId] = res.handoverOtp; // kept in memory for this tab only
-    $('#bd-id').textContent = b.bookingId;
-    $('#bd-otp').textContent = res.handoverOtp;
-    $('#bd-vehicle').textContent = b.vehicle ? `${VEHICLE_NAMES[b.vehicle.type] || b.vehicle.type} ${b.vehicle.code} · ${b.locker}` : '—';
-    $('#bd-total').textContent = inr(b.price.total);
-    $('#bd-qr').innerHTML = HM.qrSvg(`${b.bookingId}:${res.handoverOtp}`, 25);
     goStep(3);
-    HM.confetti();
-    HM.toast(`Booking ${b.bookingId} confirmed.`, 'ok');
   }
 
   /* Confirmation actions */
+  $('#bd-pay').addEventListener('click', async () => {
+    const b = state.booking;
+    const payBtn = $('#bd-pay');
+    if (!b) return;
+    busy(payBtn, true, 'Opening…');
+    try {
+      const payRes = await payWithRazorpay(b);
+      if (payRes.paid && payRes.booking) {
+        renderConfirmation(payRes.booking, null, true);
+        HM.confetti();
+        HM.toast(`Payment verified for ${b.bookingId}.`, 'ok');
+      }
+    } catch (e) {
+      HM.toast(e.message || 'Payment failed. Please try again.', 'err', 5000);
+    } finally {
+      busy(payBtn, false);
+    }
+  });
   $('#bd-copy').addEventListener('click', async () => {
     const id = state.booking && state.booking.bookingId;
     if (!id) return;
@@ -903,8 +1080,12 @@
       HM.openDrawer(hero('My bookings', esc(e.message)));
       return;
     }
+    const cfg = await HM.paymentConfigReady;
+    const payEnabled = !!(cfg && cfg.enabled);
     const list = data.bookings;
-    const cards = list.map((b, i) => `
+    const cards = list.map((b, i) => {
+      const canPay = payEnabled && b.status !== 'cancelled' && b.status !== 'delivered' && (!b.payment || b.payment.status === 'pending' || b.payment.status === 'failed');
+      return `
       <article class="acct-card" style="animation-delay:${Math.min(i, 6) * 50}ms">
         <div class="acct-card__top"><b>${b.bookingId}</b><span class="status-pill${b.status === 'delivered' ? ' is-done' : b.status === 'cancelled' ? ' is-cancelled' : ''}">${STATUS_LABEL[b.status] || b.status}</span></div>
         <p class="acct-card__route">${esc(b.pickup.name)} → ${esc(b.drop.name)}</p>
@@ -913,18 +1094,28 @@
           <span>${SERVICE_NAMES[b.serviceType] || b.serviceType}</span>
           <span>${b.bags} bag${b.bags > 1 ? 's' : ''} · ${b.weightKg} kg</span>
           ${b.vehicle ? `<span>${b.vehicle.code}${b.locker ? ' · locker ' + b.locker : ''}</span>` : ''}
-          <span><b>${inr(b.price.total)}</b> · ${b.payment.status}</span>
+          <span><b>${inr(b.price.total)}</b> · ${esc(paymentLabel(b.payment))}</span>
         </div>
         <div class="btn-row">
-          ${b.status !== 'cancelled' ? `<button type="button" class="btn btn--primary btn--sm" data-acct-track="${b.bookingId}"><svg class="ic"><use href="#i-target"/></svg><span>Track</span></button>` : ''}
+          ${canPay ? `<button type="button" class="btn btn--primary btn--sm" data-acct-pay="${b.bookingId}"><span>Pay ${inr(b.price.total)}</span></button>` : ''}
+          ${b.status !== 'cancelled' ? `<button type="button" class="btn ${canPay ? 'btn--ghost-dark' : 'btn--primary'} btn--sm" data-acct-track="${b.bookingId}"><svg class="ic"><use href="#i-target"/></svg><span>Track</span></button>` : ''}
           ${b.canCancel ? `<button type="button" class="btn btn--ghost-dark btn--sm" data-acct-cancel="${b.bookingId}"><span>Cancel</span></button>` : ''}
         </div>
-      </article>`).join('');
+      </article>`;
+    }).join('');
+    const portalBtn = u.role === 'admin'
+      ? '<a href="/admin" class="btn btn--primary btn--sm"><span>Admin dashboard</span></a>'
+      : u.role === 'captain'
+        ? '<a href="/captain" class="btn btn--primary btn--sm"><span>Captain console</span></a>'
+        : '';
     HM.openDrawer(`
       ${hero('My bookings', 'Track a booking live, or cancel free of charge up to 1 hour before pickup.')}
       <div class="acct-head">
         <div><b>${esc(u.name)}</b><span>${esc(fmtPhone(u.phone))}${u.role !== 'customer' ? ' · ' + u.role : ''}</span></div>
-        <button type="button" class="btn btn--ghost-dark btn--sm" data-acct-logout><span>Log out</span></button>
+        <div class="btn-row" style="margin-top:0">
+          ${portalBtn}
+          <button type="button" class="btn btn--ghost-dark btn--sm" data-acct-logout><span>Log out</span></button>
+        </div>
       </div>
       ${list.length ? `<div class="acct-list">${cards}</div>` : `<div class="acct-empty"><p>You have no bookings yet.</p><button type="button" class="btn btn--primary btn--sm" data-book><span>Book your first pickup</span></button></div>`}`);
   }
@@ -933,6 +1124,23 @@
   document.addEventListener('click', async (e) => {
     const acct = e.target.closest('[data-account]');
     if (acct) { openAccount(); return; }
+
+    const pay = e.target.closest('[data-acct-pay]');
+    if (pay) {
+      const id = pay.dataset.acctPay;
+      busy(pay, true, 'Opening…');
+      try {
+        const d = await HM.api(`/bookings/${id}`, { silent: true });
+        const payRes = await payWithRazorpay(d.booking);
+        if (payRes.paid) HM.toast(`Payment verified for ${id}.`, 'ok');
+      } catch (ex) {
+        HM.toast(ex.message || 'Payment could not be completed.', 'err', 5000);
+      } finally {
+        busy(pay, false);
+        renderBookings();
+      }
+      return;
+    }
 
     const tr = e.target.closest('[data-acct-track]');
     if (tr) {

@@ -877,6 +877,9 @@ input[type="range"]:focus-visible { outline: 2px solid var(--sky); outline-offse
 .bk-ticket__info span { display: block; font-size: .74rem; color: var(--muted); }
 .bk-ticket__info b { font-family: var(--f-head); font-size: 1.1rem; }
 .bk-ticket__info b.mono { font-family: var(--f-mono); color: var(--brand); }
+.pay-status.is-paid { color: var(--ok); }
+.pay-status.is-pending { color: var(--brand); }
+.pay-status.is-failed { color: var(--err); }
 .bk-ticket__qr { width: 140px; height: 140px; padding: 10px; border-radius: 14px; background: var(--white); box-shadow: inset 0 0 0 1px var(--line); }
 
 /* ---------- 23. RESPONSIVE ---------- */

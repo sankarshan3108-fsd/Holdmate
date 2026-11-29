@@ -100,6 +100,9 @@
   /* Places, hub and zone radius come from the server (GET /api/places) */
   HM.placesReady = HM.api('/places', { silent: true }).catch(() => null);
 
+  /* Payment gateway availability (GET /api/payments/config) */
+  HM.paymentConfigReady = HM.api('/payments/config', { silent: true }).catch(() => ({ enabled: false }));
+
   /* Handover OTPs shown in this tab (memory only — never stored) */
   HM.sessionOtps = {};
 })();

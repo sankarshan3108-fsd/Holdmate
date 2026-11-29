@@ -6,16 +6,19 @@
  */
 const { Server } = require('socket.io');
 const { Booking } = require('../models');
+const { BOOKING_ID_RE } = require('../utils/ids');
+const redisSvc = require('./redis');
 
 let io = null;
 const room = (bookingId) => `booking:${bookingId}`;
-const ID_RE = /^HM-\d{4}$/;
+const ID_RE = BOOKING_ID_RE;
 
 function init(httpServer, corsOrigins) {
   io = new Server(httpServer, {
     cors: { origin: corsOrigins, credentials: true },
     serveClient: true // the browser loads /socket.io/socket.io.js from this server
   });
+  redisSvc.attachSocketAdapter(io);
 
   io.on('connection', (socket) => {
     socket.on('track:join', async (bookingId, ack) => {

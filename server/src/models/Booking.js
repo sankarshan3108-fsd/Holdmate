@@ -14,13 +14,14 @@ const placeSchema = new Schema(
 
 const bookingSchema = new Schema(
   {
-    bookingId: { type: String, required: true, unique: true, match: /^HM-\d{4}$/ },
+    bookingId: { type: String, required: true, unique: true, match: /^HM-[A-Z0-9]{4,8}$/ },
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     serviceType: { type: String, enum: ['standard', 'scheduled', 'express', 'store', 'events'], required: true },
     pickup: { type: placeSchema, required: true },
     drop: { type: placeSchema, required: true },
     pickupTime: { type: Date, required: true, index: true },
     holdHours: { type: Number, required: true, min: 1, max: 48 },
+    holdUntil: { type: Date, index: true },
     bags: { type: Number, required: true, min: 1 },
     weightKg: { type: Number, required: true, min: 1 },
     distanceKm: { type: Number, required: true, min: 0 },
@@ -50,13 +51,26 @@ const bookingSchema = new Schema(
       }
     ],
     payment: {
-      status: { type: String, enum: ['pending', 'paid', 'refunded'], default: 'pending' },
-      method: { type: String, default: null },   // upi | card | wallet (set by the payment provider later)
-      ref: { type: String, default: null }
+      status: { type: String, enum: ['pending', 'paid', 'refund_pending', 'refunded', 'failed'], default: 'pending' },
+      provider: { type: String, default: null },     // 'razorpay'
+      method: { type: String, default: null },       // upi | card | netbanking | wallet
+      ref: { type: String, default: null },          // Razorpay payment_id
+      orderId: { type: String, default: null, index: true }, // Razorpay order_id
+      refundId: { type: String, default: null },     // Razorpay refund_id
+      paidAt: { type: Date, default: null },
+      refundedAt: { type: Date, default: null },
+      amountPaise: { type: Number, default: null }
     }
   },
   { timestamps: true }
 );
+
+bookingSchema.pre('validate', function syncHoldUntil(next) {
+  if (!this.holdUntil && this.pickupTime && this.holdHours) {
+    this.holdUntil = new Date(new Date(this.pickupTime).getTime() + this.holdHours * 3600000);
+  }
+  next();
+});
 
 bookingSchema.statics.STATUSES = STATUSES;
 bookingSchema.statics.ACTIVE_STATUSES = ACTIVE_STATUSES;
