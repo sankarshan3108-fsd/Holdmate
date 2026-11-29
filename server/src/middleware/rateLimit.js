@@ -4,14 +4,34 @@
  * (In-memory store: fine for one server. Use a Redis store when running several instances.)
  */
 const rateLimit = require('express-rate-limit');
+const redisSvc = require('../services/redis');
 
-function make({ windowMinutes, limit, message, keyGenerator, skipFailedRequests = false }) {
+function make({ windowMinutes, limit, message, keyGenerator, skipFailedRequests = false, prefix = 'hm:rl:' }) {
+  let store;
   return rateLimit({
     windowMs: windowMinutes * 60 * 1000,
     limit,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     skipFailedRequests, // only successful requests count (e.g. codes actually sent)
+    store: {
+      init(options) {
+        this._fallback = new rateLimit.MemoryStore();
+        this._fallback.init(options);
+      },
+      async increment(key) {
+        if (!store) store = redisSvc.createRateLimitStore(prefix);
+        return (store || this._fallback).increment(key);
+      },
+      async decrement(key) {
+        if (!store) store = redisSvc.createRateLimitStore(prefix);
+        return (store || this._fallback).decrement(key);
+      },
+      async resetKey(key) {
+        if (!store) store = redisSvc.createRateLimitStore(prefix);
+        return (store || this._fallback).resetKey(key);
+      }
+    },
     ...(keyGenerator ? { keyGenerator } : {}),
     handler: (req, res) => {
       const reset = req.rateLimit && req.rateLimit.resetTime ? new Date(req.rateLimit.resetTime).getTime() : Date.now() + windowMinutes * 60000;
@@ -28,15 +48,17 @@ const byPhone = (req) => {
 };
 
 module.exports = {
-  apiLimiter: make({ windowMinutes: 15, limit: 600, message: 'Too many requests. Please slow down and try again shortly.' }),
+  apiLimiter: make({ windowMinutes: 15, limit: 600, prefix: 'hm:rl:api:', message: 'Too many requests. Please slow down and try again shortly.' }),
 
   // Sending codes: max 5 per hour per number, 10 per hour per IP (only codes actually sent count)
-  otpRequestPerPhone: make({ windowMinutes: 60, limit: 5, keyGenerator: byPhone, skipFailedRequests: true, message: 'Too many codes requested for this number. Please try again in {minutes}.' }),
-  otpRequestPerIp: make({ windowMinutes: 60, limit: 10, skipFailedRequests: true, message: 'Too many codes requested from this network. Please try again in {minutes}.' }),
+  otpRequestPerPhone: make({ windowMinutes: 60, limit: 5, prefix: 'hm:rl:otp-req-phone:', keyGenerator: byPhone, skipFailedRequests: true, message: 'Too many codes requested for this number. Please try again in {minutes}.' }),
+  otpRequestPerIp: make({ windowMinutes: 60, limit: 10, prefix: 'hm:rl:otp-req-ip:', skipFailedRequests: true, message: 'Too many codes requested from this network. Please try again in {minutes}.' }),
 
   // Checking codes (each code also allows only 5 wrong attempts)
-  otpVerifyPerPhone: make({ windowMinutes: 15, limit: 10, keyGenerator: byPhone, message: 'Too many login attempts for this number. Please try again in {minutes}.' }),
-  otpVerifyPerIp: make({ windowMinutes: 15, limit: 40, message: 'Too many login attempts. Please try again in {minutes}.' }),
+  otpVerifyPerPhone: make({ windowMinutes: 15, limit: 10, prefix: 'hm:rl:otp-ver-phone:', keyGenerator: byPhone, message: 'Too many login attempts for this number. Please try again in {minutes}.' }),
+  otpVerifyPerIp: make({ windowMinutes: 15, limit: 40, prefix: 'hm:rl:otp-ver-ip:', message: 'Too many login attempts. Please try again in {minutes}.' }),
 
-  handoverLimiter: make({ windowMinutes: 15, limit: 20, message: 'Too many handover attempts. Please wait and try again.' })
+  handoverLimiter: make({ windowMinutes: 15, limit: 20, prefix: 'hm:rl:handover:', message: 'Too many handover attempts. Please wait and try again.' }),
+
+  partnerLimiter: make({ windowMinutes: 60, limit: 10, prefix: 'hm:rl:partner:', message: 'Too many partnership requests. Please try again in {minutes}.' })
 };

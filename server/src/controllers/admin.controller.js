@@ -1,10 +1,11 @@
 /**
  * Admin: bookings, stats, vehicle assignment, vehicle + captain management.
  */
+const bcrypt = require('bcryptjs');
 const { User, Vehicle, Locker, Booking } = require('../models');
 const AppError = require('../utils/AppError');
 const { istDayRange } = require('../utils/time');
-const { lockerLabels } = require('../utils/ids');
+const { lockerLabels, randomDigits } = require('../utils/ids');
 const { DEFAULT_LOCKERS } = require('../config/pricing');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
@@ -24,7 +25,7 @@ exports.listBookings = async (req, res) => {
     filter.pickupTime = { $gte: start, $lt: end };
   }
   const [items, total] = await Promise.all([
-    populate(Booking.find(filter).sort({ pickupTime: -1 }).skip((page - 1) * limit).limit(limit)),
+    populate(Booking.find(filter).select('+handoverAttempts').sort({ pickupTime: -1 }).skip((page - 1) * limit).limit(limit)),
     Booking.countDocuments(filter)
   ]);
   res.json({ total, page, limit, bookings: items.map(svc.staffView) });
@@ -100,17 +101,45 @@ exports.assign = async (req, res) => {
   const vehicle = await findVehicle(req.body.vehicleId);
   if (booking.vehicle && String(booking.vehicle) === String(vehicle._id)) throw new AppError(409, `Booking is already on ${vehicle.code}.`, 'SAME_VEHICLE');
 
-  const claim = await svc.claimLocker({ vehicleId: vehicle._id, bookingObjectId: booking._id, lockerStatus: svc.lockerStatusFor(booking.status) });
+  const claim = await svc.claimLocker({
+    vehicleId: vehicle._id,
+    bookingObjectId: booking._id,
+    lockerStatus: svc.lockerStatusFor(booking.status),
+    pickupTime: booking.status === 'booked' ? booking.pickupTime : undefined,
+    holdHours: booking.holdHours
+  });
   if (!claim) throw new AppError(409, `${vehicle.code} has no free lockers.`, 'NO_LOCKER');
   const oldLocker = booking.locker;
   booking.vehicle = vehicle._id;
   booking.locker = claim.locker._id;
   await booking.save();
-  await svc.releaseLocker(oldLocker);
+  await svc.releaseLocker(oldLocker, booking._id);
 
-  const full = await populate(Booking.findById(booking._id));
+  const full = await populate(Booking.findById(booking._id).select('+handoverAttempts'));
   realtime.emitToBooking(booking.bookingId, 'booking:assigned', { bookingId: booking.bookingId, vehicle: vehicle.code, locker: claim.locker.label });
   res.json({ booking: svc.staffView(full) });
+};
+
+// POST /api/admin/bookings/:id/unlock-handover { regenerateOtp? }
+exports.unlockHandover = async (req, res) => {
+  const booking = await populate(Booking.findOne({ bookingId: req.params.id }).select('+handoverAttempts +otpHash'));
+  if (!booking) throw new AppError(404, `Booking ${req.params.id} not found.`, 'BOOKING_NOT_FOUND');
+  if (booking.status === 'delivered' || booking.status === 'cancelled') {
+    throw new AppError(409, `A ${booking.status} booking cannot be unlocked.`, 'NOT_ACTIVE');
+  }
+  booking.handoverAttempts = 0;
+  let handoverOtp = null;
+  if (req.body && req.body.regenerateOtp) {
+    handoverOtp = randomDigits(4);
+    booking.otpHash = await bcrypt.hash(handoverOtp, 10);
+  }
+  await booking.save();
+  res.json({
+    ok: true,
+    ...(handoverOtp ? { handoverOtp } : {}),
+    booking: svc.staffView(booking),
+    message: handoverOtp ? `Handover unlocked and new OTP ${handoverOtp} generated.` : 'Handover OTP attempts reset.'
+  });
 };
 
 /* ---------------- Vehicles ---------------- */
@@ -173,7 +202,12 @@ exports.updateVehicle = async (req, res) => {
     await createLockers(vehicle);
   }
   await vehicle.save();
-  res.json({ vehicle: vehicleAdminView(await vehicle.populate('captain', 'name phone')) });
+  const counts = await Locker.aggregate([
+    { $match: { vehicle: vehicle._id } },
+    { $group: { _id: '$status', n: { $sum: 1 } } }
+  ]);
+  const lockerStats = Object.fromEntries(counts.map((c) => [c._id, c.n]));
+  res.json({ vehicle: vehicleAdminView(await vehicle.populate('captain', 'name phone'), lockerStats) });
 };
 
 // DELETE /api/admin/vehicles/:id

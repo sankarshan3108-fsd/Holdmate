@@ -4,5 +4,6 @@ module.exports = {
   Vehicle: require('./Vehicle'),
   Locker: require('./Locker'),
   Booking: require('./Booking'),
-  LocationPing: require('./LocationPing')
+  LocationPing: require('./LocationPing'),
+  PartnerEnquiry: require('./PartnerEnquiry')
 };

@@ -1,5 +1,8 @@
 const crypto = require('crypto');
 
+const ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const BOOKING_ID_RE = /^HM-[A-Z0-9]{4,8}$/;
+
 /** n random digits (cryptographically secure), may start with any digit except when noLeadingZero. */
 function randomDigits(n, noLeadingZero = true) {
   let s = '';
@@ -7,7 +10,14 @@ function randomDigits(n, noLeadingZero = true) {
   if (noLeadingZero && s[0] === '0') s = String(crypto.randomInt(1, 10)) + s.slice(1);
   return s;
 }
-const newBookingId = () => `HM-${randomDigits(4)}`;
+
+function randomCode(n = 6) {
+  let s = '';
+  for (let i = 0; i < n; i++) s += ID_ALPHABET[crypto.randomInt(0, ID_ALPHABET.length)];
+  return s;
+}
+
+const newBookingId = () => `HM-${randomCode(6)}`;
 const newSealNumber = () => `#HM-${randomDigits(5)}`;
 
 /** Locker labels: rows A, B, C… with 2/4/5/8 columns depending on size (A1–D5 for 20). */
@@ -20,4 +30,4 @@ function lockerLabels(count) {
 /** Sort A1, A2 … B1 naturally. */
 const byLabel = (a, b) => (a.label[0] === b.label[0] ? parseInt(a.label.slice(1), 10) - parseInt(b.label.slice(1), 10) : a.label.localeCompare(b.label));
 
-module.exports = { randomDigits, newBookingId, newSealNumber, lockerLabels, byLabel };
+module.exports = { BOOKING_ID_RE, randomDigits, randomCode, newBookingId, newSealNumber, lockerLabels, byLabel };

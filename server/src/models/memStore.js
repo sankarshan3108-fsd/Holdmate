@@ -31,8 +31,7 @@ const memBookings = new Map();
 async function findUserById(id, UserModel) {
   if (isDbConnected()) {
     try {
-      const u = await UserModel.findById(id);
-      if (u) return u;
+      return (await UserModel.findById(id)) || null;
     } catch (e) {}
   }
   return memUsers.find(u => String(u._id) === String(id)) || null;
@@ -41,8 +40,7 @@ async function findUserById(id, UserModel) {
 async function findUserByEmail(email, UserModel) {
   if (isDbConnected()) {
     try {
-      const u = await UserModel.findOne({ email });
-      if (u) return u;
+      return (await UserModel.findOne({ email })) || null;
     } catch (e) {}
   }
   return memUsers.find(u => u.email === email) || null;
@@ -51,8 +49,7 @@ async function findUserByEmail(email, UserModel) {
 async function findUserByPhone(phone, UserModel) {
   if (isDbConnected()) {
     try {
-      const u = await UserModel.findOne({ phone });
-      if (u) return u;
+      return (await UserModel.findOne({ phone })) || null;
     } catch (e) {}
   }
   return memUsers.find(u => u.phone === phone) || null;

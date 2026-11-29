@@ -7,6 +7,7 @@
 const { User } = require('../models');
 const { findUserByEmail, findUserByPhone, findUserByEmailOrPhone, createUser } = require('../models/memStore');
 const AppError = require('../utils/AppError');
+const env = require('../config/env');
 const sms = require('../services/sms');
 const { setAuthCookie, clearAuthCookie, signToken } = require('../middleware/auth');
 
@@ -124,8 +125,11 @@ exports.me = async (req, res) => {
   res.json({ user: req.user ? req.user.toPublic() : null });
 };
 
-// POST /api/auth/quick-role { role: 'admin' | 'captain', phone? }
+// POST /api/auth/quick-role { role: 'admin' | 'captain', phone? }  (development only)
 exports.quickRole = async (req, res) => {
+  if (env.isProd) {
+    throw new AppError(403, 'Quick role switching is disabled in production.', 'FORBIDDEN');
+  }
   const { role, phone } = req.body;
   let targetPhone = phone;
   if (!targetPhone) {

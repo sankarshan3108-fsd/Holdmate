@@ -22,11 +22,13 @@ const hours = z.coerce.number().int().min(LIMITS.minHours).max(LIMITS.maxHours);
 const bags = z.coerce.number().int().min(1).max(LIMITS.maxBags);
 const weightKg = z.coerce.number().min(1).max(LIMITS.maxWeightKg);
 
+const { BOOKING_ID_RE } = require('./ids');
+
 const bookingIdParam = z.object({
-  id: z.string().trim().toUpperCase().regex(/^HM-\d{4}$/, 'Booking IDs look like HM-1234')
+  id: z.string().trim().toUpperCase().regex(BOOKING_ID_RE, 'Booking IDs look like HM-4821 or HM-9K4P2X')
 });
 const bookingIdParamAlt = z.object({
-  bookingId: z.string().trim().toUpperCase().regex(/^HM-\d{4}$/, 'Booking IDs look like HM-1234')
+  bookingId: z.string().trim().toUpperCase().regex(BOOKING_ID_RE, 'Booking IDs look like HM-4821 or HM-9K4P2X')
 });
 /** A vehicle can be referenced by its Mongo id or its code (e.g. HM-01). */
 const vehicleRef = z.string().trim().min(1).max(40);

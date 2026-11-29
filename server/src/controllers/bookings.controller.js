@@ -14,6 +14,7 @@ const { calculateQuote } = require('../services/pricing.service');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const notif = require('../services/notification.service');
+const razorpay = require('../services/razorpay.service');
 
 const RESERVED_IDS = new Set(['HM-4821']); // demo booking
 
@@ -41,13 +42,19 @@ exports.create = async (req, res) => {
   // Price is always recalculated here
   const quote = calculateQuote({ serviceType: b.serviceType, pickup: b.pickup, drop, hours: b.holdHours, bags: b.bags, weightKg: b.weightKg });
 
-  // Reserve a locker on a suitable vehicle
+  // Reserve a locker on a suitable vehicle (time-window aware for future bookings)
   const bookingObjectId = new mongoose.Types.ObjectId();
-  const claim = await svc.claimLocker({ minType: quote.vehicle.type, bookingObjectId });
-  if (!claim) throw new AppError(409, 'All suitable lockers are taken right now. Please try a later time or contact support.', 'NO_LOCKER');
+  const claim = await svc.claimLocker({
+    minType: quote.vehicle.type,
+    bookingObjectId,
+    pickupTime,
+    holdHours: b.holdHours
+  });
+  if (!claim) throw new AppError(409, 'All suitable lockers are taken for that time window. Please try a later time or contact support.', 'NO_LOCKER');
 
   const otp = randomDigits(4);
   const otpHash = await bcrypt.hash(otp, 10);
+  const holdUntil = new Date(pickupTime.getTime() + b.holdHours * 3600000);
   let booking = null;
 
   if (mongoose.connection.readyState !== 1) {
@@ -97,6 +104,7 @@ exports.create = async (req, res) => {
           drop,
           pickupTime,
           holdHours: b.holdHours,
+          holdUntil,
           bags: b.bags,
           weightKg: b.weightKg,
           distanceKm: quote.distanceKm,
@@ -116,7 +124,7 @@ exports.create = async (req, res) => {
     }
     if (!booking) throw new AppError(503, 'Could not create a booking ID. Please try again.', 'ID_EXHAUSTED');
   } catch (err) {
-    await svc.releaseLocker(claim.locker._id);
+    await svc.releaseLocker(claim.locker._id, bookingObjectId);
     throw err;
   }
 
@@ -163,11 +171,30 @@ exports.cancelMine = async (req, res) => {
     throw new AppError(409, `Free cancellation closes ${LIMITS.cancelBeforeMinutes} minutes before pickup. Please contact support.`, 'CANCEL_WINDOW_CLOSED');
   }
   svc.pushStatus(booking, 'cancelled', req.user._id);
-  if (booking.payment.status === 'paid') booking.payment.status = 'refunded'; // PAYMENT HOOK: trigger the refund here
+  let refundInitiated = false;
+  if (booking.payment && booking.payment.status === 'paid') {
+    if (booking.payment.provider === 'razorpay' && booking.payment.ref && razorpay.isConfigured()) {
+      const amountPaise = booking.payment.amountPaise || Math.round(booking.price.total * 100);
+      const refund = await razorpay.refundPayment(booking.payment.ref, {
+        amountPaise,
+        notes: { bookingId: booking.bookingId, reason: 'Customer cancelled before pickup' }
+      });
+      booking.payment.status = refund.status === 'processed' ? 'refunded' : 'refund_pending';
+      booking.payment.refundId = refund.id || null;
+      if (refund.status === 'processed') booking.payment.refundedAt = new Date();
+      refundInitiated = true;
+    } else {
+      booking.payment.status = 'refunded';
+      booking.payment.refundedAt = new Date();
+    }
+  }
   await booking.save();
-  await svc.releaseLocker(booking.locker);
+  await svc.releaseLocker(booking.locker, booking._id);
   realtime.emitToBooking(booking.bookingId, 'booking:status', { bookingId: booking.bookingId, status: booking.status, statusHistory: svc.customerView(booking).statusHistory, eta: null });
-  res.json({ booking: svc.customerView(booking), message: 'Booking cancelled. No charge applies.' });
+  res.json({
+    booking: svc.customerView(booking),
+    message: refundInitiated ? 'Booking cancelled. Full refund initiated via Razorpay.' : 'Booking cancelled. No charge applies.'
+  });
 };
 
 exports.getWhatsApp = async (req, res) => {

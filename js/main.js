@@ -632,37 +632,10 @@
   })();
 
   /* ==========================================================================
-     13. QR-STYLE PATTERN (deterministic from a seed string)
+     13. QR CODE (uses js/qr.js ISO/IEC 18004 encoder)
      ========================================================================== */
-  HM.qrSvg = function (seed, n = 25) {
-    let h = 2166136261;
-    for (const c of String(seed)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
-    const rnd = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 1000) / 1000; };
-    const finder = (x, y) => {
-      const inF = (fx, fy) => x >= fx && x < fx + 7 && y >= fy && y < fy + 7;
-      for (const [fx, fy] of [[0, 0], [n - 7, 0], [0, n - 7]]) {
-        if (inF(fx, fy)) {
-          const dx = x - fx, dy = y - fy;
-          return (dx === 0 || dx === 6 || dy === 0 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4)) ? 1 : 0;
-        }
-      }
-      return -1;
-    };
-    let rects = '';
-    for (let y = 0; y < n; y++) {
-      for (let x = 0; x < n; x++) {
-        let v = finder(x, y);
-        if (v === -1) {
-          const nearF = (x < 8 && y < 8) || (x > n - 9 && y < 8) || (x < 8 && y > n - 9);
-          v = nearF ? 0 : rnd() > 0.52 ? 1 : 0;
-        }
-        if (v) rects += `<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`;
-      }
-    }
-    return `<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" fill="#061440" aria-hidden="true">${rects}</svg>`;
-  };
-  const psQr = $('#ps-qr'); if (psQr) psQr.innerHTML = HM.qrSvg('HM-4821-demo', 21);
-  const appQr = $('#app-qr'); if (appQr) appQr.innerHTML = HM.qrSvg('holdmate-app', 21);
+  const psQr = $('#ps-qr'); if (psQr && HM.qrSvg) psQr.innerHTML = HM.qrSvg('HM-4821:4821', 2);
+  const appQr = $('#app-qr'); if (appQr && HM.qrSvg) appQr.innerHTML = HM.qrSvg('https://holdmate.in', 2);
 
   /* ==========================================================================
      14. TOASTS & CONFETTI
@@ -813,18 +786,32 @@
         <div class="field"><label for="p-org">Organisation</label><div class="field__row"><input id="p-org" autocomplete="organization" required /></div></div>
         <div class="field"><label for="p-email">Work email</label><div class="field__row"><input id="p-email" type="email" autocomplete="email" required /></div></div>
         <p class="field-error" id="p-err" aria-live="polite"></p>
-        <button type="submit" class="btn btn--primary btn--block"><span>Send request</span></button>
+        <button type="submit" class="btn btn--primary btn--block" id="p-submit"><span>Send request</span></button>
       </form>`;
     HM.layer.open(drawer);
-    $('#partner-form').addEventListener('submit', (e) => {
+    $('#partner-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = $('#p-name').value.trim(), org = $('#p-org').value.trim(), email = $('#p-email').value.trim();
       const err = $('#p-err');
+      const btn = $('#p-submit');
+      err.textContent = '';
       if (name.length < 2 || org.length < 2) { err.textContent = 'Please add your name and organisation.'; return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { err.textContent = 'Please enter a valid email address.'; return; }
-      // BACKEND HOOK: POST partner enquiries to your API here.
-      HM.layer.close(drawer);
-      HM.toast(`Thanks, ${name.split(' ')[0]} — our partnerships team will contact you soon.`, 'ok');
+      btn.disabled = true;
+      $('span', btn).textContent = 'Sending…';
+      try {
+        const res = await HM.api('/partners', {
+          method: 'POST',
+          silent: true,
+          body: { name, organisation: org, email }
+        });
+        HM.layer.close(drawer);
+        HM.toast(res.message || `Thanks, ${name.split(' ')[0]} — our partnerships team will contact you soon.`, 'ok');
+      } catch (ex) {
+        err.textContent = ex.message || 'Could not submit your request. Please try again.';
+        btn.disabled = false;
+        $('span', btn).textContent = 'Send request';
+      }
     });
   };
   doc.addEventListener('click', (e) => {

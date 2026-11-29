@@ -11,6 +11,12 @@ const notif = require('./notification.service');
 const ACTIVE = Booking.ACTIVE_STATUSES;
 const NEXT_STATUS = { booked: 'picked_up', picked_up: 'in_locker', in_locker: 'on_the_way', on_the_way: 'arrived' };
 const LIVE_WINDOW_MS = 5 * 60 * 1000; // a position newer than this counts as "live"
+const IMMEDIATE_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+function isImmediatePickup(pickupTime) {
+  if (!pickupTime) return true;
+  return new Date(pickupTime).getTime() <= Date.now() + IMMEDIATE_WINDOW_MS;
+}
 
 /** Locker status that matches a booking status. */
 function lockerStatusFor(bookingStatus) {
@@ -20,14 +26,16 @@ function lockerStatusFor(bookingStatus) {
 }
 
 /**
- * Atomically reserve a free locker on the smallest suitable vehicle (or on one specific vehicle).
- * Returns { vehicle, locker } or null when every suitable locker is taken.
+ * Reserve a locker on the smallest suitable vehicle (or on one specific vehicle) using
+ * time-window overlap checks so future bookings do not lock physical lockers prematurely.
+ * Returns { vehicle, locker, deferred } or null when every suitable locker is taken.
  */
-async function claimLocker({ minType, vehicleId, bookingObjectId, lockerStatus = 'holding' }) {
+async function claimLocker({ minType, vehicleId, bookingObjectId, lockerStatus = 'holding', pickupTime, holdHours = 4 }) {
   if (mongoose.connection.readyState !== 1) {
     return {
       vehicle: { _id: 'veh_03', code: 'HM-VAN-03', type: 'van', model: 'Force Urbania EV', regNumber: 'TN 38 HM 2041' },
-      locker: { _id: 'lck_b3', label: 'B3', status: lockerStatus }
+      locker: { _id: 'lck_b3', label: 'B3', status: lockerStatus },
+      deferred: false
     };
   }
   let vehicles;
@@ -39,33 +47,72 @@ async function claimLocker({ minType, vehicleId, bookingObjectId, lockerStatus =
     // smallest suitable type first; prefer vehicles that have a captain assigned
     vehicles.sort((a, b) => VEHICLE_TYPES.indexOf(a.type) - VEHICLE_TYPES.indexOf(b.type) || (b.captain ? 1 : 0) - (a.captain ? 1 : 0));
   }
+
+  const start = pickupTime ? new Date(pickupTime) : new Date();
+  const end = new Date(start.getTime() + (Number(holdHours) || 4) * 3600000);
+  const immediate = isImmediatePickup(start);
+
   for (const vehicle of vehicles) {
-    const free = await Locker.find({ vehicle: vehicle._id, status: 'free' }).select('_id label').lean();
-    free.sort(byLabel);
-    for (const candidate of free) {
-      // the status condition makes this safe if two bookings race for the same locker
+    const [candidates, overlapping] = await Promise.all([
+      Locker.find(immediate ? { vehicle: vehicle._id, status: 'free' } : { vehicle: vehicle._id }).select('_id label status').lean(),
+      Booking.find({
+        _id: { $ne: bookingObjectId },
+        vehicle: vehicle._id,
+        status: { $in: ACTIVE },
+        pickupTime: { $lt: end },
+        $or: [{ holdUntil: { $gt: start } }, { holdUntil: null }]
+      }).select('locker').lean()
+    ]);
+
+    const takenIds = new Set(overlapping.map((b) => String(b.locker)));
+    candidates.sort(byLabel);
+
+    for (const candidate of candidates) {
+      if (takenIds.has(String(candidate._id))) continue;
+      if (!immediate) {
+        return { vehicle, locker: candidate, deferred: true };
+      }
       const locker = await Locker.findOneAndUpdate(
         { _id: candidate._id, status: 'free' },
         { $set: { status: lockerStatus, booking: bookingObjectId } },
         { new: true }
       );
-      if (locker) return { vehicle, locker };
+      if (locker) return { vehicle, locker, deferred: false };
     }
   }
   return null;
 }
 
-async function releaseLocker(lockerId) {
+async function releaseLocker(lockerId, bookingObjectId) {
   if (!lockerId) return;
-  await Locker.updateOne({ _id: lockerId._id || lockerId }, { $set: { status: 'free', booking: null } });
+  const filter = { _id: lockerId._id || lockerId };
+  if (bookingObjectId) filter.$or = [{ booking: bookingObjectId }, { booking: null }];
+  await Locker.updateOne(filter, { $set: { status: 'free', booking: null } });
 }
 
-/** Keep the locker status in step with the booking status. */
+/** Keep the physical locker status in step with the booking status. */
 async function syncLocker(booking) {
   if (!booking.locker) return;
   const status = lockerStatusFor(booking.status);
-  if (status === 'free') return releaseLocker(booking.locker);
-  await Locker.updateOne({ _id: booking.locker._id || booking.locker }, { $set: { status } });
+  if (status === 'free') return releaseLocker(booking.locker, booking._id);
+  const lockerId = booking.locker._id || booking.locker;
+  const updated = await Locker.findOneAndUpdate(
+    { _id: lockerId, $or: [{ booking: booking._id }, { booking: null }, { status: 'free' }] },
+    { $set: { status, booking: booking._id } },
+    { new: true }
+  );
+  if (!updated && booking.vehicle) {
+    const vehicleId = booking.vehicle._id || booking.vehicle;
+    const alt = await Locker.findOneAndUpdate(
+      { vehicle: vehicleId, status: 'free' },
+      { $set: { status, booking: booking._id } },
+      { new: true }
+    );
+    if (alt) {
+      booking.locker = alt._id;
+      await booking.save();
+    }
+  }
 }
 
 function canCancel(booking) {
@@ -138,7 +185,15 @@ function customerView(b) {
     locker: lockerLabel(b.locker),
     sealNumber: b.sealNumber,
     photos: b.photos || [],
-    payment: { status: b.payment && b.payment.status, method: b.payment && b.payment.method },
+    payment: {
+      status: b.payment && b.payment.status,
+      provider: b.payment && b.payment.provider,
+      method: b.payment && b.payment.method,
+      ref: b.payment && b.payment.ref,
+      orderId: b.payment && b.payment.orderId,
+      refundId: b.payment && b.payment.refundId,
+      paidAt: b.payment && b.payment.paidAt
+    },
     canCancel: canCancel(b),
     createdAt: b.createdAt,
     whatsappUrl: notif.getWhatsAppUrl((b.user && b.user.phone) || '9000000009', notif.formatWhatsAppDeliveryMessage(b))
@@ -147,10 +202,13 @@ function customerView(b) {
 
 /** Captain/admin view: adds the customer's name and phone so the captain can call. */
 function staffView(b) {
+  const attempts = Number(b.handoverAttempts) || 0;
   return {
     ...customerView(b),
     customer: b.user && b.user._id ? { name: b.user.name, phone: b.user.phone } : null,
-    photos: b.photos || []
+    photos: b.photos || [],
+    handoverAttempts: attempts,
+    handoverLocked: attempts >= 5
   };
 }
 
@@ -160,7 +218,7 @@ function pushStatus(booking, status, byUserId) {
 }
 
 module.exports = {
-  ACTIVE, NEXT_STATUS, LIVE_WINDOW_MS,
+  ACTIVE, NEXT_STATUS, LIVE_WINDOW_MS, IMMEDIATE_WINDOW_MS, isImmediatePickup,
   lockerStatusFor, claimLocker, releaseLocker, syncLocker, canCancel, isLive,
   eta, vehicleLocation, publicView, customerView, staffView, pushStatus
 };

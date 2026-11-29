@@ -31,8 +31,13 @@ const env = {
   MSG91_AUTH_KEY: (process.env.MSG91_AUTH_KEY || '').trim(),
   MSG91_TEMPLATE_ID: (process.env.MSG91_TEMPLATE_ID || '').trim(),
   FAST2SMS_API_KEY: (process.env.FAST2SMS_API_KEY || '').trim(),
-  RAZORPAY_KEY_ID: (process.env.RAZORPAY_KEY_ID || 'rzp_test_holdmate').trim(),
-  RAZORPAY_KEY_SECRET: (process.env.RAZORPAY_KEY_SECRET || 'holdmate_test_secret').trim(),
+  RAZORPAY_KEY_ID: (process.env.RAZORPAY_KEY_ID || '').trim(),
+  RAZORPAY_KEY_SECRET: (process.env.RAZORPAY_KEY_SECRET || '').trim(),
+  RAZORPAY_WEBHOOK_SECRET: (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim(),
+  CLOUDINARY_CLOUD_NAME: (process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
+  CLOUDINARY_API_KEY: (process.env.CLOUDINARY_API_KEY || '').trim(),
+  CLOUDINARY_API_SECRET: (process.env.CLOUDINARY_API_SECRET || '').trim(),
+  REDIS_URL: (process.env.REDIS_URL || '').trim(),
   CORS_ORIGINS: (process.env.CORS_ORIGINS || 'http://localhost:5500,http://127.0.0.1:5500')
     .split(',')
     .map((s) => s.trim())
@@ -40,6 +45,7 @@ const env = {
 };
 env.isProd = env.NODE_ENV === 'production';
 env.isDev = !env.isProd;
+env.razorpayEnabled = !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_KEY_ID !== 'rzp_test_holdmate' && env.RAZORPAY_KEY_SECRET !== 'holdmate_test_secret');
 
 /** Stop early with a clear message if required settings are missing. */
 env.assertRequired = function assertRequired() {
@@ -65,6 +71,9 @@ env.assertRequired = function assertRequired() {
     }
   }
   if (env.isProd && env.SMS_PROVIDER === 'console') problems.push('SMS_PROVIDER=console is for development only. Set a real SMS provider in production.');
+  if (Boolean(env.RAZORPAY_KEY_ID) !== Boolean(env.RAZORPAY_KEY_SECRET)) {
+    problems.push('Set both RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET together (or leave both empty).');
+  }
   if (problems.length) {
     console.error('\n[config] server/.env is missing or incomplete:');
     problems.forEach((p) => console.error('  - ' + p));

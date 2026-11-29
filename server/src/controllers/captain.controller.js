@@ -8,6 +8,7 @@ const { istDayRange } = require('../utils/time');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const notif = require('../services/notification.service');
+const { saveSealPhoto } = require('../services/upload.service');
 
 const MAX_HANDOVER_ATTEMPTS = 5;
 
@@ -42,7 +43,7 @@ exports.jobs = async (req, res) => {
     Booking.find({
       vehicle: { $in: vehicles.map((v) => v._id) },
       $or: [{ status: { $in: svc.ACTIVE } }, { pickupTime: { $gte: start, $lt: end } }]
-    }).sort({ pickupTime: 1 })
+    }).select('+handoverAttempts').sort({ pickupTime: 1 })
   );
 
   // Pure execution view: strictly remove all prices and invoices for drivers
@@ -103,8 +104,23 @@ exports.handover = async (req, res) => {
   }
   svc.pushStatus(booking, 'delivered', req.user._id);
   await booking.save();
-  await svc.releaseLocker(booking.locker);
+  await svc.releaseLocker(booking.locker, booking._id);
   broadcastStatus(booking);
-  notif.notifyStatusUpdate(booking, status).catch(() => {});
+  notif.notifyStatusUpdate(booking, 'delivered').catch(() => {});
   res.json({ ok: true, message: 'OTP verified. Hand over the bags.', booking: svc.staffView(booking) });
+};
+
+// POST /api/captain/bookings/:id/photos  (raw image/jpeg | image/png | image/webp body)
+exports.uploadPhoto = async (req, res) => {
+  const booking = await loadOwnBooking(req);
+  if (booking.status === 'delivered' || booking.status === 'cancelled') {
+    throw new AppError(409, `Cannot attach photos to a ${booking.status} booking.`, 'BAD_STATUS');
+  }
+  if ((booking.photos || []).length >= 10) {
+    throw new AppError(409, 'Maximum 10 photos per booking reached.', 'TOO_MANY_PHOTOS');
+  }
+  const saved = await saveSealPhoto(req.body, booking.bookingId);
+  booking.photos = [...(booking.photos || []), saved.url];
+  await booking.save();
+  res.status(201).json({ ok: true, url: saved.url, storage: saved.storage, photos: booking.photos });
 };

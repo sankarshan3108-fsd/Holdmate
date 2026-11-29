@@ -8,7 +8,9 @@
     "dev": "nodemon --watch src src/index.js",
     "start": "node src/index.js",
     "seed": "node src/seed.js",
-    "sms:check": "node src/services/sms/check.js"
+    "sms:check": "node src/services/sms/check.js",
+    "lint": "node scripts/lint.js",
+    "test": "node --test test/*.test.js"
   },
   "engines": {
     "node": ">=18"
@@ -27,6 +29,6 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
-    "nodemon": "^1.14.10"
+    "nodemon": "^3.1.14"
   }
 }

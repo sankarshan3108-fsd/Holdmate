@@ -442,8 +442,8 @@
 
   function normaliseId(v) {
     let s = String(v || '').trim().toUpperCase().replace(/\s+/g, '');
-    if (/^\d{4}$/.test(s)) s = `HM-${s}`;
-    if (/^HM\d{4}$/.test(s)) s = `HM-${s.slice(2)}`;
+    if (/^[A-Z0-9]{4,8}$/.test(s)) s = `HM-${s}`;
+    else if (/^HM[A-Z0-9]{4,8}$/.test(s)) s = `HM-${s.slice(2)}`;
     return s;
   }
 
@@ -482,7 +482,7 @@
     const id = normaliseId(rawId);
     trackInput.value = id;
     trackErr.textContent = '';
-    if (!/^HM-\d{4}$/.test(id)) { trackErr.textContent = 'Booking IDs look like HM-1234. Try the demo ID HM-4821.'; trackInput.focus(); return; }
+    if (!/^HM-[A-Z0-9]{4,8}$/.test(id)) { trackErr.textContent = 'Booking IDs look like HM-4821 or HM-9K4P2X. Try the demo ID HM-4821.'; trackInput.focus(); return; }
 
     let data;
     try {
