@@ -51,13 +51,16 @@
   }
 
   function ensureMap() {
+    if (!mapEl) return Promise.resolve(null);
     if (mapPromise) return mapPromise;
     // wait for Leaflet and for the places/hub/zone from GET /api/places
     mapPromise = Promise.all([loadLeaflet(), HM.placesReady]).then(([Lf]) => { L = Lf; initMap(); return map; }).catch(() => {
       mapFailed = true;
-      placeholder.classList.add('is-error');
-      placeholder.innerHTML = `<p><b>The live map couldn't load.</b><br>You may be offline or the map service is blocked. Location checks and booking tracking still work in the panel.</p>`;
-      hint.classList.add('is-hidden');
+      if (placeholder) {
+        placeholder.classList.add('is-error');
+        placeholder.innerHTML = `<p><b>The live map couldn't load.</b><br>You may be offline or the map service is blocked. Location checks and booking tracking still work in the panel.</p>`;
+      }
+      if (hint) hint.classList.add('is-hidden');
       return null;
     });
     return mapPromise;
@@ -66,7 +69,7 @@
   const lazyIO = new IntersectionObserver((entries) => {
     if (entries.some((e) => e.isIntersecting)) { lazyIO.disconnect(); ensureMap(); }
   }, { rootMargin: '700px 0px' });
-  if (section) lazyIO.observe(section);
+  if (section && mapEl) lazyIO.observe(section);
 
   /* ==========================================================================
      2. MAP SETUP
@@ -553,7 +556,7 @@
             <div><span class="k">Weight &amp; Battery</span><span class="v">15 kg · 98% ⚡</span></div>
             <div style="grid-column:span 2;"><span class="k">Destination</span><span class="v">${data.drop ? data.drop.name : 'Coimbatore'}</span></div>
           </div>
-          <button type="button" class="etag-wa-btn" onclick="window.openWhatsAppDelivery && window.openWhatsAppDelivery('${id}')">
+          <button type="button" class="etag-wa-btn" data-whatsapp-booking="${id}">
             <span>📲 Send Delivery Details to WhatsApp</span>
           </button>
         </div>
@@ -617,7 +620,7 @@
             <div><span class="k">GPS Coordinates</span><span class="v">${Number(data.drop.lat).toFixed(4)}°, ${Number(data.drop.lng).toFixed(4)}°</span></div>
             <div><span class="k">Security Check</span><span class="v">E-Tag Seal Verification</span></div>
           </div>
-          <button type="button" class="etag-wa-btn" onclick="window.openWhatsAppDelivery && window.openWhatsAppDelivery('${id}')">
+          <button type="button" class="etag-wa-btn" data-whatsapp-booking="${id}">
             <span>📲 WhatsApp Map Coordinates</span>
           </button>
         </div>

@@ -644,7 +644,7 @@
               <div style="font-size:3rem;margin-bottom:12px;">🧳</div>
               <h3 class="h4" style="margin-bottom:6px;">No Active Luggage Bookings</h3>
               <p class="muted small" style="margin-bottom:20px;">Reserve a mobile locker on wheels and travel light in Coimbatore.</p>
-              <button type="button" class="btn btn--primary btn-book-locker" id="btn-book-first-locker" data-action="book-new" onclick="window.switchDashboardTab ? window.switchDashboardTab('book') : document.querySelector('[data-tab=book]').click()">+ Book Your First Locker</button>
+              <button type="button" class="btn btn--primary btn-book-locker" id="btn-book-first-locker" data-action="book-new">+ Book Your First Locker</button>
             </div>`;
           return;
         }
@@ -747,7 +747,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px;">
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
               ${!isPaid && status !== 'cancelled' ? `
-                <button type="button" class="btn-pay-rzp" onclick="payWithRazorpay('${b.bookingId}')">
+                <button type="button" class="btn-pay-rzp" data-pay-booking="${b.bookingId}">
                   <svg class="ic" style="width:18px;height:18px;"><use href="#i-scale"/></svg>
                   <span>Pay ₹${total} via Razorpay (UPI / Card)</span>
                 </button>
@@ -756,16 +756,16 @@
                   <span>✔ Paid · Razorpay Ref: ${b.payment?.ref || 'pay_online'}</span>
                 </div>
               `}
-              <button type="button" class="btn btn--light btn--sm" data-track-booking="${b.bookingId}" onclick="window.trackBooking('${b.bookingId}')">
+              <button type="button" class="btn btn--light btn--sm" data-track-booking="${b.bookingId}">
                 <svg class="ic"><use href="#i-target"/></svg>
                 <span>Live GPS Radar</span>
               </button>
-              <button type="button" class="btn btn--sm" data-whatsapp-booking="${b.bookingId}" onclick="window.openWhatsAppDelivery('${b.bookingId}', '${b.whatsappUrl || ''}')" style="background:#22c55e;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding:8px 14px;border:none;cursor:pointer;">
+              <button type="button" class="btn btn--sm" data-whatsapp-booking="${b.bookingId}" data-whatsapp-url="${b.whatsappUrl || ''}" style="background:#22c55e;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding:8px 14px;border:none;cursor:pointer;">
                 <span>📲 WhatsApp Delivery &amp; Map</span>
               </button>
             </div>
             ${b.canCancel && status === 'booked' ? `
-              <button type="button" class="btn btn--ghost btn--sm" style="color:#ef4444;" onclick="cancelBooking('${b.bookingId}')">Cancel Booking</button>
+              <button type="button" class="btn btn--ghost btn--sm" style="color:#ef4444;" data-cancel-booking="${b.bookingId}">Cancel Booking</button>
             ` : ''}
           </div>
         </div>
@@ -840,6 +840,18 @@
 
     // Delegated click listener for action buttons
     document.addEventListener('click', (e) => {
+      const payBtn = e.target.closest('[data-pay-booking]');
+      if (payBtn) {
+        e.preventDefault();
+        window.payWithRazorpay(payBtn.dataset.payBooking);
+        return;
+      }
+      const cancelBtn = e.target.closest('[data-cancel-booking]');
+      if (cancelBtn) {
+        e.preventDefault();
+        window.cancelBooking(cancelBtn.dataset.cancelBooking);
+        return;
+      }
       const trackBtn = e.target.closest('[data-track-booking]');
       if (trackBtn) {
         e.preventDefault();
@@ -849,9 +861,22 @@
       const waBtn = e.target.closest('[data-whatsapp-booking]');
       if (waBtn) {
         e.preventDefault();
-        const id = waBtn.dataset.whatsappBooking;
-        window.openWhatsAppDelivery(id);
+        window.openWhatsAppDelivery(waBtn.dataset.whatsappBooking, waBtn.dataset.whatsappUrl || '');
         return;
+      }
+      const routeBtn = e.target.closest('[data-fleet-route]');
+      if (routeBtn) {
+        e.preventDefault();
+        if (window.HM && window.HM.gps && window.HM.gps.showRoute) {
+          window.HM.gps.showRoute(routeBtn.dataset.fleetRoute);
+        }
+        return;
+      }
+      if (e.target.closest('#btn-refresh-map')) {
+        e.preventDefault();
+        if (window.HM && window.HM.gps && window.HM.gps.invalidateSize) {
+          window.HM.gps.invalidateSize();
+        }
       }
     });
 
@@ -884,7 +909,7 @@
                   <div><span class="muted small">Luggage Seal:</span> <b style="color:var(--accent-green);">Tamper Intact (0 Breaches)</b></div>
                   <div><span class="muted small">Estimated Delivery:</span> <b style="color:var(--accent-gold);">~12 minutes</b></div>
                 </div>
-                <button type="button" class="btn btn--sm" onclick="openWhatsAppDelivery('${b.code || b.bookingId}')" style="background:#22c55e;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:10px 18px;border:none;cursor:pointer;">
+                <button type="button" class="btn btn--sm" data-whatsapp-booking="${b.code || b.bookingId}" style="background:#22c55e;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:10px 18px;border:none;cursor:pointer;">
                   <span>📲 Send Live Coordinates &amp; Status to WhatsApp</span>
                 </button>
               </div>`;

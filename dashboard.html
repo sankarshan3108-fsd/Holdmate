@@ -1210,7 +1210,7 @@
           </div>
           <div style="display:flex;gap:10px;">
             <button type="button" class="btn btn--light btn--sm" id="btn-refresh-bookings">↻ Refresh Live</button>
-            <button type="button" class="btn btn--primary btn--sm btn-book-locker" id="btn-book-new-luggage" data-action="book-new" onclick="window.switchDashboardTab ? window.switchDashboardTab('book') : document.querySelector('[data-tab=book]').click()">+ Book New Luggage</button>
+            <button type="button" class="btn btn--primary btn--sm btn-book-locker" id="btn-book-new-luggage" data-action="book-new">+ Book New Luggage</button>
           </div>
         </div>
 
@@ -1419,7 +1419,7 @@
           </div>
           <div style="display:flex;gap:10px;align-items:center;">
             <span style="background:rgba(16,185,129,0.15);color:var(--accent-green);border:1px solid rgba(16,185,129,0.3);padding:6px 14px;border-radius:20px;font-size:0.82rem;font-weight:800;">● SATELLITE SYNC ACTIVE</span>
-            <button type="button" class="btn btn--light btn--sm" onclick="if(window.HM&&window.HM.gps&&window.HM.gps.invalidateSize)window.HM.gps.invalidateSize();">↻ Refresh Map</button>
+            <button type="button" class="btn btn--light btn--sm" id="btn-refresh-map">↻ Refresh Map</button>
           </div>
         </div>
 
@@ -1508,7 +1508,7 @@
             <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:6px;"><b>Delivery Person:</b> Capt. R. Kumar (+91 9000000002)</div>
             <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:14px;"><b>Locker Capacity:</b> <span style="color:var(--accent-green);font-weight:700;">18 / 20 Free</span></div>
             <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn--light btn--sm" style="flex:1;text-align:center;" onclick="if(window.HM&&window.HM.gps&&window.HM.gps.showRoute)window.HM.gps.showRoute('loop');">📍 Show Route</button>
+              <button type="button" class="btn btn--light btn--sm" style="flex:1;text-align:center;" data-fleet-route="loop">📍 Show Route</button>
               <a href="https://wa.me/919000000002?text=Hello%20Captain%20Kumar,%20inquiring%20about%20luggage%20lockers%20on%20HM-01..." target="_blank" class="btn btn--sm" style="background:#22c55e;color:#fff;border:none;flex:1;text-align:center;font-weight:700;">📲 WhatsApp</a>
             </div>
           </div>
@@ -1523,7 +1523,7 @@
             <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:6px;"><b>Delivery Person:</b> Capt. S. Priya (+91 9000000003)</div>
             <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:14px;"><b>Locker Capacity:</b> <span style="color:var(--accent-green);font-weight:700;">6 / 8 Free</span></div>
             <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn--light btn--sm" style="flex:1;text-align:center;" onclick="if(window.HM&&window.HM.gps&&window.HM.gps.showRoute)window.HM.gps.showRoute('airport');">📍 Show Route</button>
+              <button type="button" class="btn btn--light btn--sm" style="flex:1;text-align:center;" data-fleet-route="airport">📍 Show Route</button>
               <a href="https://wa.me/919000000003?text=Hello%20Captain%20Priya,%20inquiring%20about%20luggage%20lockers%20on%20HM-A2..." target="_blank" class="btn btn--sm" style="background:#22c55e;color:#fff;border:none;flex:1;text-align:center;font-weight:700;">📲 WhatsApp</a>
             </div>
           </div>
@@ -1538,7 +1538,7 @@
             <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:6px;"><b>Delivery Person:</b> Rapid Courier Escort</div>
             <div style="font-size:0.88rem;color:var(--text-sub);margin-bottom:14px;"><b>Locker Capacity:</b> <span style="color:var(--accent-green);font-weight:700;">2 / 2 Free</span></div>
             <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn--light btn--sm" style="flex:1;text-align:center;" onclick="if(window.HM&&window.HM.gps&&window.HM.gps.showRoute)window.HM.gps.showRoute('campus');">📍 Show Route</button>
+              <button type="button" class="btn btn--light btn--sm" style="flex:1;text-align:center;" data-fleet-route="campus">📍 Show Route</button>
               <a href="https://wa.me/919000000003?text=Hello,%20inquiring%20about%20express%20bike%20luggage%20delivery..." target="_blank" class="btn btn--sm" style="background:#22c55e;color:#fff;border:none;flex:1;text-align:center;font-weight:700;">📲 WhatsApp</a>
             </div>
           </div>
