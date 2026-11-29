@@ -18,7 +18,7 @@
   const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
   const NOMINATIM_REVERSE = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&addressdetails=1';
 
-  const section = $('#gps');
+  const section = $('#gps') || $('#tab-gps');
   const mapEl = $('#map');
   const placeholder = $('#map-placeholder');
   const hint = $('#map-hint');
@@ -192,7 +192,7 @@
     map.on('click', activate);
     map.on('mouseout', deactivate);
     document.addEventListener('touchstart', (e) => { if (mapEl.dataset.scrollzoom === 'on' && !mapEl.contains(e.target)) deactivate(); }, { passive: true });
-    HM.whenVisible(mapEl, (v) => { if (!v) deactivate(); }, '0px');
+    if (HM.whenVisible) HM.whenVisible(mapEl, (v) => { if (!v) deactivate(); }, '0px');
 
     // Keep the map sized correctly (reveal animation, resizes)
     if ('ResizeObserver' in window) new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(mapEl);
@@ -285,7 +285,7 @@
     }
   }
   if (shareBtn) shareBtn.addEventListener('click', startSharing);
-  stopBtn.addEventListener('click', () => stopSharing());
+  if (stopBtn) stopBtn.addEventListener('click', () => stopSharing());
 
   /* ==========================================================================
      4. GPS BUTTONS IN FORMS — fill the address via reverse geocoding

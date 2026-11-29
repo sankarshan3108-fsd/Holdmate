@@ -168,11 +168,17 @@
     document.querySelectorAll('[data-quick-loc]').forEach((chip) => {
       chip.addEventListener('click', () => {
         const loc = chip.dataset.quickLoc;
+        const dropWrap = document.getElementById('field-drop') || document.getElementById('q-to-wrap');
+        const pickupInput = document.getElementById('q-pickup') || document.getElementById('q-from');
         const dropInput = document.getElementById('q-drop') || document.getElementById('q-to');
-        if (dropInput) {
-          dropInput.value = loc;
-          dropInput.dispatchEvent(new Event('input', { bubbles: true }));
-          HM.toast('Drop-off set to ' + loc, 'ok', 1500);
+        const targetInput = (dropWrap && dropWrap.hidden) || !dropInput ? pickupInput : dropInput;
+        if (targetInput) {
+          targetInput.value = loc;
+          delete targetInput.dataset.lat;
+          delete targetInput.dataset.lng;
+          delete targetInput.dataset.label;
+          targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+          HM.toast((targetInput === pickupInput ? 'Pickup' : 'Drop-off') + ' set to ' + loc, 'ok', 1500);
         }
       });
     });
@@ -297,8 +303,15 @@
       const qBags = document.getElementById('q-bags');
       const qKg = document.getElementById('q-kg');
 
+      const activeTabEl = document.querySelector('#quote .tab.is-active');
+      const activeTab = activeTabEl ? activeTabEl.dataset.tab : 'pickup';
+      const serviceType = (pre && pre.service) || (activeTab === 'store' ? 'store' : activeTab === 'events' ? 'events' : 'standard');
+      const needsDrop = serviceType !== 'store' && serviceType !== 'events';
+
       const pickupStr = (pre && pre.from && pre.from.name) || (qPickup ? qPickup.value.trim() : 'Coimbatore Junction');
-      const dropStr = (pre && pre.to && pre.to.name) || (qDrop ? qDrop.value.trim() : 'Coimbatore Airport');
+      const dropStr = needsDrop
+        ? ((pre && pre.to && pre.to.name) || (qDrop ? qDrop.value.trim() : 'Coimbatore Airport'))
+        : pickupStr;
       const hoursVal = parseInt((pre && pre.hours) || (qHours ? qHours.value : 4), 10) || 4;
       const bagsVal = parseInt((pre && pre.bags) || (qBags ? qBags.value : 2), 10) || 2;
       const kgVal = parseFloat((pre && pre.kg) || (qKg ? qKg.value : 15)) || 15;
@@ -312,31 +325,43 @@
       HM.toast('Preparing guaranteed quote & van dispatch...', 'ok');
 
       let pickupPlace = pre && pre.from && pre.from.lat ? pre.from : null;
-      let dropPlace = pre && pre.to && pre.to.lat ? pre.to : null;
+      let dropPlace = needsDrop ? (pre && pre.to && pre.to.lat ? pre.to : null) : null;
 
-      if (!pickupPlace && HM.resolvePlace) pickupPlace = await HM.resolvePlace(pickupStr);
-      if (!dropPlace && HM.resolvePlace) dropPlace = await HM.resolvePlace(dropStr);
+      if (!pickupPlace && HM.resolvePlace) pickupPlace = await HM.resolvePlace(qPickup || pickupStr);
+      if (needsDrop && !dropPlace && HM.resolvePlace) dropPlace = await HM.resolvePlace(qDrop || dropStr);
 
       if (!pickupPlace) pickupPlace = { name: pickupStr, lat: 10.9965, lng: 76.9667 };
-      if (!dropPlace) dropPlace = { name: dropStr, lat: 11.0298, lng: 77.0434 };
+      if (!needsDrop) dropPlace = { name: pickupPlace.name, lat: pickupPlace.lat, lng: pickupPlace.lng };
+      else if (!dropPlace) dropPlace = { name: dropStr, lat: 11.0298, lng: 77.0434 };
 
-      let quote;
-      try {
-        quote = await HM.quote({
-          serviceType: 'scheduled',
-          pickup: { lat: pickupPlace.lat, lng: pickupPlace.lng },
-          drop: { lat: dropPlace.lat, lng: dropPlace.lng },
-          hours: hoursVal,
-          bags: bagsVal,
-          weightKg: kgVal
-        });
-      } catch (err) {
-        console.warn('Quote error fallback:', err);
-        quote = {
-          price: { total: 180 },
-          vehicle: { name: 'HM-01 Van (Loop 1)' },
-          distanceKm: 9.8
-        };
+      let quote = pre && pre.quote ? pre.quote : null;
+      if (!quote) {
+        try {
+          quote = await HM.quote({
+            serviceType,
+            pickup: { lat: pickupPlace.lat, lng: pickupPlace.lng },
+            ...(needsDrop ? { drop: { lat: dropPlace.lat, lng: dropPlace.lng } } : {}),
+            hours: hoursVal,
+            bags: bagsVal,
+            weightKg: kgVal
+          });
+        } catch (err) {
+          console.warn('Quote error:', err);
+          if (err && (err.status === 400 || err.status === 422)) {
+            HM.toast(err.message || 'Please check pickup and drop-off locations.', 'err');
+            return;
+          }
+          quote = {
+            price: { total: 180 },
+            vehicle: { name: 'HM-01 Van (Loop 1)' },
+            distanceKm: 9.8
+          };
+        }
+      }
+
+      if (quote.zone && !quote.zone.allInside) {
+        HM.toast('Selected route is outside our Coimbatore service zone.', 'err');
+        return;
       }
 
       currentReserveQuote = quote;
@@ -347,14 +372,18 @@
         bags: bagsVal,
         weightKg: kgVal,
         pickupTime: pickupTime.toISOString(),
-        serviceType: 'scheduled'
+        serviceType
       };
 
       // Populate Modal Fields
       const pName = document.getElementById('res-pickup-name');
       if (pName) pName.textContent = pickupPlace.name;
       const dName = document.getElementById('res-drop-name');
-      if (dName) dName.textContent = dropPlace.name;
+      if (dName) {
+        dName.textContent = needsDrop
+          ? dropPlace.name
+          : `${pickupPlace.name} (${serviceType === 'events' ? 'Event Venue Storage' : 'Return at Pickup'})`;
+      }
       const bVal = document.getElementById('res-bags-val');
       if (bVal) bVal.textContent = `${bagsVal} Bags · ${kgVal} kg`;
       const hVal = document.getElementById('res-hours-val');
@@ -369,6 +398,8 @@
       if (tPrice) tPrice.textContent = `₹${quote.price.total}`;
       const btnText = document.getElementById('rzp-btn-text');
       if (btnText) btnText.textContent = `💳 Pay ₹${quote.price.total} with Razorpay`;
+      const payBtn = document.getElementById('btn-submit-razorpay');
+      if (payBtn) payBtn.disabled = false;
 
       // Reset view to checkout
       const vCheckout = document.getElementById('reserve-view-checkout');
@@ -376,22 +407,19 @@
       const vSuccess = document.getElementById('reserve-view-success');
       if (vSuccess) vSuccess.style.display = 'none';
 
-      HM.layer.open(reserveModal);
+      if (HM.layer && HM.layer.open) {
+        HM.layer.open(reserveModal);
+      } else {
+        reserveModal.classList.add('is-open');
+        reserveModal.removeAttribute('inert');
+        reserveModal.setAttribute('aria-hidden', 'false');
+      }
     }
 
-    // Export HM.booking.open on window for dashboard
+    // Export HM.booking.open on window for dashboard (booking.js #q-book delegates here after quote validation)
     window.HM = window.HM || {};
     window.HM.booking = window.HM.booking || {};
     window.HM.booking.open = openReserveModal;
-
-    // Attach to #q-book button
-    const qBookBtn = document.getElementById('q-book');
-    if (qBookBtn) {
-      qBookBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        openReserveModal();
-      });
-    }
 
     // Setup Tabs inside Razorpay container
     const rzpTabBtns = document.querySelectorAll('.rzp-tab-btn');

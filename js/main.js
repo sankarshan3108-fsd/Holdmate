@@ -89,7 +89,7 @@
   HM.scrollTo = function (target, opts = {}) {
     const el = typeof target === 'string' ? $(target) : target;
     if (!el) return;
-    const navH = $('#nav').offsetHeight || 72;
+    const navH = (nav && nav.offsetHeight) || 72;
     const offset = -(navH + (opts.extra || 12));
     programmatic = true;
     navHidden(false);
@@ -147,14 +147,15 @@
     requestAnimationFrame(() => { measureQueued = false; measure(); });
   }
   window.addEventListener('resize', queueMeasure, { passive: true });
-  if ('ResizeObserver' in window) new ResizeObserver(queueMeasure).observe($('#main'));
+  const mainEl = $('#main');
+  if (mainEl && 'ResizeObserver' in window) new ResizeObserver(queueMeasure).observe(mainEl);
 
   window.addEventListener('scroll', () => { sy = window.scrollY; scrollDirty = true; }, { passive: true });
 
   let navIsHidden = false;
   let menuOpen = false;
   function navHidden(h) {
-    if (h === navIsHidden) return;
+    if (!nav || h === navIsHidden) return;
     navIsHidden = h;
     nav.classList.toggle('is-hidden', h);
   }
@@ -165,13 +166,15 @@
     scrollDirty = false;
 
     // Progress bar
-    progressEl.style.transform = `scaleX(${clamp(sy / L.docH, 0, 1)})`;
+    if (progressEl) progressEl.style.transform = `scaleX(${clamp(sy / L.docH, 0, 1)})`;
 
     // Navbar: frosted after 40px, hide on scroll-down, show on scroll-up
-    nav.classList.toggle('is-scrolled', sy > 40);
-    if (!menuOpen && !programmatic) {
-      if (sy > lastSy + 6 && sy > 420) navHidden(true);
-      else if (sy < lastSy - 6 || sy < 120) navHidden(false);
+    if (nav) {
+      nav.classList.toggle('is-scrolled', sy > 40);
+      if (!menuOpen && !programmatic) {
+        if (sy > lastSy + 6 && sy > 420) navHidden(true);
+        else if (sy < lastSy - 6 || sy < 120) navHidden(false);
+      }
     }
     lastSy = sy;
 
@@ -204,7 +207,7 @@
   let preloaderDone = false;
 
   function preloaderTick() {
-    if (preloaderDone) return;
+    if (preloaderDone || !preloader || !plBar) return;
     const el = performance.now() - t0;
     const p = Math.min(el / MIN_MS, pageLoaded ? 1 : 0.9);
     plBar.style.transform = `scaleX(${p})`;
@@ -213,19 +216,24 @@
   function finishPreloader() {
     if (preloaderDone) return;
     preloaderDone = true;
-    plBar.style.transform = 'scaleX(1)';
+    if (plBar) plBar.style.transform = 'scaleX(1)';
     tasks.delete(preloaderTick);
     setTimeout(() => {
-      preloader.classList.add('is-done');
+      if (preloader) preloader.classList.add('is-done');
       doc.body.classList.remove('is-loading');
-      $('#home').classList.add('is-in');
+      const homeEl = $('#home');
+      if (homeEl) homeEl.classList.add('is-in');
       measure();
       if (lenis) lenis.resize();
       doc.dispatchEvent(new CustomEvent('hm:ready'));
-    }, reduced ? 0 : 250);
+    }, reduced || !preloader ? 0 : 250);
   }
-  tasks.add(preloaderTick);
-  setTimeout(finishPreloader, 3000); // safety net even if rAF is throttled
+  if (preloader && plBar) {
+    tasks.add(preloaderTick);
+    setTimeout(finishPreloader, 3000); // safety net even if rAF is throttled
+  } else {
+    finishPreloader();
+  }
 
   /* ==========================================================================
      5. TEXT SPLITTING (hero letters, headings word-by-word)
@@ -349,21 +357,25 @@
      ========================================================================== */
   const burger = $('#burger');
   const mmenu = $('#mobile-menu');
-  $$('.mmenu__links > a', mmenu).forEach((a, i) => a.style.setProperty('--i', i));
-  function toggleMenu(open) {
-    menuOpen = open;
-    mmenu.classList.toggle('is-open', open);
-    nav.classList.toggle('menu-open', open);
-    burger.setAttribute('aria-expanded', String(open));
-    burger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
-    mmenu.setAttribute('aria-hidden', String(!open));
-    if (open) { mmenu.removeAttribute('inert'); navHidden(false); } else { mmenu.setAttribute('inert', ''); }
-    HM.lockScroll(open);
-    if (open) setTimeout(() => { const f = $('a', mmenu); if (f) f.focus({ preventScroll: true }); }, 300);
+  if (burger && mmenu) {
+    $$('.mmenu__links > a', mmenu).forEach((a, i) => a.style.setProperty('--i', i));
+    function toggleMenu(open) {
+      menuOpen = open;
+      mmenu.classList.toggle('is-open', open);
+      if (nav) nav.classList.toggle('menu-open', open);
+      burger.setAttribute('aria-expanded', String(open));
+      burger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+      mmenu.setAttribute('aria-hidden', String(!open));
+      if (open) { mmenu.removeAttribute('inert'); navHidden(false); } else { mmenu.setAttribute('inert', ''); }
+      HM.lockScroll(open);
+      if (open) setTimeout(() => { const f = $('a', mmenu); if (f) f.focus({ preventScroll: true }); }, 300);
+    }
+    burger.addEventListener('click', () => toggleMenu(!menuOpen));
+    mmenu.addEventListener('click', (e) => { if (e.target.closest('[data-book], [data-account]')) toggleMenu(false); });
+    window.addEventListener('resize', () => { if (menuOpen && window.innerWidth > 1100) toggleMenu(false); }, { passive: true });
+  } else {
+    var toggleMenu = function () {};
   }
-  burger.addEventListener('click', () => toggleMenu(!menuOpen));
-  mmenu.addEventListener('click', (e) => { if (e.target.closest('[data-book], [data-account]')) toggleMenu(false); });
-  window.addEventListener('resize', () => { if (menuOpen && window.innerWidth > 1100) toggleMenu(false); }, { passive: true });
 
   /* ==========================================================================
      9. CUSTOM CURSOR, MAGNETIC BUTTONS, RIPPLE, TILT
@@ -375,14 +387,14 @@
   let cursorOnDark = false;
 
   function updateCursorTone() {
-    if (!mouse.active) return;
+    if (!mouse.active || !cursor) return;
     const y = sy + mouse.y;
     let dark = false;
     for (let i = 0; i < L.dark.length; i++) { if (y >= L.dark[i][0] && y < L.dark[i][1]) { dark = true; break; } }
     if (dark !== cursorOnDark) { cursorOnDark = dark; cursor.classList.toggle('on-dark', dark); }
   }
 
-  if (finePointer && !reduced) {
+  if (finePointer && !reduced && cursor && dot && ring) {
     // Keep native cursor active and visible: do not add has-cursor
     // root.classList.add('has-cursor');
     ring.appendChild(doc.createElement('i'));
@@ -548,9 +560,9 @@
       const pt2 = path.getPointAtLength(Math.min(len, p * len + 1));
       const ang = Math.atan2(pt2.y - pt.y, pt2.x - pt.x) * 180 / Math.PI;
       van.setAttribute('transform', `translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)}) rotate(${ang.toFixed(1)})`);
-      bar.style.transform = `scaleX(${p.toFixed(4)})`;
+      if (bar) bar.style.transform = `scaleX(${p.toFixed(4)})`;
       const min = Math.max(1, Math.round((1 - p) * 14));
-      if (min !== lastMin) { lastMin = min; eta.textContent = p > 0.985 ? 'Arrived' : `${min} min`; }
+      if (eta && min !== lastMin) { lastMin = min; eta.textContent = p > 0.985 ? 'Arrived' : `${min} min`; }
     }
     place(0.35);
     HM.whenVisible(van.closest('.van-card'), (v) => { visible = v; });
@@ -640,13 +652,24 @@
   /* ==========================================================================
      14. TOASTS & CONFETTI
      ========================================================================== */
-  const toastsEl = $('#toasts');
+  const getToastsEl = () => {
+    let el = $('#toasts');
+    if (!el) {
+      el = doc.createElement('div');
+      el.className = 'toasts';
+      el.id = 'toasts';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      doc.body.appendChild(el);
+    }
+    return el;
+  };
   HM.toast = function (msg, type = 'info', ms = 3400) {
     const t = doc.createElement('div');
     t.className = `toast${type === 'ok' ? ' toast--ok' : type === 'err' ? ' toast--err' : ''}`;
     t.setAttribute('role', type === 'err' ? 'alert' : 'status');
     t.textContent = msg;
-    toastsEl.appendChild(t);
+    getToastsEl().appendChild(t);
     requestAnimationFrame(() => requestAnimationFrame(() => t.classList.add('is-in')));
     setTimeout(() => {
       t.classList.remove('is-in');
@@ -655,8 +678,8 @@
   };
 
   HM.confetti = function () {
-    if (reduced) return;
     const c = $('#confetti');
+    if (reduced || !c) return;
     const ctx = c.getContext('2d');
     const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
     const W = window.innerWidth, H = window.innerHeight;
@@ -723,7 +746,7 @@
     if (e.key === 'Escape') {
       const top = HM.layer.top();
       if (top) HM.layer.close(top);
-      else if (menuOpen) { toggleMenu(false); burger.focus(); }
+      else if (menuOpen && burger) { toggleMenu(false); burger.focus(); }
     }
     // simple focus trap for the top layer
     if (e.key === 'Tab') {
@@ -995,8 +1018,8 @@
       counts();
     }, 2800);
     const clock = $('#lk-clock');
-    const tick = () => { clock.textContent = fmt(now()); };
-    tick(); setInterval(tick, 30000);
+    const tick = () => { if (clock) clock.textContent = fmt(now()); };
+    if (clock) { tick(); setInterval(tick, 30000); }
   })();
 
   /* ---------- misc ---------- */

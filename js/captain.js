@@ -45,10 +45,18 @@
     $('#captain-name').textContent = 'Guest';
   }
 
+  function setAuthErr(msg) {
+    const el = $('#c-auth-err');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.hidden = !msg;
+  }
+
   function setupAuthListeners() {
     $('#btn-send-otp').addEventListener('click', async () => {
       const phone = $('#c-phone').value.trim();
-      if (!phone) return showToast('Please enter mobile number', true);
+      setAuthErr('');
+      if (!phone) { setAuthErr('Please enter mobile number.'); return showToast('Please enter mobile number', true); }
       try {
         $('#btn-send-otp').disabled = true;
         await HM.auth.requestOtp(phone);
@@ -56,6 +64,7 @@
         $('#step-otp').hidden = false;
         showToast('Verification code sent to ' + phone);
       } catch (err) {
+        setAuthErr(err.message);
         showToast(err.message, true);
       } finally {
         $('#btn-send-otp').disabled = false;
@@ -65,17 +74,21 @@
     $('#btn-verify-otp').addEventListener('click', async () => {
       const phone = $('#c-phone').value.trim();
       const otp = $('#c-otp').value.trim();
-      if (!otp || otp.length !== 6) return showToast('Enter 6-digit code', true);
+      setAuthErr('');
+      if (!otp || otp.length !== 6) { setAuthErr('Enter the 6-digit code.'); return showToast('Enter 6-digit code', true); }
       try {
         $('#btn-verify-otp').disabled = true;
         const user = await HM.auth.verifyOtp(phone, otp);
         if (user.role !== 'captain' && user.role !== 'admin') {
-          showToast('This account (' + user.role + ') does not have captain dispatch permissions.', true);
+          const msg = `This account (${user.role}) does not have captain dispatch permissions.`;
+          setAuthErr(msg);
+          showToast(msg, true);
           await HM.auth.logout();
           return;
         }
         onCaptainAuthenticated(user);
       } catch (err) {
+        setAuthErr(err.message);
         showToast(err.message, true);
       } finally {
         $('#btn-verify-otp').disabled = false;
@@ -86,6 +99,7 @@
     const btnQuick1 = $('#btn-quick-cap-1');
     if (btnQuick1) {
       btnQuick1.addEventListener('click', async () => {
+        setAuthErr('');
         try {
           btnQuick1.disabled = true;
           btnQuick1.textContent = 'Logging in...';
@@ -94,11 +108,16 @@
             body: { role: 'captain', phone: '9000000002' }
           });
           if (res && res.user) {
-            HM.auth.user = res.user;
+            if (res.user.role !== 'captain' && res.user.role !== 'admin') {
+              throw new Error(`Account role "${res.user.role}" cannot open Captain Portal.`);
+            }
+            if (HM.auth.setSession) HM.auth.setSession(res.user, res.token);
+            else HM.auth.user = res.user;
             showToast('Authenticated as Captain R. Kumar!', false);
             onCaptainAuthenticated(res.user);
           }
         } catch (e) {
+          setAuthErr(e.message);
           showToast('Failed to authenticate: ' + e.message, true);
         } finally {
           btnQuick1.disabled = false;
@@ -110,6 +129,7 @@
     const btnQuick2 = $('#btn-quick-cap-2');
     if (btnQuick2) {
       btnQuick2.addEventListener('click', async () => {
+        setAuthErr('');
         try {
           btnQuick2.disabled = true;
           btnQuick2.textContent = 'Logging in...';
@@ -118,11 +138,16 @@
             body: { role: 'captain', phone: '9000000003' }
           });
           if (res && res.user) {
-            HM.auth.user = res.user;
+            if (res.user.role !== 'captain' && res.user.role !== 'admin') {
+              throw new Error(`Account role "${res.user.role}" cannot open Captain Portal.`);
+            }
+            if (HM.auth.setSession) HM.auth.setSession(res.user, res.token);
+            else HM.auth.user = res.user;
             showToast('Authenticated as Captain S. Priya!', false);
             onCaptainAuthenticated(res.user);
           }
         } catch (e) {
+          setAuthErr(e.message);
           showToast('Failed to authenticate: ' + e.message, true);
         } finally {
           btnQuick2.disabled = false;

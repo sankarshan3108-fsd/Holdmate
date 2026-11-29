@@ -38,7 +38,9 @@
       Object.assign(CONFIG.HUB, d.hub || {});
       CONFIG.ZONE_KM = d.radiusKm || CONFIG.ZONE_KM;
       CONFIG.PLACES.splice(0, CONFIG.PLACES.length, ...d.places);
-      CONFIG.PLACES.forEach((p) => { const o = document.createElement('option'); o.value = p.name; dl.appendChild(o); });
+      if (dl) {
+        CONFIG.PLACES.forEach((p) => { const o = document.createElement('option'); o.value = p.name; dl.appendChild(o); });
+      }
     }
     return d;
   });
@@ -310,6 +312,7 @@
     const toWrap = $('#q-to-wrap') || $('#field-drop');
     const result = $('#q-result');
     const bookBtn = $('#q-book');
+    const hasReserveModal = !!$('#reserve-modal');
     let tab = 'pickup';
     let last = null;
     let reqId = 0;
@@ -364,7 +367,7 @@
       estimate();
     }));
 
-    function invalidate() { if (bookBtn) bookBtn.disabled = true; last = null; }
+    function invalidate() { if (bookBtn) bookBtn.disabled = !hasReserveModal; last = null; }
     form.addEventListener('input', invalidate);
     form.addEventListener('change', invalidate);
     form.addEventListener('submit', (e) => { e.preventDefault(); estimate(); });
@@ -374,8 +377,8 @@
       const id = ++reqId;
       const bags = clamp(parseInt(bagsI.value, 10) || 1, 1, 100);
       const kg = clamp(parseFloat(kgI.value) || 1, 1, 1000);
-      const hours = parseInt(hoursI.value, 10) || 1;
-      bagsI.value = bags; kgI.value = kg;
+      const hours = clamp(parseInt(hoursI.value, 10) || 1, 1, 72);
+      bagsI.value = bags; kgI.value = kg; hoursI.value = hours;
       result.hidden = false;
       if (!fromI.value.trim()) return show('<p class="qr-warn">Please enter a pickup location, or tap “Use my location”.</p>', fromI);
       if (tab === 'pickup' && (!toI || !toI.value.trim())) return show('<p class="qr-warn">Please enter where we should deliver.</p>', toI);
@@ -387,6 +390,10 @@
       if (id !== reqId) return;
       if (!a) return show(`<p class="qr-warn">We couldn't find “${esc(fromI.value)}”. Pick a place from the suggestions or use GPS.</p>`, fromI);
       if (tab === 'pickup' && !b) return show(`<p class="qr-warn">We couldn't find “${esc(toI.value)}”. Pick a place from the suggestions or use GPS.</p>`, toI);
+      if (tab === 'pickup' && haversine(a, b) < 0.05) {
+        last = null;
+        return show('<p class="qr-warn">Pickup and drop-off are the same. Switch to “Store only” to return bags at the same location.</p>', toI);
+      }
 
       const serviceType = tab === 'events' ? 'events' : tab === 'store' ? 'store' : 'standard';
       let q;
@@ -410,12 +417,13 @@
           <div class="qr-meta"><span>Vehicle <b>${esc(q.vehicle.name)}</b></span>${meta}</div>
         </div>
         ${warn ? `<p class="qr-warn">${warn}</p>` : ''}`;
-      last = q.zone.allInside ? { from: a, to: b || a, hours, bags, kg, service: serviceType } : null;
-      if (bookBtn) bookBtn.disabled = !last;
+      last = q.zone.allInside ? { from: a, to: b || a, hours, bags, kg, service: serviceType, quote: q } : null;
+      if (bookBtn) bookBtn.disabled = hasReserveModal ? false : !last;
     }
     function show(html, focusEl) {
       if (result) result.innerHTML = html;
-      if (bookBtn) bookBtn.disabled = true;
+      if (bookBtn && !hasReserveModal) bookBtn.disabled = true;
+      last = null;
       if (focusEl) focusEl.focus();
     }
     if (bookBtn) {
@@ -425,6 +433,8 @@
         }
         if (last && window.HM && window.HM.booking && typeof window.HM.booking.open === 'function') {
           window.HM.booking.open(last);
+        } else if (!last && HM.toast) {
+          HM.toast('Please check the route warning shown above.', 'err');
         }
       });
     }

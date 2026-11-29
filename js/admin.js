@@ -43,10 +43,18 @@
     $('#admin-user-name').textContent = 'Guest';
   }
 
+  function setAuthErr(msg) {
+    const el = $('#adm-auth-err');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.hidden = !msg;
+  }
+
   function setupAuthListeners() {
     $('#btn-adm-send-otp').addEventListener('click', async () => {
       const phone = $('#adm-phone').value.trim();
-      if (!phone) return showToast('Please enter mobile number', true);
+      setAuthErr('');
+      if (!phone) { setAuthErr('Please enter mobile number.'); return showToast('Please enter mobile number', true); }
       try {
         $('#btn-adm-send-otp').disabled = true;
         await HM.auth.requestOtp(phone);
@@ -54,6 +62,7 @@
         $('#admin-step-otp').hidden = false;
         showToast('Verification code sent to ' + phone);
       } catch (err) {
+        setAuthErr(err.message);
         showToast(err.message, true);
       } finally {
         $('#btn-adm-send-otp').disabled = false;
@@ -63,17 +72,21 @@
     $('#btn-adm-verify-otp').addEventListener('click', async () => {
       const phone = $('#adm-phone').value.trim();
       const otp = $('#adm-otp').value.trim();
-      if (!otp || otp.length !== 6) return showToast('Enter 6-digit OTP', true);
+      setAuthErr('');
+      if (!otp || otp.length !== 6) { setAuthErr('Enter the 6-digit OTP.'); return showToast('Enter 6-digit OTP', true); }
       try {
         $('#btn-adm-verify-otp').disabled = true;
         const user = await HM.auth.verifyOtp(phone, otp);
         if (user.role !== 'admin') {
-          showToast('Access denied: account role is not admin.', true);
+          const msg = `Access denied: ${phone} has role "${user.role}", not admin.`;
+          setAuthErr(msg);
+          showToast(msg, true);
           await HM.auth.logout();
           return;
         }
         onAdminAuthenticated(user);
       } catch (err) {
+        setAuthErr(err.message);
         showToast(err.message, true);
       } finally {
         $('#btn-adm-verify-otp').disabled = false;
@@ -83,6 +96,7 @@
     const quickDemoBtn = $('#btn-adm-quick-demo');
     if (quickDemoBtn) {
       quickDemoBtn.addEventListener('click', async () => {
+        setAuthErr('');
         try {
           quickDemoBtn.disabled = true;
           quickDemoBtn.textContent = 'Authenticating Admin...';
@@ -91,11 +105,16 @@
             body: { role: 'admin', phone: '9000000001' }
           });
           if (res && res.user) {
-            HM.auth.user = res.user;
+            if (res.user.role !== 'admin') {
+              throw new Error(`Account role "${res.user.role}" cannot open Admin Portal.`);
+            }
+            if (HM.auth.setSession) HM.auth.setSession(res.user, res.token);
+            else HM.auth.user = res.user;
             showToast('Authenticated as HoldMate Operations Admin!', false);
             onAdminAuthenticated(res.user);
           }
         } catch (e) {
+          setAuthErr(e.message);
           showToast('Failed to authenticate: ' + e.message, true);
         } finally {
           quickDemoBtn.disabled = false;
@@ -302,14 +321,14 @@
       `;
     }).join('');
 
-    $('[data-action="view-ticket"]').forEach((btn) => {
+    $$('[data-action="view-ticket"]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-id');
         openTicketModal(id);
       });
     });
 
-    $('[data-action="reassign"]').forEach((btn) => {
+    $$('[data-action="reassign"]').forEach((btn) => {
       btn.addEventListener('click', () => {
         activeReassignBookingId = btn.getAttribute('data-id');
         openReassignModal(activeReassignBookingId);

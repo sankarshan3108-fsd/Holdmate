@@ -13,6 +13,7 @@ const env = require('./config/env');
 env.assertRequired();
 
 const { connectDB, disconnectDB } = require('./config/db');
+const { ensureDemoBootstrap } = require('./seed/ensureDemo');
 const routes = require('./routes');
 const realtime = require('./services/realtime');
 const redisSvc = require('./services/redis');
@@ -90,6 +91,7 @@ const server = http.createServer(app);
 (async () => {
   try {
     await connectDB();
+    await ensureDemoBootstrap().catch((err) => console.warn('[seed] bootstrap skipped:', err.message));
   } catch (err) {
     console.warn('[server] DB initial connection pending, server starting...');
   }

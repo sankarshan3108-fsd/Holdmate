@@ -377,11 +377,13 @@
         <hr style="flex:1;border:0;border-top:1px solid var(--line);"/>
       </div>
       
+      <p id="adm-auth-err" style="color:#ef4444;font-size:0.86rem;font-weight:600;margin:0 0 12px;text-align:center;" hidden></p>
+
       <div id="admin-step-phone">
         <div class="field" style="margin-bottom:14px;">
           <label for="adm-phone">Admin Mobile Number</label>
-          <div class="field__row" style="margin-top:6px;">
-            <input id="adm-phone" type="tel" value="9000000001" placeholder="e.g. 9000000001" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
+          <div style="margin-top:6px;">
+            <input id="adm-phone" type="tel" value="9000000001" placeholder="e.g. 9000000001" style="width:100%;box-sizing:border-box;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
           </div>
           <p class="muted small" style="margin-top:4px;">Seeded Admin Phone: <b>9000000001</b></p>
         </div>
@@ -391,8 +393,8 @@
       <div id="admin-step-otp" hidden>
         <div class="field" style="margin-bottom:14px;">
           <label for="adm-otp">6-Digit OTP</label>
-          <div class="field__row" style="margin-top:6px;">
-            <input id="adm-otp" type="text" maxlength="6" class="mono" placeholder="000000" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:1.4rem;text-align:center;letter-spacing:0.25em;" />
+          <div style="margin-top:6px;">
+            <input id="adm-otp" type="text" maxlength="6" class="mono" placeholder="000000" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:1.4rem;text-align:center;letter-spacing:0.25em;" />
           </div>
         </div>
         <button type="button" class="btn btn--primary btn--block" id="btn-adm-verify-otp"><span>Verify &amp; Open Operations Dashboard</span></button>

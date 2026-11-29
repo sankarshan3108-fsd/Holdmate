@@ -5,7 +5,7 @@
  * - Session tracking via JWT httpOnly cookie & Bearer token
  */
 const { User } = require('../models');
-const { findUserByEmail, findUserByPhone, findUserByEmailOrPhone, createUser } = require('../models/memStore');
+const { isDbConnected, findUserByEmail, findUserByPhone, findUserByEmailOrPhone, createUser } = require('../models/memStore');
 const AppError = require('../utils/AppError');
 const env = require('../config/env');
 const sms = require('../services/sms');
@@ -13,6 +13,11 @@ const { setAuthCookie, clearAuthCookie, signToken } = require('../middleware/aut
 
 const RESEND_AFTER_MS = 60 * 1000;
 const DEFAULT_NAME = 'HoldMate customer';
+const DEMO_STAFF_BY_PHONE = {
+  '9000000001': { role: 'admin', name: 'HoldMate Admin' },
+  '9000000002': { role: 'captain', name: 'Captain R. Kumar' },
+  '9000000003': { role: 'captain', name: 'Captain S. Priya' }
+};
 
 // POST /api/auth/signup { name, email, password, phone?, gender? }
 exports.signup = async (req, res) => {
@@ -107,17 +112,32 @@ exports.verifyOtp = async (req, res) => {
   const { phone, otp, name } = req.body;
   await sms.verifyOtp(phone, otp);
 
+  const demoStaff = !env.isProd ? DEMO_STAFF_BY_PHONE[phone] : null;
   let user = await findUserByPhone(phone, User);
   let isNew = false;
   if (!user) {
-    user = await createUser({ phone, name: name || DEFAULT_NAME, role: 'customer' }, User);
+    user = await createUser({
+      phone,
+      name: name || (demoStaff ? demoStaff.name : DEFAULT_NAME),
+      role: demoStaff ? demoStaff.role : 'customer'
+    }, User);
     isNew = true;
-  } else if (name && user.name === DEFAULT_NAME) {
-    user.name = name;
-    if (typeof user.save === 'function') await user.save();
+  } else {
+    let changed = false;
+    if (demoStaff && user.role === 'customer') {
+      user.role = demoStaff.role;
+      if (!user.name || user.name === DEFAULT_NAME) user.name = demoStaff.name;
+      changed = true;
+    }
+    if (name && user.name === DEFAULT_NAME) {
+      user.name = name;
+      changed = true;
+    }
+    if (changed && typeof user.save === 'function') await user.save();
   }
+  const token = signToken(user);
   setAuthCookie(res, user);
-  res.json({ ok: true, isNew, user: user.toPublic() });
+  res.json({ ok: true, isNew, user: user.toPublic(), token });
 };
 
 // GET /api/auth/me  → { user } or { user: null } when logged out
@@ -131,26 +151,31 @@ exports.quickRole = async (req, res) => {
     throw new AppError(403, 'Quick role switching is disabled in production.', 'FORBIDDEN');
   }
   const { role, phone } = req.body;
+  const targetRole = ['admin', 'captain', 'customer'].includes(role) ? role : 'admin';
   let targetPhone = phone;
   if (!targetPhone) {
-    if (role === 'admin') targetPhone = '9000000001';
-    else if (role === 'captain') targetPhone = '9000000002';
+    if (targetRole === 'admin') targetPhone = '9000000001';
+    else if (targetRole === 'captain') targetPhone = '9000000002';
     else targetPhone = '9000000009';
   }
 
   let user = await findUserByPhone(targetPhone, User);
-  if (!user) {
-    user = await User.findOne({ phone: targetPhone });
-  }
-  if (!user && role) {
-    user = await User.findOne({ role });
+  if (!user && isDbConnected()) {
+    user = await User.findOne({ role: targetRole });
   }
   if (!user) {
+    const demo = DEMO_STAFF_BY_PHONE[targetPhone];
     user = await createUser({
-      name: role === 'admin' ? 'HoldMate Admin' : 'Captain R. Kumar',
+      name: (demo && demo.name) || (targetRole === 'admin' ? 'HoldMate Admin' : 'Captain R. Kumar'),
       phone: targetPhone,
-      role: role || 'admin'
+      role: targetRole
     }, User);
+  } else if (user.role !== targetRole) {
+    user.role = targetRole;
+    if (DEMO_STAFF_BY_PHONE[targetPhone] && (!user.name || user.name === DEFAULT_NAME)) {
+      user.name = DEMO_STAFF_BY_PHONE[targetPhone].name;
+    }
+    if (typeof user.save === 'function') await user.save();
   }
 
   const token = signToken(user);

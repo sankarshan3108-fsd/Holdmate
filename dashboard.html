@@ -1306,9 +1306,9 @@
 
               <div class="field">
                 <span class="label" id="q-bags-label">Bags</span>
-                <div class="stepper" data-stepper data-min="1" data-max="60">
+                <div class="stepper" data-stepper data-min="1" data-max="100">
                   <button type="button" class="stepper__btn" data-step="-1" aria-label="Fewer bags"><svg class="ic"><use href="#i-minus"/></svg></button>
-                  <input id="q-bags" name="bags" type="number" inputmode="numeric" value="2" min="1" max="60" aria-labelledby="q-bags-label" />
+                  <input id="q-bags" name="bags" type="number" inputmode="numeric" value="2" min="1" max="100" aria-labelledby="q-bags-label" />
                   <button type="button" class="stepper__btn" data-step="1" aria-label="More bags"><svg class="ic"><use href="#i-plus"/></svg></button>
                 </div>
               </div>
@@ -1316,18 +1316,19 @@
                 <label for="q-kg">Weight (kg)</label>
                 <div class="field__row">
                   <svg class="ic field__ic"><use href="#i-scale"/></svg>
-                  <input id="q-kg" name="kg" type="number" inputmode="decimal" min="1" max="500" value="15" />
+                  <input id="q-kg" name="kg" type="number" inputmode="decimal" min="1" max="1000" value="15" />
                 </div>
               </div>
             </div>
 
             <div class="quote__result" id="q-result" aria-live="polite" style="margin-top:16px;" hidden></div>
 
-            <div class="quote__actions" style="margin-top:20px;">
-              <button type="submit" class="btn btn--primary btn--block"><span>Calculate Live Estimate</span><svg class="ic"><use href="#i-arrow"/></svg></button>
-              <button type="button" class="btn btn--light btn--block" id="q-book"><span>Proceed to Confirm &amp; Reserve Locker</span></button>
+            <div class="quote__actions" style="margin-top:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;">
+              <button type="submit" class="btn btn--primary btn--block" style="width:100%;max-width:100%;box-sizing:border-box;"><span>Calculate Live Estimate</span><svg class="ic"><use href="#i-arrow"/></svg></button>
+              <button type="button" class="btn btn--light btn--block" id="q-book" style="width:100%;max-width:100%;box-sizing:border-box;"><span>Proceed to Confirm &amp; Reserve Locker</span></button>
             </div>
           </form>
+          <datalist id="places"></datalist>
         </div>
 
         <!-- Live Van Fleet & Digital Locker Telemetry -->

@@ -23,6 +23,36 @@ const memUsers = [
     role: 'admin',
     toPublic() { return { id: this._id, name: this.name, email: this.email, phone: this.phone, gender: this.gender, role: this.role }; },
     async comparePassword() { return true; }
+  },
+  {
+    _id: 'usr_admin_demo',
+    name: 'HoldMate Admin',
+    email: 'ops@holdmate.in',
+    phone: '9000000001',
+    gender: 'Other',
+    role: 'admin',
+    toPublic() { return { id: this._id, name: this.name, email: this.email, phone: this.phone, gender: this.gender, role: this.role }; },
+    async comparePassword() { return true; }
+  },
+  {
+    _id: 'usr_cap_kumar',
+    name: 'Captain R. Kumar',
+    email: 'kumar@holdmate.in',
+    phone: '9000000002',
+    gender: 'Male',
+    role: 'captain',
+    toPublic() { return { id: this._id, name: this.name, email: this.email, phone: this.phone, gender: this.gender, role: this.role }; },
+    async comparePassword() { return true; }
+  },
+  {
+    _id: 'usr_cap_priya',
+    name: 'Captain S. Priya',
+    email: 'priya@holdmate.in',
+    phone: '9000000003',
+    gender: 'Female',
+    role: 'captain',
+    toPublic() { return { id: this._id, name: this.name, email: this.email, phone: this.phone, gender: this.gender, role: this.role }; },
+    async comparePassword() { return true; }
   }
 ];
 

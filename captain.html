@@ -475,11 +475,13 @@
         <hr style="flex:1;border:0;border-top:1px solid var(--line);"/>
       </div>
       
+      <p id="c-auth-err" style="color:#ef4444;font-size:0.86rem;font-weight:600;margin:0 0 12px;text-align:center;" hidden></p>
+
       <div id="step-phone">
         <div class="field" style="margin-bottom:14px;">
           <label for="c-phone">Captain Registered Mobile</label>
-          <div class="field__row" style="margin-top:6px;">
-            <input id="c-phone" type="tel" inputmode="tel" value="9000000002" placeholder="e.g. 9000000002" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
+          <div style="margin-top:6px;">
+            <input id="c-phone" type="tel" inputmode="tel" value="9000000002" placeholder="e.g. 9000000002" style="width:100%;box-sizing:border-box;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
           </div>
           <p class="muted small" style="margin-top:4px;">Demo Captains: <b>9000000002</b> (Van HM-01) or <b>9000000003</b> (Auto HM-A2)</p>
         </div>
@@ -489,8 +491,8 @@
       <div id="step-otp" hidden>
         <div class="field" style="margin-bottom:14px;">
           <label for="c-otp">6-Digit Code</label>
-          <div class="field__row" style="margin-top:6px;">
-            <input id="c-otp" type="text" inputmode="numeric" maxlength="6" placeholder="000000" class="mono" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:1.4rem;text-align:center;letter-spacing:0.25em;background:var(--bg-canvas);color:inherit;" />
+          <div style="margin-top:6px;">
+            <input id="c-otp" type="text" inputmode="numeric" maxlength="6" placeholder="000000" class="mono" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:1.4rem;text-align:center;letter-spacing:0.25em;background:var(--bg-canvas);color:inherit;" />
           </div>
           <p class="muted small" id="c-dev-otp" style="margin-top:6px;color:var(--heading-color);">Dispatched via SMS / Server terminal.</p>
         </div>

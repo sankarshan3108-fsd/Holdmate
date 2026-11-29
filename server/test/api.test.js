@@ -226,3 +226,37 @@ test('admin.deleteVehicle blocks when active bookings exist and admin.deleteCapt
   assert.equal(unassigned, true);
   assert.equal(deleted, true);
 });
+
+test('auth.quickRole recovers demo role in dev and is blocked in production', async (t) => {
+  const env = require('../src/config/env');
+  const prevProd = env.isProd;
+  t.after(() => { env.isProd = prevProd; });
+
+  Object.defineProperty(mongoose.connection, 'readyState', { value: 1, configurable: true });
+  t.after(() => { delete mongoose.connection.readyState; });
+
+  let saved = false;
+  const stuckUser = {
+    _id: '507f1f77bcf86cd799439091',
+    phone: '9000000001',
+    name: 'HoldMate customer',
+    role: 'customer',
+    async save() { saved = true; },
+    toPublic() { return { id: this._id, name: this.name, phone: this.phone, role: this.role }; }
+  };
+  t.mock.method(User, 'findOne', async () => stuckUser);
+
+  env.isProd = false;
+  const res = mockRes();
+  await authCtrl.quickRole({ body: { role: 'admin', phone: '9000000001' } }, res);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.user.role, 'admin');
+  assert.equal(saved, true);
+  assert.ok(res.body.token);
+
+  env.isProd = true;
+  await assert.rejects(
+    () => authCtrl.quickRole({ body: { role: 'admin', phone: '9000000001' } }, mockRes()),
+    { code: 'FORBIDDEN' }
+  );
+});

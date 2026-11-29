@@ -37,19 +37,27 @@
 
   const toast = (msg) => { if (HM.toast) HM.toast(msg, 'err', 5000); };
 
+  const TOKEN_KEY = 'hm_bearer';
+  const readToken = () => { try { return sessionStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } };
+  const writeToken = (t) => { try { if (t) sessionStorage.setItem(TOKEN_KEY, t); else sessionStorage.removeItem(TOKEN_KEY); } catch (e) {} };
+
   /**
    * HM.api('/quote', { method: 'POST', body: {...} })
-   * Sends cookies, parses JSON, throws ApiError and shows it as a toast (unless silent: true).
+   * Sends cookies (+ Bearer fallback if present), parses JSON, throws ApiError and shows it as a toast (unless silent: true).
    */
   HM.api = async function api(path, { method = 'GET', body, silent = false, timeout = 15000 } = {}) {
     const ctrl = 'AbortController' in window ? new AbortController() : null;
     const timer = setTimeout(() => ctrl && ctrl.abort(), timeout);
+    const headers = { Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const bearer = readToken();
+    if (bearer) headers.Authorization = `Bearer ${bearer}`;
     let res;
     try {
       res = await fetch(`${API_BASE}/api${path}`, {
         method,
         credentials: 'include',
-        headers: body !== undefined ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
+        headers,
         body: body !== undefined ? JSON.stringify(body) : undefined,
         signal: ctrl ? ctrl.signal : undefined
       });
@@ -79,6 +87,7 @@
     user: null,
     onChange(fn) { listeners.add(fn); fn(this.user); return () => listeners.delete(fn); },
     set(user) { this.user = user || null; listeners.forEach((fn) => fn(this.user)); },
+    setSession(user, token) { if (token) writeToken(token); this.set(user); },
     async refresh() {
       try { const d = await HM.api('/auth/me', { silent: true }); this.set(d.user); }
       catch (e) { this.set(null); }
@@ -89,7 +98,7 @@
         method: 'POST',
         body: { name, email, password, ...(phone ? { phone } : {}), ...(gender ? { gender } : {}) }
       });
-      this.set(d.user);
+      this.setSession(d.user, d.token);
       return d.user;
     },
     async login(identifier, password) {
@@ -97,16 +106,17 @@
         method: 'POST',
         body: { identifier, password }
       });
-      this.set(d.user);
+      this.setSession(d.user, d.token);
       return d.user;
     },
     requestOtp(phone) { return HM.api('/auth/request-otp', { method: 'POST', body: { phone }, silent: true }); },
     async verifyOtp(phone, otp, name) {
       const d = await HM.api('/auth/verify-otp', { method: 'POST', body: { phone, otp, ...(name ? { name } : {}) }, silent: true });
-      this.set(d.user);
+      this.setSession(d.user, d.token);
       return d.user;
     },
     async logout() {
+      writeToken('');
       try { await HM.api('/auth/logout', { method: 'POST', body: {}, silent: true }); } catch (e) { /* ignore */ }
       this.set(null);
     }
