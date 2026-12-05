@@ -11,6 +11,12 @@ const phone = z
   .transform((v) => v.replace(/^(\+91|91|0)(?=\d{10}$)/, ''))
   .refine((v) => /^[6-9]\d{9}$/.test(v), { message: 'Enter a valid 10-digit Indian mobile number' });
 
+/** Optional email: "" or missing -> undefined; otherwise a valid address (lower-cased). */
+const optionalEmail = z.union([
+  z.literal('').transform(() => undefined),
+  z.string().trim().max(160).email('Enter a valid email address').transform((v) => v.toLowerCase())
+]).optional();
+
 const lat = z.coerce.number().min(-90).max(90);
 const lng = z.coerce.number().min(-180).max(180);
 
@@ -34,4 +40,4 @@ const bookingIdParamAlt = z.object({
 const vehicleRef = z.string().trim().min(1).max(40);
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
 
-module.exports = { z, phone, lat, lng, point, place, serviceType, hours, bags, weightKg, bookingIdParam, bookingIdParamAlt, vehicleRef, objectId };
+module.exports = { z, phone, optionalEmail, lat, lng, point, place, serviceType, hours, bags, weightKg, bookingIdParam, bookingIdParamAlt, vehicleRef, objectId };

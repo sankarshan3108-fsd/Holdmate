@@ -8,6 +8,7 @@
     "dev": "nodemon --watch src src/index.js",
     "start": "node src/index.js",
     "seed": "node src/seed.js",
+    "make-admin": "node scripts/make-admin.js",
     "sms:check": "node src/services/sms/check.js",
     "lint": "node scripts/lint.js",
     "test": "node --test test/*.test.js"

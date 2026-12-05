@@ -835,40 +835,10 @@
   });
 
   /* ==========================================================================
-     17. TESTIMONIAL SLIDER
+     17. TESTIMONIALS — hidden until we have real customer quotes
+     To add them back: restore the commented block in index.html (#why section) with real quotes, and
+     add a slider here that drives #t-track / #t-prev / #t-next / #t-dots (see css "16. WHY / BENTO / TESTIMONIALS").
      ========================================================================== */
-  (function slider() {
-    const track = $('#t-track');
-    if (!track) return;
-    const slides = $$('.testi__slide', track);
-    const dotsEl = $('#t-dots');
-    let i = 0, hover = false, visible = false;
-    const dots = slides.map((_, k) => {
-      const d = doc.createElement('button');
-      d.type = 'button'; d.setAttribute('role', 'tab');
-      d.setAttribute('aria-label', `Testimonial ${k + 1}`);
-      d.addEventListener('click', () => go(k));
-      dotsEl.appendChild(d);
-      return d;
-    });
-    function go(k) {
-      i = (k + slides.length) % slides.length;
-      track.style.transform = `translate3d(${-i * 100}%, 0, 0)`;
-      dots.forEach((d, n) => d.setAttribute('aria-selected', String(n === i)));
-      slides.forEach((s, n) => s.setAttribute('aria-hidden', String(n !== i)));
-    }
-    $('#t-prev').addEventListener('click', () => go(i - 1));
-    $('#t-next').addEventListener('click', () => go(i + 1));
-    const vp = $('.testi__viewport');
-    vp.addEventListener('pointerenter', () => { hover = true; });
-    vp.addEventListener('pointerleave', () => { hover = false; });
-    let sx = null;
-    vp.addEventListener('pointerdown', (e) => { sx = e.clientX; });
-    vp.addEventListener('pointerup', (e) => { if (sx === null) return; const d = e.clientX - sx; if (Math.abs(d) > 50) go(i + (d < 0 ? 1 : -1)); sx = null; });
-    HM.whenVisible(vp, (v) => { visible = v; });
-    setInterval(() => { if (visible && !hover && !doc.hidden && !reduced) go(i + 1); }, 6500);
-    go(0);
-  })();
 
   /* ==========================================================================
      18. FAQ ACCORDION — one open at a time, FLIP animation (transform only)

@@ -7,6 +7,7 @@ const AppError = require('../utils/AppError');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const razorpay = require('../services/razorpay.service');
+const notify = require('../services/notify.service');
 
 const populate = (q) => q.populate('vehicle', 'code type').populate('locker', 'label');
 
@@ -132,6 +133,7 @@ exports.verifyPayment = async (req, res) => {
     amountPaise: Number(payment.amount)
   });
   await booking.save();
+  notify.customer(booking, 'paid');
 
   realtime.emitToBooking(booking.bookingId, 'booking:payment', {
     bookingId: booking.bookingId,
@@ -166,6 +168,7 @@ exports.webhook = async (req, res) => {
           amountPaise: Number(entity.amount)
         });
         await booking.save();
+        notify.customer(booking, 'paid');
         realtime.emitToBooking(booking.bookingId, 'booking:payment', {
           bookingId: booking.bookingId,
           payment: svc.customerView(booking).payment
@@ -188,10 +191,12 @@ exports.webhook = async (req, res) => {
     if (entity && entity.payment_id) {
       const booking = await Booking.findOne({ 'payment.ref': entity.payment_id });
       if (booking) {
+        const alreadyRefunded = booking.payment.status === 'refunded';
         booking.payment.status = 'refunded';
         booking.payment.refundId = entity.id || booking.payment.refundId;
         booking.payment.refundedAt = new Date();
         await booking.save();
+        if (!alreadyRefunded) notify.customer(booking, 'refunded');
       }
     }
   }

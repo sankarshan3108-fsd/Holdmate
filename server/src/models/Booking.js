@@ -16,6 +16,7 @@ const bookingSchema = new Schema(
   {
     bookingId: { type: String, required: true, unique: true, match: /^HM-[A-Z0-9]{4,8}$/ },
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    contactEmail: { type: String, trim: true, lowercase: true, maxlength: 160, default: null }, // optional, for status emails
     serviceType: { type: String, enum: ['standard', 'scheduled', 'express', 'store', 'events'], required: true },
     pickup: { type: placeSchema, required: true },
     drop: { type: placeSchema, required: true },

@@ -37,6 +37,14 @@ const env = {
   CLOUDINARY_CLOUD_NAME: (process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
   CLOUDINARY_API_KEY: (process.env.CLOUDINARY_API_KEY || '').trim(),
   CLOUDINARY_API_SECRET: (process.env.CLOUDINARY_API_SECRET || '').trim(),
+  RESEND_API_KEY: (process.env.RESEND_API_KEY || '').trim(),
+  EMAIL_FROM: (process.env.EMAIL_FROM || 'HoldMate <onboarding@resend.dev>').trim(),
+  // Several addresses allowed, comma-separated
+  ADMIN_ALERT_EMAILS: (process.env.ADMIN_ALERT_EMAIL || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+  PUBLIC_BASE_URL: (process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, ''),
   REDIS_URL: (process.env.REDIS_URL || '').trim(),
   CORS_ORIGINS: (process.env.CORS_ORIGINS || 'http://localhost:5500,http://127.0.0.1:5500')
     .split(',')
@@ -45,6 +53,8 @@ const env = {
 };
 env.isProd = env.NODE_ENV === 'production';
 env.isDev = !env.isProd;
+env.PUBLIC_BASE_URL_SET = !!env.PUBLIC_BASE_URL;
+env.PUBLIC_BASE_URL = env.PUBLIC_BASE_URL || `http://localhost:${env.PORT}`;
 env.razorpayEnabled = !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
 
 /** Stop early with a clear message if required settings are missing. */

@@ -3,6 +3,7 @@
  */
 const { PartnerEnquiry } = require('../models');
 const AppError = require('../utils/AppError');
+const notify = require('../services/notify.service');
 
 const view = (e) => ({
   id: e._id,
@@ -19,6 +20,7 @@ exports.submit = async (req, res) => {
   const { name, organisation, email } = req.body;
   const enquiry = await PartnerEnquiry.create({ name, organisation, email });
   console.log(`[partner] new enquiry from ${enquiry.organisation} <${enquiry.email}>`);
+  notify.adminPartnerEnquiry(enquiry);
   res.status(201).json({
     ok: true,
     enquiry: view(enquiry),

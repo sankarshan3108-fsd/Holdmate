@@ -6,6 +6,15 @@
   <title>HoldMate — Lock Smart, Travel Light</title>
   <meta name="description" content="HoldMate is India's first smart mobile cloakroom. We pick up your bags, keep them sealed in a smart locker on wheels and deliver them anywhere within 15 km of Coimbatore Junction." />
   <meta name="theme-color" content="#061440" />
+  <link rel="canonical" href="%%PUBLIC_BASE_URL%%/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="HoldMate" />
+  <meta property="og:title" content="HoldMate — Lock Smart, Travel Light" />
+  <meta property="og:description" content="India's first smart mobile cloakroom. We pick up your bags, keep them sealed in a smart locker on wheels and deliver them anywhere within 15 km of Coimbatore Junction." />
+  <meta property="og:url" content="%%PUBLIC_BASE_URL%%/" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="HoldMate — Lock Smart, Travel Light" />
+  <meta name="twitter:description" content="Pickup, sealed smart-locker storage and delivery within 15 km of Coimbatore Junction." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B49C6'/%3E%3Cpath d='M20 30v-6a12 12 0 0 1 24 0v6' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Crect x='14' y='29' width='36' height='24' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='41' r='4' fill='%230B49C6'/%3E%3C/svg%3E" />
 
   <!-- Fonts: preconnect + display=swap so text is visible immediately -->
@@ -655,7 +664,7 @@
 </section>
 
 <!-- =========================================================
-     11. WHY HOLDMATE + TESTIMONIALS
+     11. WHY HOLDMATE (testimonials hidden)
      ========================================================= -->
 <section class="section" id="why">
   <div class="container">
@@ -698,10 +707,11 @@
       </article>
     </div>
 
-    <!-- Testimonials (placeholders only) -->
+    <!-- TESTIMONIALS (hidden until we have real customer quotes).
+         To bring them back, add this block here and the slider in js/main.js (see the "TESTIMONIALS" hook there):
     <div class="testi" data-reveal>
       <div class="testi__head">
-        <h3 class="h3">What early users say</h3>
+        <h3 class="h3">What our customers say</h3>
         <div class="testi__nav">
           <button type="button" class="icon-btn" id="t-prev" aria-label="Previous testimonial"><svg class="ic"><use href="#i-left"/></svg></button>
           <button type="button" class="icon-btn" id="t-next" aria-label="Next testimonial"><svg class="ic"><use href="#i-right"/></svg></button>
@@ -709,13 +719,12 @@
       </div>
       <div class="testi__viewport">
         <div class="testi__track" id="t-track">
-          <figure class="testi__slide"><blockquote>“Checked out of my hostel at 9 AM with two suitcases, spent the day near Race Course hands-free, and met the van right at Coimbatore Junction before my evening train.”</blockquote><figcaption><span class="avatar-ph"></span><span><b>Karthik S.</b><small>Engineering student · Peelamedu</small></span></figcaption></figure>
-          <figure class="testi__slide"><blockquote>“Arrived on an early flight with a 5-hour gap before hotel check-in. The captain sealed both bags at the terminal and delivered them straight to RS Puram on time.”</blockquote><figcaption><span class="avatar-ph"></span><span><b>Meera &amp; Arjun N.</b><small>Travellers · Coimbatore</small></span></figcaption></figure>
-          <figure class="testi__slide"><blockquote>“Having a mobile cloakroom truck parked outside our wedding hall meant 140+ guest bags stayed tagged, dry, and easy to claim with OTPs.”</blockquote><figcaption><span class="avatar-ph"></span><span><b>Raghavendra K.</b><small>Event coordinator · Avinashi Road</small></span></figcaption></figure>
+          <figure class="testi__slide"><blockquote>“REAL QUOTE HERE”</blockquote><figcaption><span class="avatar-ph"></span><span><b>Customer name</b><small>Role · Area</small></span></figcaption></figure>
         </div>
       </div>
       <div class="testi__dots" id="t-dots" role="tablist" aria-label="Choose testimonial"></div>
     </div>
+    -->
   </div>
 </section>
 
@@ -808,7 +817,7 @@
     <div class="section-head">
       <p class="eyebrow" data-reveal>FAQ</p>
       <h2 class="h2" data-split>Questions, answered.</h2>
-      <p class="lead" data-reveal>Can't find what you need? Write to <a href="mailto:hello@holdmate.in">hello@holdmate.in</a>.</p>
+      <p class="lead" data-reveal>Can't find what you need? See our <a href="/contact">Contact page</a>.</p>
     </div>
     <div class="faq" id="faq-list">
       <div class="faq__item"><h3><button type="button" class="faq__q" aria-expanded="false">What does HoldMate mean?<svg class="ic"><use href="#i-plus"/></svg></button></h3><div class="faq__a" hidden><p>Hold + Mate. We hold your luggage, like a travel mate who carries it for you and meets you wherever you'll be next.</p></div></div>
@@ -853,8 +862,8 @@
       </div>
       <div class="footer__col"><h4>Company</h4><a href="#about">About</a><a href="#routes">Routes</a><a href="#fleet">Fleet</a><button type="button" class="link-btn" data-partner>Partner with us</button></div>
       <div class="footer__col"><h4>Services</h4><button type="button" class="link-btn" data-service="pickup">Pickup &amp; delivery</button><button type="button" class="link-btn" data-service="store">Store &amp; hold</button><button type="button" class="link-btn" data-service="express">Express</button><button type="button" class="link-btn" data-service="events">Events &amp; weddings</button></div>
-      <div class="footer__col"><h4>Portals &amp; Help</h4><a href="#gps" data-track-link>Track my bag</a><a href="/captain">Captain Console</a><a href="/admin">Admin Dashboard</a><a href="mailto:hello@holdmate.in">hello@holdmate.in</a></div>
-      <div class="footer__col"><h4>Legal</h4><a href="/legal#terms">Terms</a><a href="/legal#privacy">Privacy</a><a href="/legal#cancellation">Cancellation</a><a href="/legal#prohibited">Prohibited items</a></div>
+      <div class="footer__col"><h4>Portals &amp; Help</h4><a href="#gps" data-track-link>Track my bag</a><a href="/captain">Captain Console</a><a href="/admin">Admin Dashboard</a><a href="/contact">Contact us</a></div>
+      <div class="footer__col"><h4>Legal &amp; Contact</h4><a href="/contact">Contact</a><a href="/legal#terms">Terms</a><a href="/legal#privacy">Privacy</a><a href="/legal#cancellation">Refund</a><a href="/legal#service-delivery">Service &amp; Delivery</a><a href="/legal#prohibited">Prohibited items</a></div>
       <div class="footer__app">
         <div class="qr-ph" id="app-qr" aria-hidden="true"></div>
         <p><b>Scan on mobile</b><small>Book &amp; track on your phone</small></p>
@@ -968,6 +977,10 @@
               <label for="b-phone">Mobile number</label>
               <div class="field__row"><svg class="ic field__ic"><use href="#i-phone"/></svg><input id="b-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="98765 43210" required /></div>
             </div>
+          </div>
+          <div class="field">
+            <label for="b-email">Email <span class="muted small">(optional, for booking updates)</span></label>
+            <div class="field__row"><input id="b-email" type="email" inputmode="email" autocomplete="email" maxlength="160" placeholder="you@example.com" /></div>
           </div>
           <p class="bk-account" id="bk-account" hidden></p>
           <div class="bk-quote" id="bk-quote" aria-live="polite"></div>

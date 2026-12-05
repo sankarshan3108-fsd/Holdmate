@@ -18,6 +18,9 @@ const realtime = require('./services/realtime');
 const redisSvc = require('./services/redis');
 const { apiLimiter } = require('./middleware/rateLimit');
 const { notFound, errorHandler } = require('./middleware/error');
+const { createSiteRouter } = require('./routes/site');
+const { printStartupWarnings } = require('./config/warnings');
+const { isCloudinaryConfigured } = require('./services/upload.service');
 
 const app = express();
 app.disable('x-powered-by');
@@ -40,7 +43,8 @@ app.use(
       }
     },
     crossOriginEmbedderPolicy: false,
-    crossOriginResourcePolicy: { policy: 'same-site' }
+    crossOriginResourcePolicy: { policy: 'same-site' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
   })
 );
 
@@ -72,11 +76,9 @@ app.use('/css', express.static(path.join(ROOT, 'css'), staticOpts));
 app.use('/js', express.static(path.join(ROOT, 'js'), staticOpts));
 app.use('/assets', express.static(path.join(ROOT, 'assets'), staticOpts));
 app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads'), staticOpts));
-app.get(['/', '/index.html'], (req, res) => res.sendFile(path.join(ROOT, 'index.html')));
-app.get(['/captain', '/captain.html'], (req, res) => res.sendFile(path.join(ROOT, 'captain.html')));
-app.get(['/admin', '/admin.html'], (req, res) => res.sendFile(path.join(ROOT, 'admin.html')));
-app.get(['/legal', '/legal.html'], (req, res) => res.sendFile(path.join(ROOT, 'legal.html')));
-app.get('/favicon.ico', (req, res) => res.status(204).end());
+const site = createSiteRouter({ root: ROOT, baseUrl: env.PUBLIC_BASE_URL });
+app.use(site.router); // pages, robots.txt, sitemap.xml
+app.use(site.notFoundPage); // friendly 404
 
 app.use(errorHandler);
 
@@ -84,6 +86,7 @@ app.use(errorHandler);
 const server = http.createServer(app);
 
 async function start() {
+  printStartupWarnings(env, { cloudinaryConfigured: isCloudinaryConfigured() });
   await connectDB();
   await redisSvc.initRedis().catch((err) => {
     console.warn('[redis] startup skipped:', err.message);

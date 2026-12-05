@@ -7,7 +7,7 @@ COPY server/package*.json ./server/
 RUN npm --prefix server ci --omit=dev
 
 # Copy frontend assets and backend source
-COPY index.html captain.html admin.html legal.html ./
+COPY index.html captain.html admin.html legal.html contact.html 404.html ./
 COPY css ./css
 COPY js ./js
 COPY server ./server

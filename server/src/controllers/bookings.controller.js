@@ -13,6 +13,7 @@ const { calculateQuote } = require('../services/pricing.service');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const razorpay = require('../services/razorpay.service');
+const notify = require('../services/notify.service');
 
 const RESERVED_IDS = new Set(['HM-4821']); // demo booking
 
@@ -50,6 +51,13 @@ exports.create = async (req, res) => {
   });
   if (!claim) throw new AppError(409, 'All suitable lockers are taken for that time window. Please try a later time or contact support.', 'NO_LOCKER');
 
+  // Optional email: the one typed on the booking, else the one saved on the profile (and remember a new one)
+  const contactEmail = b.email || req.user.email || null;
+  if (b.email && b.email !== req.user.email && typeof req.user.save === 'function') {
+    req.user.email = b.email;
+    await req.user.save().catch((err) => console.error('[booking] could not save email to profile:', err.message));
+  }
+
   const otp = randomDigits(4);
   const otpHash = await bcrypt.hash(otp, 10);
   const holdUntil = new Date(pickupTime.getTime() + b.holdHours * 3600000);
@@ -63,6 +71,7 @@ exports.create = async (req, res) => {
           _id: bookingObjectId,
           bookingId,
           user: req.user._id,
+          contactEmail,
           serviceType: b.serviceType,
           pickup: b.pickup,
           drop,
@@ -93,6 +102,9 @@ exports.create = async (req, res) => {
   }
 
   booking = await populate(Booking.findById(booking._id));
+  // Emails are fire-and-forget and never throw: a mail problem must not block a booking
+  notify.customer(booking, 'confirmed');
+  notify.adminNewBooking(booking, { name: req.user.name, phone: req.user.phone });
   res.status(201).json({
     booking: svc.customerView(booking),
     handoverOtp: otp, // shown once; only its hash is stored
@@ -142,6 +154,8 @@ exports.cancelMine = async (req, res) => {
   }
   await booking.save();
   await svc.releaseLocker(booking.locker, booking._id);
+  notify.customer(booking, 'cancelled');
+  if (booking.payment && booking.payment.status === 'refunded' && booking.payment.provider === 'razorpay') notify.customer(booking, 'refunded');
   realtime.emitToBooking(booking.bookingId, 'booking:status', { bookingId: booking.bookingId, status: booking.status, statusHistory: svc.customerView(booking).statusHistory, eta: null });
   res.json({
     booking: svc.customerView(booking),

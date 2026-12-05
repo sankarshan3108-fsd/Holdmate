@@ -53,6 +53,15 @@ exports.me = async (req, res) => {
   res.json({ user: req.user ? req.user.toPublic() : null });
 };
 
+// PATCH /api/auth/me { name?, email? }  (email "" removes it)
+exports.updateProfile = async (req, res) => {
+  const { name, email } = req.body;
+  if (name !== undefined) req.user.name = name;
+  if (email !== undefined) req.user.email = email || null;
+  await req.user.save();
+  res.json({ ok: true, user: req.user.toPublic() });
+};
+
 // POST /api/auth/logout
 exports.logout = async (req, res) => {
   clearAuthCookie(res);

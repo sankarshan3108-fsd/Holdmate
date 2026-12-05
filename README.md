@@ -10,7 +10,7 @@ Backend: Node.js + Express + MongoDB Atlas + Socket.IO in `server/` (see **serve
 
 1. `cd server` → `npm install`
 2. Copy `server/.env.example` to `server/.env` and add your MongoDB Atlas connection string and a JWT secret.
-3. `npm run seed` (test accounts, fleet, demo booking HM-4821 — clears existing HoldMate data)
+3. `npm run seed` (development only; refuses to run when NODE_ENV=production unless --force. Test accounts, fleet, demo booking HM-4821 — clears existing HoldMate data)
 4. `npm run dev`
 5. Open **http://localhost:5000** — the backend serves the website and the API together.
 
@@ -148,3 +148,58 @@ To profile: Chrome DevTools → **Performance** → record while scrolling the w
 
 Map data © OpenStreetMap contributors. Routing by OSRM. Geocoding by Nominatim.
 Founder: T Asmar Nihash. © HoldMate, Coimbatore.
+
+---
+
+## Fill in these placeholders before launch
+
+Razorpay reviews your website, so these must be real. Search the project for `{{` and replace each one
+(they appear in `contact.html` and `legal.html`):
+
+| Placeholder | Where | What to put |
+|---|---|---|
+| `{{BUSINESS_NAME}}` | contact.html | Registered business / proprietor name |
+| `{{BUSINESS_ADDRESS}}` | contact.html | Full postal address with PIN code |
+| `{{CONTACT_PHONE}}` | contact.html | Support phone, e.g. `+919876543210` (used in the `tel:` link too) |
+| `{{CONTACT_EMAIL}}` | contact.html | Support email |
+| `{{WORKING_HOURS}}` | contact.html | e.g. `Mon-Sun, 7 AM - 10 PM IST` |
+| `{{GRIEVANCE_OFFICER_NAME}}` | legal.html | Name of your Grievance Officer |
+| `{{GRIEVANCE_OFFICER_EMAIL}}` | legal.html | Grievance Officer email |
+
+Please also **read the "Service & Delivery Policy" and "Grievance Officer" text in `legal.html`** and edit
+anything that is not how you really operate (arrival/late handling, extra hold charges after a failed delivery,
+the 48-hour acknowledgement / one-month resolution promise). It is a starting draft, not legal advice.
+
+Testimonials are hidden (they were invented). A commented hook in `index.html` and `js/main.js` shows how to add real ones.
+
+---
+
+## Deploy to Render + custom domain
+
+1. **Database**: create a free MongoDB Atlas cluster, allow Render in Network Access (`0.0.0.0/0` is the simple option), copy the `mongodb+srv://` string.
+2. **Push to GitHub**, then in Render choose **New > Blueprint** and select the repo. `render.yaml` creates the web service.
+3. **Set the environment variables** Render asks for (all marked `sync: false` in `render.yaml`; see `server/.env.example` for details):
+   - `MONGODB_URI`, `MC_AUTH_TOKEN` (SMS provider), `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
+   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`. **Required**: Render's disk is wiped on every deploy, so without Cloudinary all captain seal photos are lost. The server prints a loud warning at startup if these are missing.
+   - `RESEND_API_KEY`, `EMAIL_FROM` (an address on a domain verified in Resend), `ADMIN_ALERT_EMAIL` (one or several addresses, comma-separated). If `RESEND_API_KEY` is empty no email is sent (it is only logged).
+   - `PUBLIC_BASE_URL`, e.g. `https://www.yourdomain.com` (no trailing slash). Used for `sitemap.xml`, `robots.txt`, canonical / Open Graph tags and links in emails.
+4. **Custom domain**: Render service > Settings > Custom Domains > Add. Create the DNS records Render shows (CNAME for `www`, A/ALIAS for the apex) at your registrar. HTTPS is issued automatically. Then set `PUBLIC_BASE_URL` to the final address and redeploy.
+5. **Make yourself admin** (the seed script refuses to run in production because it wipes data). In Render > Shell, or locally with the production `MONGODB_URI` in `server/.env`:
+
+   ```
+   cd server
+   npm run make-admin -- 9876543210 "Your Name"
+   ```
+
+   It creates the user as admin, or promotes the existing user. Then log in at `/admin` with that number and the SMS code. Add captains and vehicles from the dashboard.
+   (`npm run seed -- --force` is the only way to seed in production. Do not use it on a live database.)
+6. **Razorpay webhook**: Razorpay Dashboard > Account & Settings > Webhooks > Add. URL `https://YOUR-DOMAIN/api/payments/razorpay/webhook`, choose a secret and put the same value in `RAZORPAY_WEBHOOK_SECRET`. Enable events `payment.captured`, `payment.failed` and `refund.processed`. Switch from test to live keys when you are ready.
+7. **Submit for Razorpay review** once the placeholders above are filled. The footer of every page links Contact, Terms, Privacy, Refund and Service & Delivery.
+8. Check `https://YOUR-DOMAIN/api/health`, `/robots.txt` and `/sitemap.xml`.
+
+### Emails sent
+Customer (only if they gave an email): booking confirmed, payment received, picked up, on the way, arrived, delivered, cancelled, refund processed.
+Admin (`ADMIN_ALERT_EMAIL`): every new booking and every partner enquiry. A failed email never blocks a booking.
+
+### Not included
+No social-share image (`og:image`) is set because the site has no image files; add one and an `og:image` tag in `index.html` if you want link previews with a picture.

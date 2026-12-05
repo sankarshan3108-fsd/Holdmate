@@ -420,11 +420,12 @@
   const prog = $$('.bk-progress li', modal);
   const f = {
     from: $('#b-from'), to: $('#b-to'), time: $('#b-time'), service: $('#b-service'),
-    bags: $('#b-bags'), kg: $('#b-kg'), hours: $('#b-hours'), name: $('#b-name'), phone: $('#b-phone')
+    bags: $('#b-bags'), kg: $('#b-kg'), hours: $('#b-hours'), name: $('#b-name'), phone: $('#b-phone'), email: $('#b-email')
   };
   const state = { step: 1, from: null, to: null, booking: null, phone: null, channel: null, resendAt: 0, verifying: false };
   const otpUi = HM.otpBoxes($('#b-otp-boxes'), { onComplete: () => verifyBookingOtp() });
   const PHONE_RE = /^(?:\+?91|0)?[6-9]\d{9}$/;
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const cleanPhone = (v) => v.replace(/[\s\-()]/g, '').replace(/^(\+91|91|0)(?=\d{10}$)/, '');
 
   const pad = (n) => String(n).padStart(2, '0');
@@ -467,6 +468,7 @@
       if (!f.name.value && u.name !== 'HoldMate customer') f.name.value = u.name;
       f.phone.value = u.phone;
       f.phone.readOnly = true;
+      if (!f.email.value && u.email) f.email.value = u.email;
     } else {
       line.hidden = true;
       line.innerHTML = '';
@@ -626,7 +628,7 @@
     if (state.step !== 2) return;
     const err = $('#b-err-2');
     err.textContent = '';
-    [f.name, f.phone, f.kg, f.hours, f.bags].forEach((i) => invalid(i, false));
+    [f.name, f.phone, f.email, f.kg, f.hours, f.bags].forEach((i) => invalid(i, false));
     const kgRaw = parseFloat(f.kg.value), hRaw = parseInt(f.hours.value, 10), bRaw = parseInt(f.bags.value, 10);
     if (!(bRaw >= 1 && bRaw <= 100)) { invalid(f.bags, true); err.textContent = 'Bags should be between 1 and 100.'; return; }
     if (!(kgRaw >= 1 && kgRaw <= 1000)) { invalid(f.kg, true); err.textContent = 'Weight should be between 1 and 1000 kg.'; f.kg.focus(); return; }
@@ -634,6 +636,9 @@
     const name = f.name.value.trim();
     if (name.length < 2) { invalid(f.name, true); err.textContent = 'Please enter your name.'; f.name.focus(); return; }
     if (!PHONE_RE.test(f.phone.value.replace(/[\s\-()]/g, ''))) { invalid(f.phone, true); err.textContent = 'Please enter a valid 10-digit Indian mobile number.'; f.phone.focus(); return; }
+
+    const email = f.email.value.trim();
+    if (email && !EMAIL_RE.test(email)) { invalid(f.email, true); err.textContent = 'Please enter a valid email address, or leave it empty.'; f.email.focus(); return; }
 
     if (HM.auth.user) createBooking(err, $('#bk-confirm'));
     else startOtp(err);
@@ -857,7 +862,8 @@
           pickupTime: new Date(f.time.value).toISOString(),
           holdHours: d.holdHours,
           bags: d.bags,
-          weightKg: d.weightKg
+          weightKg: d.weightKg,
+          ...(f.email.value.trim() ? { email: f.email.value.trim() } : {})
         }
       });
     } catch (e) {

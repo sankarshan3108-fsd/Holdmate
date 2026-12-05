@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>HoldMate — Terms, Privacy, Cancellation &amp; Prohibited Items</title>
+  <title>HoldMate — Terms, Privacy, Refund, Service &amp; Delivery</title>
+  <meta name="description" content="HoldMate terms of service, privacy policy, cancellation and refund policy, service and delivery policy, and grievance officer details." />
   <meta name="theme-color" content="#061440" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B49C6'/%3E%3Cpath d='M20 30v-6a12 12 0 0 1 24 0v6' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Crect x='14' y='29' width='36' height='24' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='41' r='4' fill='%230B49C6'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -46,7 +47,7 @@
 
     <section class="ops-panel" id="privacy">
       <div class="ops-panel__head"><h2>Privacy Policy</h2></div>
-      <p class="muted" style="margin-bottom:10px">We collect only the mobile number, name, pickup/drop coordinates, and seal photos needed to fulfil your booking and send live tracking updates.</p>
+      <p class="muted" style="margin-bottom:10px">We collect only the mobile number, name, optional email address, pickup/drop coordinates, and seal photos needed to fulfil your booking send live tracking updates, and (if you give an email) send booking and payment emails.</p>
       <p class="muted">Public tracking views (`GET /api/track/:id`) never expose customer names, phone numbers, or handover OTPs. Temporary login OTP records expire automatically after 5 minutes, and vehicle GPS pings expire after 7 days.</p>
     </section>
 
@@ -54,6 +55,32 @@
       <div class="ops-panel__head"><h2>Cancellation &amp; Refund Policy</h2></div>
       <p class="muted" style="margin-bottom:10px">Bookings may be cancelled free of charge up to <strong>60 minutes</strong> before the scheduled pickup time while status is still <code>booked</code>.</p>
       <p class="muted">For bookings paid online via Razorpay, a full refund is initiated automatically to your original UPI, card, or wallet method upon eligible cancellation.</p>
+    </section>
+
+    <section class="ops-panel" id="service-delivery">
+      <div class="ops-panel__head"><h2>Service &amp; Delivery Policy</h2></div>
+      <p class="muted" style="margin-bottom:10px"><strong>Service area.</strong> We pick up and deliver only within <strong>15 km of Coimbatore Junction</strong>. Both the pickup and the drop-off must be inside this area; bookings outside it cannot be placed.</p>
+      <p class="muted" style="margin-bottom:10px"><strong>Pickup.</strong> Choose your pickup time when booking (up to 60 days ahead). Our captain comes to your pickup address at that time, weighs and photographs your bags and fits a numbered tamper-evident seal. If we expect to be late, the updated arrival time shows in live tracking.</p>
+      <p class="muted" style="margin-bottom:10px"><strong>Delivery.</strong> Your bags are held sealed in a locker on our vehicle for the hold time you chose (1 to 48 hours) and then delivered to your drop-off address. You can follow the vehicle and its estimated arrival time live using your booking ID. Express bookings use a dedicated vehicle with no shared stops.</p>
+      <p class="muted" style="margin-bottom:10px"><strong>Handover.</strong> Bags are handed over only against your 4-digit handover OTP (or booking QR). After 5 wrong OTP attempts the handover is locked until our admin team unlocks it.</p>
+      <p class="muted" style="margin-bottom:6px"><strong>If a delivery fails.</strong></p>
+      <ul class="drawer__list" style="margin-bottom:0">
+        <li><span>If nobody is available at the drop-off, the captain will call you and wait a reasonable time.</span></li>
+        <li><span>If delivery still cannot be completed, your bags stay sealed in our locker and we will agree a new delivery time with you. Extra hold time may be charged at the standard hourly rate.</span></li>
+        <li><span>If we fail to deliver because of our own fault (for example a breakdown or a missed slot we cannot recover), you are entitled to a full refund of the booking amount.</span></li>
+        <li><span>Contact us at once through the <a href="/contact">Contact page</a> with your booking ID.</span></li>
+      </ul>
+    </section>
+
+    <section class="ops-panel" id="grievance">
+      <div class="ops-panel__head"><h2>Grievance Officer</h2></div>
+      <p class="muted" style="margin-bottom:10px">If you have a complaint about a booking, payment, refund or how we handle your data, write to our Grievance Officer:</p>
+      <ul class="drawer__list" style="margin-bottom:10px">
+        <li><span><strong>Name:</strong> {{GRIEVANCE_OFFICER_NAME}}</span></li>
+        <li><span><strong>Email:</strong> <a href="mailto:{{GRIEVANCE_OFFICER_EMAIL}}">{{GRIEVANCE_OFFICER_EMAIL}}</a></span></li>
+        <li><span><strong>Response time:</strong> we acknowledge every complaint within 48 hours and resolve it within one month.</span></li>
+      </ul>
+      <p class="muted">Please include your booking ID and registered mobile number.</p>
     </section>
 
     <section class="ops-panel" id="prohibited">
@@ -67,6 +94,19 @@
     </section>
   </div>
 </main>
+
+<footer class="site-footer">
+  <div class="container">
+    <nav class="site-footer__links" aria-label="Contact and policies">
+      <a href="/contact">Contact</a>
+      <a href="/legal#terms">Terms</a>
+      <a href="/legal#privacy">Privacy</a>
+      <a href="/legal#cancellation">Refund</a>
+      <a href="/legal#service-delivery">Service &amp; Delivery</a>
+    </nav>
+    <p class="site-footer__copy">© HoldMate, Coimbatore. Lock Smart, Travel Light.</p>
+  </div>
+</footer>
 
 </body>
 </html>

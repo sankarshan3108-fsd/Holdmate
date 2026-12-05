@@ -1032,3 +1032,10 @@ input[type="range"]:focus-visible { outline: 2px solid var(--sky); outline-offse
 .otp-links .link-btn:disabled { color: var(--muted); text-decoration: none; cursor: default; }
 @media (max-width: 380px) { .otp-boxes { gap: 6px; } .otp-box { height: 50px; font-size: 1.25rem; } }
 .acct-code { display: flex; flex-direction: column; gap: 14px; }
+
+/* ---------- Site footer links (legal, contact, 404 and ops pages) ---------- */
+.site-footer { padding: 22px 0 30px; background: var(--night); color: var(--muted-inv); font-size: .88rem; }
+.site-footer__links { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-bottom: 10px; }
+.site-footer__links a { color: var(--muted-inv); text-decoration: none; }
+.site-footer__links a:hover, .site-footer__links a:focus-visible { color: var(--white); text-decoration: underline; }
+.site-footer__copy { margin: 0; }

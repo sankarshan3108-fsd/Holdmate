@@ -1,14 +1,17 @@
 /**
  * MongoDB (Atlas) connection via Mongoose.
  */
+const dns = require('dns');
 const mongoose = require('mongoose');
 const env = require('./env');
 
 mongoose.set('strictQuery', true);
 
+const PUBLIC_DNS = ['8.8.8.8', '1.1.1.1'];
+
 async function connectDB() {
   try {
-    const conn = await mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 15000 });
+    const conn = await connectWithDnsFallback();
     console.log(`[db] connected to MongoDB (${conn.connection.host}/${conn.connection.name})`);
     return conn;
   } catch (err) {
@@ -21,6 +24,23 @@ async function connectDB() {
       console.error('     → In Atlas, open Network Access and allow your current IP address.');
     }
     process.exit(1);
+  }
+}
+
+/**
+ * mongodb+srv:// needs a DNS SRV lookup. On some Windows setups Node picks up a
+ * DNS server that refuses it (e.g. 127.0.0.1), even though the OS resolves fine.
+ * If that happens, retry once using public DNS.
+ */
+async function connectWithDnsFallback() {
+  const opts = { serverSelectionTimeoutMS: 15000 };
+  try {
+    return await mongoose.connect(env.MONGODB_URI, opts);
+  } catch (err) {
+    if (!/querySrv (ECONNREFUSED|ETIMEOUT|ESERVFAIL)/.test(err.message)) throw err;
+    console.warn(`[db] SRV lookup failed with DNS ${dns.getServers().join(', ')} — retrying with ${PUBLIC_DNS.join(', ')}`);
+    dns.setServers(PUBLIC_DNS);
+    return mongoose.connect(env.MONGODB_URI, opts);
   }
 }
 

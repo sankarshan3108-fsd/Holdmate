@@ -8,6 +8,9 @@ const { istDayRange } = require('../utils/time');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const { saveSealPhoto } = require('../services/upload.service');
+const notify = require('../services/notify.service');
+
+const EMAIL_ON_STATUS = new Set(['picked_up', 'on_the_way', 'arrived']);
 
 const MAX_HANDOVER_ATTEMPTS = 5;
 
@@ -62,6 +65,7 @@ exports.updateStatus = async (req, res) => {
   await booking.save();
   await svc.syncLocker(booking);
   broadcastStatus(booking);
+  if (EMAIL_ON_STATUS.has(status)) notify.customer(booking, status);
   res.json({ booking: { ...svc.staffView(booking), nextStatus: svc.NEXT_STATUS[booking.status] || null } });
 };
 
@@ -84,6 +88,7 @@ exports.handover = async (req, res) => {
   await booking.save();
   await svc.releaseLocker(booking.locker, booking._id);
   broadcastStatus(booking);
+  notify.customer(booking, 'delivered');
   res.json({ ok: true, message: 'OTP verified. Hand over the bags.', booking: svc.staffView(booking) });
 };
 

@@ -57,6 +57,17 @@ router.post(
   a(auth.verifyOtp)
 );
 router.get('/auth/me', optionalAuth, a(auth.me)); // { user: null } when logged out
+router.patch(
+  '/auth/me',
+  requireAuth,
+  validate({
+    body: z.object({
+      name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80).optional(),
+      email: z.union([z.literal(''), s.optionalEmail]).optional() // "" clears the email
+    }).strict().refine((b) => Object.keys(b).length > 0, { message: 'Nothing to update' })
+  }),
+  a(auth.updateProfile)
+);
 router.post('/auth/logout', validate({ body: z.object({}).passthrough() }), a(auth.logout));
 
 /* ---------- Places & pricing ---------- */
