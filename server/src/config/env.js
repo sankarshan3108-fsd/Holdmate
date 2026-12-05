@@ -37,6 +37,14 @@ const env = {
   CLOUDINARY_CLOUD_NAME: (process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
   CLOUDINARY_API_KEY: (process.env.CLOUDINARY_API_KEY || '').trim(),
   CLOUDINARY_API_SECRET: (process.env.CLOUDINARY_API_SECRET || '').trim(),
+  RESEND_API_KEY: (process.env.RESEND_API_KEY || '').trim(),
+  EMAIL_FROM: (process.env.EMAIL_FROM || 'HoldMate <bookings@holdmate.in>').trim(),
+  ADMIN_ALERT_EMAILS: (process.env.ADMIN_ALERT_EMAIL || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+  PUBLIC_BASE_URL_SET: Boolean((process.env.PUBLIC_BASE_URL || '').trim()),
+  PUBLIC_BASE_URL: ((process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '')) || 'https://holdmate.in',
   REDIS_URL: (process.env.REDIS_URL || '').trim(),
   CORS_ORIGINS: (process.env.CORS_ORIGINS || 'http://localhost:5500,http://127.0.0.1:5500')
     .split(',')

@@ -88,6 +88,8 @@ Loaded in `server/src/config/env.js`:
 | --- | --- | --- |
 | `PORT` | No | `5000` |
 | `NODE_ENV` | No | `development` (`production` disables `/api/auth/quick-role` and `SMS_PROVIDER=console`) |
+| `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_ALERT_EMAIL` | Optional | Transactional email notifications via Resend (`server/src/services/email.service.js`) |
+| `PUBLIC_BASE_URL` | Optional | Public HTTPS origin used for email links and production warnings (`https://holdmate.in`) |
 | `MONGODB_URI` | Yes (for Atlas) | MongoDB connection URI starting with `mongodb://` or `mongodb+srv://` |
 | `JWT_SECRET` | Yes | Random string, minimum 32 characters |
 | `HUB_LAT`, `HUB_LNG` | No | `10.9965`, `76.9667` (Coimbatore Junction) |
@@ -368,6 +370,7 @@ Holdmate v1/
 ├── captain.html                 # Captain Mobile Dispatch, Seal Photos, GPS Ping & OTP Handover
 ├── admin.html                   # Admin Operations (KPIs, Overrides, Broadcasts, Fleet, Users, Audit Logs)
 ├── legal.html                   # Terms, Privacy, Refunds, Luggage Protection & Prohibited Items
+├── contact.html                 # Customer Care & Contact hub (+91 93619 85853, Coimbatore HQ)
 ├── robots.txt                   # Search engine crawl rules
 ├── sitemap.xml                  # Sitemap for public URLs
 ├── .gitignore                   # Excludes .env, node_modules, server/uploads/, server/logs/
@@ -390,11 +393,13 @@ Holdmate v1/
     ├── README.md                # Backend-specific operational guide
     ├── requests.http            # VS Code REST Client collection
     ├── scripts/
+    │   ├── make-admin.js        # CLI to create/promote an admin (`npm run make-admin`)
     │   └── lint.js              # Node syntax & debugger guard
     ├── test/
     │   ├── api.test.js          # Core pricing, auth, bookings & admin guard tests
     │   ├── audit.test.js        # AuditLog immutability, sanitizer, telemetry, CSV/JSON & sync tests
     │   ├── features.test.js     # QR SVG, image magic-bytes upload, partner enquiries
+    │   ├── integration_launch.test.js # Production launch env, Resend email, warnings & make-admin tests
     │   ├── ops.test.js          # Captain transitions, OTP handover, GPS ping broadcasts
     │   ├── razorpay.test.js     # Razorpay signatures, config, order/verify & refund tests
     │   ├── section3.test.js     # ID generation, time-window locker overlap, unlock handover
@@ -402,12 +407,12 @@ Holdmate v1/
     └── src/
         ├── index.js             # Express app, CSP, Socket.IO bootstrap, 404 & error handling
         ├── seed.js              # Seed data + non-destructive demo bootstrap
-        ├── config/              # env.js, db.js, pricing.js, places.js
+        ├── config/              # env.js, db.js, pricing.js, places.js, warnings.js
         ├── models/              # User, Otp, Vehicle, Locker, Booking, LocationPing, AuditLog, PartnerEnquiry, memStore
         ├── middleware/          # auth.js, validate.js, rateLimit.js, auditRequest.js, error.js
         ├── routes/              # index.js (complete REST API router)
         ├── controllers/         # auth, public, bookings, vehicles, captain, admin, upload, payment, partners, telemetry
-        ├── services/            # audit, booking, notification, pricing, razorpay, realtime, redis, upload, sms/
+        ├── services/            # audit, booking, email, notification, pricing, razorpay, realtime, redis, upload, sms/
         └── utils/               # AppError, asyncHandler, geo, ids, schemas, time
 ```
 
@@ -417,12 +422,12 @@ Holdmate v1/
 
 All automated checks and live end-to-end flows passed after the final code edit:
 
-- **Syntax & Lint (`npm run lint`):** `checked 75 JS files: all clean.`
-- **Unit & Integration Test Suite (`npm test`):** **32 / 32 passed** (`0 failed`, `0 skipped`) across 7 test suites (`api.test.js`, `audit.test.js`, `features.test.js`, `ops.test.js`, `razorpay.test.js`, `section3.test.js`, `ux_improvements.test.js`).
+- **Syntax & Lint (`npm run lint`):** `checked 79 JS files: all clean.`
+- **Unit & Integration Test Suite (`npm test`):** **36 / 36 passed** (`0 failed`, `0 skipped`) across 8 test suites (`api.test.js`, `audit.test.js`, `features.test.js`, `integration_launch.test.js`, `ops.test.js`, `razorpay.test.js`, `section3.test.js`, `ux_improvements.test.js`).
 - **CSP Inline Event Audit:** Verified zero `on*= ` inline HTML/JS handlers across all `.html` and `js/*.js` files.
 - **Live Server & Endpoint Verification (`http://localhost:5000`):**
-  - All 6 HTML pages (`/`, `/login.html`, `/dashboard.html`, `/captain.html`, `/admin.html`, `/legal.html`) + updated client bundles served HTTP `200`; unmatched browser routes returned HTTP `404`.
-  - Full live 3-portal E2E flow passed (`201` customer booking `HM-J6MYK3` → `200` simulated Razorpay order & verify `paid` → `200` captain pickup → `200` admin status override `arrived` → `200` captain OTP handover `delivered` → `200` admin broadcast → `202` telemetry ingest → `200` admin CSV log export).
+  - All 7 HTML routes (`/`, `/login.html`, `/dashboard.html`, `/captain.html`, `/admin.html`, `/legal.html`, `/contact.html`) + updated client bundles served HTTP `200`; unmatched browser routes returned HTTP `404`.
+  - Full live 3-portal E2E flow passed (`201` customer booking → `200` simulated Razorpay order & verify `paid` → `200` captain pickup → `200` admin status override `arrived` → `200` captain OTP handover `delivered` → `200` admin broadcast → `202` telemetry ingest → `200` admin CSV log export).
 
 ---
 
@@ -430,14 +435,14 @@ All automated checks and live end-to-end flows passed after the final code edit:
 
 These items depend on external accounts/credentials or final browser inspection before public deployment:
 
-1. **MongoDB Atlas Credentials (`server/.env`):** Update `MONGODB_URI` credentials and Atlas Network Access IP whitelist (current `.env` fails auth with `bad auth : authentication failed`, so the local server currently uses `memStore` + `server/logs/audit-events.ndjson`).
+1. **MongoDB Atlas Credentials (`server/.env`):** Update `MONGODB_URI` credentials and Atlas Network Access IP whitelist (when offline, the local server automatically uses `memStore` + `server/logs/audit-events.ndjson`).
 2. **Production Credentials (`server/.env`):**
    - Configure real `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` for live UPI/Card payments.
    - Configure `SMS_PROVIDER` (`messagecentral`, `msg91`, or `fast2sms`) for live SMS OTPs (and complete TRAI DLT setup if using MSG91).
-   - Optionally add `CLOUDINARY_*` for persistent cloud photo hosting and `REDIS_URL` for multi-instance deployment.
-   - Set `NODE_ENV=production` and `CORS_ORIGINS` to your production HTTPS domain.
+   - Optionally add `CLOUDINARY_*` for persistent cloud photo hosting, `RESEND_API_KEY` + `EMAIL_FROM` + `ADMIN_ALERT_EMAIL` for email alerts, and `REDIS_URL` for multi-instance deployment.
+   - Set `NODE_ENV=production`, `PUBLIC_BASE_URL`, and `CORS_ORIGINS` to your production HTTPS domain.
 3. **Interactive Visual QA & Social URLs:** Open `http://localhost:5000` in Chrome to walk through the UI visually across desktop/mobile and Dark/Light themes, and replace placeholder `#` social handles in `index.html` with live Instagram/LinkedIn/X/YouTube URLs when ready.
-4. **Commit & Push:** Workspace changes on branch `backend-updated` are uncommitted for your final review (`git status` / `git add` / `git commit` / `git push`).
+4. **Published Branches (`upstream`):** Integrated on `full-collaboration` and finalized on `unified-final`.
 
 ---
 

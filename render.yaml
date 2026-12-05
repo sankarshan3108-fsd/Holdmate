@@ -2,7 +2,7 @@ services:
   - type: web
     name: holdmate
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm --prefix server ci
     startCommand: npm --prefix server start
     healthCheckPath: /api/health
@@ -24,4 +24,18 @@ services:
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
       - key: REDIS_URL
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: ADMIN_ALERT_EMAIL
+        sync: false
+      - key: PUBLIC_BASE_URL
         sync: false

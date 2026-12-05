@@ -11,6 +11,7 @@ const morgan = require('morgan');
 
 const env = require('./config/env');
 env.assertRequired();
+const { printStartupWarnings } = require('./config/warnings');
 
 const { connectDB, disconnectDB } = require('./config/db');
 const { ensureDemoBootstrap } = require('./seed/ensureDemo');
@@ -82,6 +83,7 @@ app.get(['/dashboard', '/dashboard.html'], (req, res) => res.sendFile(path.join(
 app.get(['/captain', '/captain.html'], (req, res) => res.sendFile(path.join(ROOT, 'captain.html')));
 app.get(['/admin', '/admin.html'], (req, res) => res.sendFile(path.join(ROOT, 'admin.html')));
 app.get(['/legal', '/legal.html'], (req, res) => res.sendFile(path.join(ROOT, 'legal.html')));
+app.get(['/contact', '/contact.html'], (req, res) => res.sendFile(path.join(ROOT, 'contact.html')));
 app.get('/robots.txt', (req, res) => res.sendFile(path.join(ROOT, 'robots.txt')));
 app.get('/sitemap.xml', (req, res) => res.sendFile(path.join(ROOT, 'sitemap.xml')));
 app.get('/favicon.ico', (req, res) => res.status(204).end());
@@ -115,6 +117,9 @@ const server = http.createServer(app);
   realtime.init(server, [...allowedOrigins]);
   server.listen(env.PORT, () => {
     console.log(`[server] HoldMate running at http://localhost:${env.PORT} (${env.NODE_ENV})`);
+    printStartupWarnings(env, {
+      cloudinaryConfigured: !!(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET)
+    });
   });
 })();
 
