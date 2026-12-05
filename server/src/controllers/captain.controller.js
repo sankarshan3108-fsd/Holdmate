@@ -69,10 +69,10 @@ exports.jobs = async (req, res) => {
       const v = svc.staffView(b);
       delete v.price;
       delete v.payment;
-      return { ...v, nextStatus: svc.NEXT_STATUS[b.status] || null, supportPhone: '9000000001', driverPhone: req.user.phone || '9000000002' };
+      return { ...v, nextStatus: svc.NEXT_STATUS[b.status] || null, supportPhone: '9361985853', driverPhone: req.user.phone || '9000000002' };
     });
     return res.json({
-      captain: { id: req.user._id, name: req.user.name, phone: req.user.phone || '9000000002', supportPhone: '9000000001' },
+      captain: { id: req.user._id, name: req.user.name, phone: req.user.phone || '9000000002', supportPhone: '9361985853' },
       vehicles,
       jobs: safeJobs
     });
@@ -94,7 +94,7 @@ exports.jobs = async (req, res) => {
     return {
       ...v,
       nextStatus: svc.NEXT_STATUS[b.status] || null,
-      supportPhone: '9000000001',
+      supportPhone: '9361985853',
       driverPhone: (req.user && req.user.phone) || '9000000002'
     };
   });
@@ -104,7 +104,7 @@ exports.jobs = async (req, res) => {
       id: req.user._id,
       name: req.user.name,
       phone: req.user.phone || '9000000002',
-      supportPhone: '9000000001'
+      supportPhone: '9361985853'
     },
     vehicles: vehicles.map((v) => ({ code: v.code, type: v.type })),
     jobs: safeJobs

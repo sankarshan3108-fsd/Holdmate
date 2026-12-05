@@ -39,6 +39,7 @@ function formatWhatsAppDeliveryMessage(booking, rawOtp) {
 http://localhost:5000/dashboard.html
 
 🛡️ *Luggage Protection:* ₹10,000 Verified Cover
+📞 *Customer Care:* +91 93619 85853
 ℹ️ *Safety Notice:* Inspect the digital E-Tag seal upon arrival. Share the 4-digit OTP only with your captain during physical handover.`;
 }
 
