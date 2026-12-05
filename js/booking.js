@@ -832,7 +832,8 @@
     busy(btn, false);
     const b = res.booking;
     state.booking = b;
-    HM.sessionOtps[b.bookingId] = res.handoverOtp; // kept in memory for this tab only
+    if (HM.saveSessionOtp) HM.saveSessionOtp(b.bookingId, res.handoverOtp);
+    else HM.sessionOtps[b.bookingId] = res.handoverOtp; // kept in session storage / memory for this tab
     $('#bd-id').textContent = b.bookingId;
     $('#bd-otp').textContent = res.handoverOtp;
     $('#bd-vehicle').textContent = b.vehicle ? `${VEHICLE_NAMES[b.vehicle.type] || b.vehicle.type} ${b.vehicle.code} · ${b.locker}` : '—';
@@ -860,7 +861,7 @@
   $('#bd-track').addEventListener('click', () => {
     const id = state.booking && state.booking.bookingId;
     HM.booking.close();
-    window.location.href = '/dashboard.html#gps' + (id ? '?id=' + encodeURIComponent(id) : '');
+    window.location.href = id ? `/dashboard.html?id=${encodeURIComponent(id)}#gps` : '/dashboard.html#gps';
   });
   const bdPay = document.getElementById('bd-pay');
   if (bdPay) {

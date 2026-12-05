@@ -16,11 +16,13 @@
   <style>
     body { min-height: 100vh; padding-bottom: 80px; }
     .portal-nav {
-      height: 72px;
-      padding: 0 var(--gutter);
+      min-height: 72px;
+      padding: 10px var(--gutter);
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
       position: sticky;
       top: 0;
       z-index: 100;
@@ -436,20 +438,31 @@
         <span style="font-weight:800;font-size:1.15rem;">Hold<b style="color:var(--heading-color);">Mate</b></span>
       </a>
       <span class="role-badge">CAPTAIN DISPATCH</span>
+      <span id="captain-sync-pill" class="role-badge" style="background:rgba(148,163,184,0.16);color:#94a3b8;border-color:rgba(148,163,184,0.3);">⚪ Sync Standby</span>
     </div>
 
-    <div style="display:flex;align-items:center;gap:12px;">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
       <!-- Theme Toggle -->
       <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle dark and light mode" title="Switch theme">
         <span class="toggle-icon">🌙</span>
       </button>
-      <a href="/" class="nav-portal-btn"><span>← Customer Site</span></a>
+      <a href="/" class="nav-portal-btn"><span>← Home</span></a>
+      <a href="/dashboard.html" class="nav-portal-btn"><span>👤 Member</span></a>
       <span id="captain-name" class="nav-user-label">Loading...</span>
       <button type="button" class="nav-logout-btn" id="btn-logout">Logout</button>
     </div>
   </header>
 
   <main class="portal-container">
+
+    <!-- Operations Command Alert Banner -->
+    <div id="captain-admin-banner" hidden style="margin-bottom:18px;padding:14px 18px;border-radius:14px;border:1px solid rgba(36,211,181,0.45);background:rgba(36,211,181,0.12);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div>
+        <b id="captain-banner-title" style="display:block;font-size:0.95rem;">📢 Operations Dispatch Alert</b>
+        <span id="captain-banner-msg" class="small"></span>
+      </div>
+      <button type="button" class="btn btn--light btn--sm" id="btn-dismiss-captain-banner">Dismiss</button>
+    </div>
 
     <!-- Auth Card (shown if logged out) -->
     <div class="card" id="auth-card" style="max-width:480px;margin:40px auto;" hidden>
@@ -584,7 +597,9 @@
 
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
+  <script src="/socket.io/socket.io.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/telemetry.js"></script>
   <script src="js/captain.js"></script>
 </body>
 </html>

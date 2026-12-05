@@ -16,11 +16,13 @@
   <style>
     body { min-height: 100vh; padding-bottom: 80px; }
     .admin-nav {
-      height: 72px;
-      padding: 0 var(--gutter);
+      min-height: 72px;
+      padding: 10px var(--gutter);
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
       position: sticky;
       top: 0;
       z-index: 100;
@@ -322,11 +324,69 @@
       padding: 28px;
       max-width: 480px;
       width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
       box-shadow: 0 20px 50px rgba(0,0,0,0.5);
       border: 1px solid var(--line);
     }
     [data-theme="dark"] .a-modal-panel { background: #060A10; }
     [data-theme="light"] .a-modal-panel { background: #FFFFFF; }
+
+    .sev-info { background: rgba(56,189,248,0.14); color: #38bdf8; border: 1px solid rgba(56,189,248,0.3); }
+    .sev-warn { background: rgba(245,158,11,0.16); color: #f59e0b; border: 1px solid rgba(245,158,11,0.35); }
+    .sev-error, .sev-critical { background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.4); }
+    .src-server { background: rgba(16,185,129,0.14); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
+    .src-client { background: rgba(139,92,246,0.16); color: #a78bfa; border: 1px solid rgba(139,92,246,0.35); }
+    .src-webhook { background: rgba(236,72,153,0.16); color: #f472b6; border: 1px solid rgba(236,72,153,0.35); }
+    .src-socket, .src-system { background: rgba(148,163,184,0.16); color: #94a3b8; border: 1px solid rgba(148,163,184,0.3); }
+
+    .log-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .log-chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .log-chip.active {
+      background: rgba(36, 211, 181, 0.16);
+      border-color: #24D3B5;
+      color: #24D3B5;
+    }
+    .pager-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      font-size: 0.85rem;
+    }
+    .timeline-row {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      margin-bottom: 8px;
+      font-size: 0.84rem;
+    }
+    .json-pre {
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 60vh;
+    }
+    [data-theme="light"] .json-pre { background: #F8FAFC; color: #0F172A; }
   </style>
 </head>
 <body class="theme-dark" data-theme="dark">
@@ -341,12 +401,18 @@
         <span style="font-weight:800;font-size:1.15rem;">Hold<b style="color:var(--heading-color);">Mate</b></span>
       </a>
       <span class="role-badge">OPERATIONS ADMIN</span>
+      <span id="admin-live-pill" class="role-badge" style="background:rgba(148,163,184,0.15);color:#94a3b8;border-color:rgba(148,163,184,0.3);">⚪ Telemetry Standby</span>
     </div>
 
-    <div style="display:flex;align-items:center;gap:12px;">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <!-- Theme Toggle -->
       <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle dark and light mode" title="Switch theme">
         <span class="toggle-icon">🌙</span>
+      </button>
+      <button type="button" class="nav-portal-btn" id="btn-open-broadcast" title="Send live superior alert to Captain / Customer portals">📢 Broadcast</button>
+      <button type="button" class="nav-portal-btn" id="btn-admin-alerts" title="Live cross-portal alerts">
+        <span>🔔 Alerts</span>
+        <span id="admin-alerts-badge" class="role-badge" style="padding:1px 6px;font-size:0.7rem;">0</span>
       </button>
       <a href="/" class="nav-portal-btn"><span>← Customer Site</span></a>
       <a href="/captain.html" class="nav-portal-btn"><span>🚐 Captain Portal</span></a>
@@ -355,6 +421,21 @@
       <button type="button" class="nav-logout-btn" id="btn-admin-logout">Logout</button>
     </div>
   </header>
+
+  <!-- Live Cross-Portal Operations Alerts Feed Panel -->
+  <div id="admin-alerts-panel" hidden style="position:fixed;top:78px;right:20px;width:min(420px,92vw);max-height:70vh;overflow-y:auto;z-index:250;border-radius:16px;border:1px solid var(--line);padding:16px;background:var(--bg-canvas);box-shadow:0 20px 50px rgba(0,0,0,0.5);">
+    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <b style="font-size:0.95rem;">🔔 Live Cross-Portal Notifications</b>
+        <div class="muted small">Captain updates, bookings, payments &amp; OTP alerts</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="btn btn--light btn--sm" id="btn-clear-alerts" style="padding:4px 8px;font-size:0.72rem;">Clear</button>
+        <button type="button" class="btn btn--light btn--sm" id="btn-close-alerts" style="padding:4px 8px;font-size:0.72rem;">✕</button>
+      </div>
+    </div>
+    <div id="admin-alerts-list"><p class="muted small">No live alerts yet. Updates from Captain &amp; Customer pages appear here instantly.</p></div>
+  </div>
 
   <main class="admin-container">
 
@@ -440,6 +521,13 @@
           <div class="kpi-num" id="stat-revenue" style="color:var(--heading-color);">₹0</div>
           <div class="kpi-sub" id="stat-trips-detail">0 Total Dispatches</div>
         </div>
+
+        <!-- 6. Immutable Audit Events -->
+        <div class="kpi-card">
+          <span class="kpi-label muted">Immutable Audit Trail</span>
+          <div class="kpi-num" id="stat-audit-total" style="color:#a78bfa;">0</div>
+          <div class="kpi-sub" id="stat-audit-detail">0 Client · 0 Errors (24h)</div>
+        </div>
       </div>
 
       <!-- CORRIDORS & LOCATIONS TRAVELLED SECTION -->
@@ -485,7 +573,9 @@
         <button type="button" class="tab-btn active" data-tab="bookings">📦 Live Dispatches &amp; Bookings</button>
         <button type="button" class="tab-btn" data-tab="fleet">🚐 Fleet &amp; Lockers</button>
         <button type="button" class="tab-btn" data-tab="captains">👨‍✈️ Captains Roster</button>
-        <button type="button" class="tab-btn" data-tab="customers">👥 Customers &amp; What They Booked</button>
+        <button type="button" class="tab-btn" data-tab="customers">👥 Users &amp; Bookings Directory</button>
+        <button type="button" class="tab-btn" data-tab="logs">📜 Full Audit &amp; Activity Logs</button>
+        <button type="button" class="tab-btn" data-tab="partners">🤝 Partner Enquiries</button>
       </div>
 
       <!-- Tab 1: Bookings -->
@@ -493,10 +583,12 @@
         <div class="data-card">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
             <div>
-              <h2 class="h3" style="font-size:1.25rem;margin-bottom:4px;">Active Customer Luggage Bookings</h2>
-              <p class="muted small" style="margin:0;">Live MongoDB dispatches, WhatsApp alerts trigger, vehicle reassignments, and tamper seals.</p>
+              <h2 class="h3" style="font-size:1.25rem;margin-bottom:4px;">All Customer Luggage Bookings</h2>
+              <p class="muted small" style="margin:0;">Complete permanent record of all MongoDB bookings, payment refs, photos, handover attempts, and full audit trails.</p>
             </div>
-            <div style="display:flex;gap:10px;align-items:center;">
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <input id="bk-search-input" type="text" placeholder="🔍 ID, customer, phone, seal, route..." style="padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.86rem;min-width:220px;outline:none;" />
+              <input id="filter-date" type="date" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.86rem;outline:none;" title="Filter by pickup date" />
               <select id="filter-status" style="padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.88rem;outline:none;">
                 <option value="">All Statuses</option>
                 <option value="booked">Booked (Pending Pickup)</option>
@@ -530,6 +622,20 @@
                 <tr><td colspan="9" style="text-align:center;padding:24px;">Loading bookings from MongoDB Atlas...</td></tr>
               </tbody>
             </table>
+          </div>
+
+          <div class="pager-bar" id="bk-pagination">
+            <span class="muted" id="bk-page-info">Showing 0 bookings</span>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <select id="bk-limit-select" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg-canvas);color:inherit;font-size:0.82rem;">
+                <option value="50" selected>50 / page</option>
+                <option value="100">100 / page</option>
+                <option value="250">250 / page</option>
+                <option value="500">500 / page</option>
+              </select>
+              <button type="button" class="btn btn--light btn--sm" id="bk-prev-btn" disabled>← Prev</button>
+              <button type="button" class="btn btn--light btn--sm" id="bk-next-btn" disabled>Next →</button>
+            </div>
           </div>
         </div>
       </div>
@@ -570,17 +676,126 @@
         <div class="data-card">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
             <div>
-              <h2 class="h3" style="font-size:1.25rem;margin-bottom:4px;">Customer Directory &amp; Luggage Bookings</h2>
-              <p class="muted small" style="margin:0;">Review registered customers and see exactly what they booked, including payload, locker assignment, and live trip status.</p>
+              <h2 class="h3" style="font-size:1.25rem;margin-bottom:4px;">Users Directory, Bookings &amp; Activity History</h2>
+              <p class="muted small" style="margin:0;">Every registered user, login stats, complete booking history, and full client + server activity timeline.</p>
             </div>
             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-              <input id="cust-search-input" type="text" placeholder="🔍 Search by customer name, phone, or booking ID..." style="padding:9px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.88rem;min-width:280px;outline:none;" />
+              <select id="cust-role-filter" style="padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.86rem;outline:none;">
+                <option value="">All Roles</option>
+                <option value="customer">Customers</option>
+                <option value="captain">Captains</option>
+                <option value="admin">Admins</option>
+              </select>
+              <input id="cust-search-input" type="text" placeholder="🔍 Search name, phone, email, or booking ID..." style="padding:9px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.88rem;min-width:260px;outline:none;" />
               <button type="button" class="btn btn--light btn--sm" id="btn-refresh-admin-customers">↻ Refresh</button>
             </div>
           </div>
 
           <div id="admin-customers-container">
             <p class="muted" style="text-align:center;padding:24px;">Loading customers and bookings from MongoDB Atlas...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 5: Full Audit & Activity Logs -->
+      <div class="tab-pane" id="pane-logs" hidden>
+        <div class="data-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+            <div>
+              <h2 class="h3" style="font-size:1.25rem;margin-bottom:4px;">Immutable Audit &amp; Webpage Telemetry Ledger</h2>
+              <p class="muted small" style="margin:0;">🔒 Append-only permanent log — every API request, auth event, booking, payment, captain GPS/status update, and client webpage interaction.</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;font-weight:700;cursor:pointer;padding:6px 10px;border:1px solid var(--line);border-radius:10px;">
+                <input type="checkbox" id="log-live-toggle" checked />
+                <span>🔴 Live Stream</span>
+              </label>
+              <button type="button" class="btn btn--light btn--sm" id="btn-export-logs-csv">⬇ Export CSV</button>
+              <button type="button" class="btn btn--light btn--sm" id="btn-export-logs-json">⬇ Export JSON</button>
+              <button type="button" class="btn btn--primary btn--sm" id="btn-refresh-logs">↻ Refresh</button>
+            </div>
+          </div>
+
+          <div class="log-chips" id="log-quick-chips">
+            <button type="button" class="log-chip active" data-log-preset="all">All Events</button>
+            <button type="button" class="log-chip" data-log-preset="client">🌐 Client Webpage Activity</button>
+            <button type="button" class="log-chip" data-log-preset="bookings">📦 Bookings &amp; Payments</button>
+            <button type="button" class="log-chip" data-log-preset="auth">🔐 Auth &amp; Security</button>
+            <button type="button" class="log-chip" data-log-preset="captain">🚐 Captain &amp; GPS</button>
+            <button type="button" class="log-chip" data-log-preset="errors">⚠️ Errors &amp; Warnings</button>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px;">
+            <input id="log-search-input" type="text" placeholder="🔍 Search ID, user, action, path, IP..." style="padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.85rem;grid-column:span 2;min-width:200px;outline:none;" />
+            <select id="log-source-filter" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.85rem;">
+              <option value="">All Sources</option>
+              <option value="server">Server API</option>
+              <option value="client">Client Webpage</option>
+              <option value="webhook">Webhook</option>
+              <option value="socket">Socket.IO</option>
+              <option value="system">System</option>
+            </select>
+            <select id="log-category-filter" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.85rem;">
+              <option value="">All Categories</option>
+              <option value="auth">Auth</option>
+              <option value="booking">Booking</option>
+              <option value="payment">Payment</option>
+              <option value="captain">Captain</option>
+              <option value="fleet">Fleet</option>
+              <option value="admin">Admin</option>
+              <option value="client_ui">Client UI</option>
+              <option value="navigation">Navigation</option>
+              <option value="quote">Quote</option>
+              <option value="gps">GPS</option>
+              <option value="upload">Upload</option>
+              <option value="partner">Partner</option>
+              <option value="realtime">Realtime</option>
+              <option value="error">Error</option>
+              <option value="system">System</option>
+            </select>
+            <select id="log-severity-filter" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.85rem;">
+              <option value="">All Severities</option>
+              <option value="info">Info</option>
+              <option value="warn">Warning</option>
+              <option value="error">Error</option>
+              <option value="critical">Critical</option>
+            </select>
+            <input id="log-from-date" type="datetime-local" title="From date/time" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.82rem;" />
+            <input id="log-to-date" type="datetime-local" title="To date/time" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.82rem;" />
+          </div>
+
+          <div id="logs-summary-strip" class="muted small" style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;"></div>
+
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time (IST)</th>
+                  <th>Source · Sev</th>
+                  <th>Category / Action</th>
+                  <th>Actor / Session</th>
+                  <th>Booking / Target</th>
+                  <th>Details / Route</th>
+                  <th>Inspect</th>
+                </tr>
+              </thead>
+              <tbody id="admin-logs-rows">
+                <tr><td colspan="7" style="text-align:center;padding:24px;">Loading audit ledger...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pager-bar" id="logs-pagination">
+            <span class="muted" id="logs-page-info">Showing 0 events</span>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <select id="logs-limit-select" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg-canvas);color:inherit;font-size:0.82rem;">
+                <option value="50" selected>50 / page</option>
+                <option value="100">100 / page</option>
+                <option value="250">250 / page</option>
+              </select>
+              <button type="button" class="btn btn--light btn--sm" id="logs-prev-btn" disabled>← Prev</button>
+              <button type="button" class="btn btn--light btn--sm" id="logs-next-btn" disabled>Next →</button>
+            </div>
           </div>
         </div>
       </div>
@@ -603,10 +818,41 @@
                   <th>Phone Number</th>
                   <th>Assigned Vehicles</th>
                   <th>Joined Date</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody id="admin-captains-rows">
-                <tr><td colspan="4" style="text-align:center;padding:24px;">Loading captains...</td></tr>
+                <tr><td colspan="5" style="text-align:center;padding:24px;">Loading captains...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 6: Partner Enquiries -->
+      <div class="tab-pane" id="pane-partners" hidden>
+        <div class="data-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+            <div>
+              <h2 class="h3" style="font-size:1.25rem;margin-bottom:4px;">Partner &amp; Enterprise Enquiries</h2>
+              <p class="muted small" style="margin:0;">Hotels, malls, and event venues requesting HoldMate mobile cloakrooms.</p>
+            </div>
+            <button type="button" class="btn btn--light btn--sm" id="btn-refresh-partners">↻ Refresh</button>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Submitted</th>
+                  <th>Contact Name</th>
+                  <th>Organisation</th>
+                  <th>Email</th>
+                  <th>Status</th>
+                  <th>Notes / Update</th>
+                </tr>
+              </thead>
+              <tbody id="admin-partners-rows">
+                <tr><td colspan="6" style="text-align:center;padding:24px;">Loading partner enquiries...</td></tr>
               </tbody>
             </table>
           </div>
@@ -617,15 +863,15 @@
 
   </main>
 
-  <!-- Customer Luggage Booking Ticket Modal (Customer View) -->
+  <!-- Customer Luggage Booking Ticket & Full Audit Inspector Modal -->
   <div class="a-modal" id="modal-customer-ticket" hidden>
-    <div class="a-modal-panel" style="max-width:540px;text-align:left;">
+    <div class="a-modal-panel" style="max-width:760px;text-align:left;">
       <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px;">
         <div style="display:flex;align-items:center;gap:8px;">
           <span style="font-size:1.4rem;">🎫</span>
           <div>
-            <h3 class="h3" style="font-size:1.15rem;margin:0;">Customer Booking Ticket</h3>
-            <span class="muted small">HoldMate Mobile Cloakroom Verified Voucher</span>
+            <h3 class="h3" style="font-size:1.15rem;margin:0;">Booking Ticket &amp; Full Audit Trail</h3>
+            <span class="muted small">Complete permanent lifecycle, payment proof, photos &amp; client/server events</span>
           </div>
         </div>
         <button type="button" class="nav-portal-btn" id="btn-close-ticket" style="height:32px;padding:0 10px;font-size:0.75rem;">✕ Close</button>
@@ -634,6 +880,34 @@
       <div id="ticket-modal-content">
         <!-- Rendered dynamically via js/admin.js -->
       </div>
+    </div>
+  </div>
+
+  <!-- Full User Activity & Bookings Modal -->
+  <div class="a-modal" id="modal-user-logs" hidden>
+    <div class="a-modal-panel" style="max-width:820px;text-align:left;">
+      <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px;">
+        <div>
+          <h3 class="h3" style="font-size:1.15rem;margin:0;" id="user-logs-title">User Full Activity &amp; Booking Log</h3>
+          <span class="muted small" id="user-logs-sub">Loading user profile and timeline...</span>
+        </div>
+        <button type="button" class="nav-portal-btn" id="btn-close-user-logs" style="height:32px;padding:0 10px;font-size:0.75rem;">✕ Close</button>
+      </div>
+      <div id="user-logs-content"></div>
+    </div>
+  </div>
+
+  <!-- Raw Audit Event Payload Modal -->
+  <div class="a-modal" id="modal-log-payload" hidden>
+    <div class="a-modal-panel" style="max-width:720px;text-align:left;">
+      <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px;">
+        <div>
+          <h3 class="h3" style="font-size:1.1rem;margin:0;" id="log-payload-title">Audit Event Details</h3>
+          <span class="muted small mono" id="log-payload-sub">—</span>
+        </div>
+        <button type="button" class="nav-portal-btn" id="btn-close-log-payload" style="height:32px;padding:0 10px;font-size:0.75rem;">✕ Close</button>
+      </div>
+      <pre class="json-pre" id="log-payload-json"></pre>
     </div>
   </div>
 
@@ -705,9 +979,104 @@
     </div>
   </div>
 
+  <!-- Superior Admin: Override Booking Status Modal -->
+  <div class="a-modal" id="modal-status-override" hidden>
+    <div class="a-modal-panel">
+      <h3 class="h3" style="margin-bottom:6px;">Superior Admin Status Override</h3>
+      <p class="muted small">Booking: <b id="override-booking-id" class="mono" style="color:var(--heading-color);">—</b> (Syncs immediately to Customer &amp; Captain portals)</p>
+      <div style="margin:16px 0;display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label for="override-status-select" style="display:block;margin-bottom:6px;font-weight:700;font-size:0.85rem;">Target Status</label>
+          <select id="override-status-select" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;">
+            <option value="booked">Booked</option>
+            <option value="picked_up">Picked Up</option>
+            <option value="in_locker">In Locker</option>
+            <option value="on_the_way">On The Way</option>
+            <option value="arrived">Arrived</option>
+            <option value="delivered">Delivered</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div>
+          <label for="override-note" style="display:block;margin-bottom:6px;font-weight:700;font-size:0.85rem;">Operations Reason / Note</label>
+          <input id="override-note" type="text" placeholder="e.g. Manual override after verification" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;cursor:pointer;">
+          <input type="checkbox" id="override-refund" />
+          <span>Mark paid booking as refunded if cancelling</span>
+        </label>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button type="button" class="btn btn--ghost btn--sm" id="btn-cancel-override">Cancel</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-confirm-override">Apply &amp; Sync All Portals</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Superior Admin: Live Broadcast Command Modal -->
+  <div class="a-modal" id="modal-broadcast" hidden>
+    <div class="a-modal-panel">
+      <h3 class="h3" style="margin-bottom:6px;">📢 Send Live Operations Broadcast</h3>
+      <p class="muted small">Delivers an instant real-time alert banner to Captain and/or Customer portals.</p>
+      <div style="margin:16px 0;display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label for="bc-target" style="display:block;margin-bottom:6px;font-weight:700;font-size:0.85rem;">Target Audience</label>
+          <select id="bc-target" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;">
+            <option value="all">All Active Portals (Captains + Customers)</option>
+            <option value="captains">All Captains</option>
+            <option value="customers">All Customers</option>
+            <option value="booking">Specific Booking (Customer + Assigned Captain)</option>
+          </select>
+        </div>
+        <div id="bc-booking-wrap" hidden>
+          <label for="bc-booking-id" style="display:block;margin-bottom:6px;font-weight:700;font-size:0.85rem;">Booking ID</label>
+          <input id="bc-booking-id" type="text" placeholder="HM-4821" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
+        </div>
+        <div>
+          <label for="bc-severity" style="display:block;margin-bottom:6px;font-weight:700;font-size:0.85rem;">Priority Level</label>
+          <select id="bc-severity" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;">
+            <option value="info">Info / Dispatch Instruction</option>
+            <option value="warn">Warning / Priority</option>
+            <option value="critical">Critical / Immediate Action</option>
+          </select>
+        </div>
+        <div>
+          <label for="bc-title" style="display:block;margin-bottom:6px;font-weight:700;font-size:0.85rem;">Title</label>
+          <input id="bc-title" type="text" placeholder="e.g. Gate 2 Pickup Reroute" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
+        </div>
+        <div>
+          <label for="bc-message" style="display:block;margin-bottom:6px;font-weight:700;font-size:0.85rem;">Message</label>
+          <textarea id="bc-message" rows="3" placeholder="Enter dispatch instructions or customer notice..." style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;"></textarea>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button type="button" class="btn btn--ghost btn--sm" id="btn-cancel-bc">Cancel</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-confirm-bc">Send Live Alert</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Superior Admin: Assign Captain to Vehicle Modal -->
+  <div class="a-modal" id="modal-veh-captain" hidden>
+    <div class="a-modal-panel">
+      <h3 class="h3" style="margin-bottom:6px;">Assign Captain to Vehicle</h3>
+      <p class="muted small">Vehicle: <b id="vc-vehicle-code" class="mono" style="color:var(--heading-color);">—</b></p>
+      <div style="margin:16px 0;">
+        <label for="vc-captain-select" style="display:block;margin-bottom:6px;font-weight:700;font-size:0.85rem;">Select Captain</label>
+        <select id="vc-captain-select" style="width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;"></select>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button type="button" class="btn btn--ghost btn--sm" id="btn-cancel-vc">Cancel</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-confirm-vc">Save Assignment</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
+  <script src="/socket.io/socket.io.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/telemetry.js"></script>
   <script src="js/admin.js"></script>
 </body>
 </html>

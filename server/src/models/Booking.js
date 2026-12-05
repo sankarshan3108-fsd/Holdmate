@@ -47,7 +47,10 @@ const bookingSchema = new Schema(
         _id: false,
         status: { type: String, enum: STATUSES, required: true },
         at: { type: Date, default: Date.now },
-        by: { type: Schema.Types.ObjectId, ref: 'User' }
+        by: { type: Schema.Types.ObjectId, ref: 'User' },
+        actorName: { type: String, default: null },
+        actorRole: { type: String, default: null },
+        note: { type: String, default: null }
       }
     ],
     payment: {

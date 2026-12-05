@@ -348,7 +348,7 @@
     if (menuOpen) toggleMenu(false);
     HM.scrollTo(target);
     if (a.hasAttribute('data-track-link')) {
-      setTimeout(() => { const i = $('#track-id'); if (i) i.focus({ preventScroll: true }); }, 1100);
+      setTimeout(() => { const i = $('#home-track-id') || $('#track-id'); if (i) i.focus({ preventScroll: true }); }, 900);
     }
   });
 
@@ -685,7 +685,7 @@
     const W = window.innerWidth, H = window.innerHeight;
     c.width = W * dpr; c.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.style.display = 'block';
-    const colors = ['#FFFFFF', '#E3EDFF', '#5EC8FF', '#2563EB', '#0B49C6'];
+    const colors = ['#24D3B5', '#16B599', '#10B981', '#A7F3D0', '#FFFFFF'];
     const parts = Array.from({ length: 150 }, () => ({
       x: W / 2 + (Math.random() - 0.5) * 140, y: H * 0.42,
       vx: (Math.random() - 0.5) * 13, vy: -Math.random() * 13 - 4,
@@ -1020,6 +1020,69 @@
     const clock = $('#lk-clock');
     const tick = () => { if (clock) clock.textContent = fmt(now()); };
     if (clock) { tick(); setInterval(tick, 30000); }
+
+    // Sync real live lockers from backend GET /api/vehicles/HM-01/lockers when available
+    async function syncRealLockers() {
+      if (!HM.api) return;
+      try {
+        const res = await HM.api('/vehicles/HM-01/lockers', { silent: true });
+        if (res && Array.isArray(res.lockers) && res.lockers.length) {
+          const mapStatus = { free: 'free', holding: 'hold', out_for_delivery: 'out' };
+          res.lockers.forEach((rl) => {
+            const match = lockers.find((l) => l.id === rl.label);
+            if (match) {
+              const st = mapStatus[rl.status] || 'free';
+              match.state = st;
+              if (st === 'free') match.booking = null;
+              paint(match);
+              if (match === selected) select(match);
+            }
+          });
+          counts();
+          const note = $('#lk-feed-note');
+          if (note) note.textContent = `Live fleet feed · ${res.vehicle?.code || 'HM-01'} synced`;
+        }
+      } catch (e) {}
+    }
+    syncRealLockers();
+    setInterval(() => { if (visible && !doc.hidden) syncRealLockers(); }, 15000);
+  })();
+
+  /* ---------- Homepage public booking quick-track ---------- */
+  (function homeQuickTrack() {
+    const form = $('#home-track-form');
+    const input = $('#home-track-id');
+    const out = $('#home-track-result');
+    if (!form || !input || !out) return;
+    const escHtml = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = input.value.trim().toUpperCase();
+      if (!id) {
+        HM.toast('Enter a booking ID like HM-4821', 'err');
+        input.focus();
+        return;
+      }
+      out.hidden = false;
+      out.innerHTML = '<p class="muted small" style="margin:0;">Checking live status…</p>';
+      try {
+        const res = await HM.api(`/track/${encodeURIComponent(id)}`, { silent: true });
+        const tr = res && res.tracking;
+        if (!tr) throw new Error('Booking not found.');
+        const etaStr = tr.eta ? (tr.eta.minutes === 0 ? 'Arrived' : `~${tr.eta.minutes} min (${tr.eta.distanceKm} km)`) : 'Completed';
+        out.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <b class="mono" style="font-size:1.1rem;">${escHtml(tr.bookingId)}</b>
+            <span style="padding:3px 10px;border-radius:999px;font-size:0.75rem;font-weight:800;text-transform:uppercase;background:var(--light);color:var(--sky);">${escHtml(String(tr.status).replace(/_/g, ' '))}</span>
+          </div>
+          <div class="small"><b>Route:</b> ${escHtml(tr.pickup?.name)} → ${escHtml(tr.drop?.name)}</div>
+          <div class="small muted" style="margin-top:4px;">Vehicle: <b>${escHtml(tr.vehicle?.code || 'Assigning')}</b> · Locker: <b>${escHtml(tr.locker || '—')}</b> · ETA: <b>${escHtml(etaStr)}</b></div>
+        `;
+      } catch (err) {
+        out.innerHTML = `<p style="margin:0;color:#f87171;font-size:0.88rem;">${escHtml(err.message || 'Booking not found.')}</p>`;
+      }
+    });
   })();
 
   /* ---------- misc ---------- */

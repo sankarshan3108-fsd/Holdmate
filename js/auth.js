@@ -8,7 +8,22 @@
 
   const HM = (window.HM = window.HM || {});
 
+  let explicitRedirectUrl = '';
   let currentRedirectUrl = '/dashboard.html';
+
+  function safeRedirectPath(url) {
+    if (!url || typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+    return '';
+  }
+
+  function portalForUser(user) {
+    if (explicitRedirectUrl) return explicitRedirectUrl;
+    if (user && user.role === 'admin') return '/admin.html';
+    if (user && user.role === 'captain') return '/captain.html';
+    return '/dashboard.html';
+  }
 
   function getQueryParam(key) {
     try {
@@ -22,7 +37,9 @@
   // Auth Modal Controls
   const authModal = {
     open(tab = 'login', redirectUrl = '/dashboard.html') {
-      currentRedirectUrl = redirectUrl || '/dashboard.html';
+      const cleaned = safeRedirectPath(redirectUrl);
+      if (cleaned) explicitRedirectUrl = cleaned;
+      currentRedirectUrl = cleaned || '/dashboard.html';
       const modal = document.getElementById('auth-modal');
       if (!modal) {
         window.location.href = '/login.html?redirect=' + encodeURIComponent(currentRedirectUrl) + '&tab=' + tab;
@@ -33,6 +50,13 @@
       modal.removeAttribute('inert');
       modal.classList.add('is-open');
       if (HM.lockScroll) HM.lockScroll(true);
+      if (HM.track) {
+        HM.track('client.auth_modal_opened', {
+          category: 'auth',
+          message: `Auth modal opened (${tab} tab)`,
+          metadata: { tab, redirectUrl: currentRedirectUrl }
+        });
+      }
 
       // Focus first input
       setTimeout(() => {
@@ -91,8 +115,9 @@
 
   document.addEventListener('DOMContentLoaded', async () => {
     // 1. Initial redirect URL check from query string
-    const queryRedirect = getQueryParam('redirect');
+    const queryRedirect = safeRedirectPath(getQueryParam('redirect'));
     if (queryRedirect) {
+      explicitRedirectUrl = queryRedirect;
       currentRedirectUrl = queryRedirect;
     }
 
@@ -110,7 +135,7 @@
 
     // If on standalone login page and already logged in, redirect directly inside
     if (window.location.pathname.includes('login') && currentUser) {
-      window.location.href = currentRedirectUrl;
+      window.location.href = portalForUser(currentUser);
       return;
     }
 
@@ -149,11 +174,11 @@
 
       const user = HM.auth.user || (await HM.auth.refresh());
       if (user) {
-        // User already logged in -> Go straight to Member Portal
-        window.location.href = '/dashboard.html';
+        // User already logged in -> Go straight to their portal
+        window.location.href = portalForUser(user);
       } else {
         // Not logged in -> Open Sign In / Sign Up modal
-        authModal.open('login', '/dashboard.html');
+        authModal.open('login', '');
       }
     });
 
@@ -217,9 +242,10 @@
 
         try {
           const user = await HM.auth.login(identifier, password);
-          if (HM.toast) HM.toast('Welcome back, ' + (user.name || 'traveler') + '! Opening member portal...', 'ok', 2000);
+          const target = portalForUser(user);
+          if (HM.toast) HM.toast('Welcome back, ' + (user.name || 'traveler') + '! Opening portal...', 'ok', 2000);
           setTimeout(() => {
-            window.location.href = currentRedirectUrl;
+            window.location.href = target;
           }, 400);
         } catch (err) {
           if (errEl) {
@@ -279,9 +305,10 @@
 
         try {
           const user = await HM.auth.signup(name, email, password, phone, gender);
-          if (HM.toast) HM.toast('Account created! Opening member portal...', 'ok', 2000);
+          const target = portalForUser(user);
+          if (HM.toast) HM.toast('Account created! Opening portal...', 'ok', 2000);
           setTimeout(() => {
-            window.location.href = currentRedirectUrl;
+            window.location.href = target;
           }, 400);
         } catch (err) {
           if (errEl) {

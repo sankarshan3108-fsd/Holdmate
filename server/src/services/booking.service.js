@@ -32,8 +32,17 @@ function lockerStatusFor(bookingStatus) {
  */
 async function claimLocker({ minType, vehicleId, bookingObjectId, lockerStatus = 'holding', pickupTime, holdHours = 4 }) {
   if (mongoose.connection.readyState !== 1) {
+    const isSmall = minType === 'bike' || minType === 'auto';
     return {
-      vehicle: { _id: 'veh_03', code: 'HM-VAN-03', type: 'van', model: 'Force Urbania EV', regNumber: 'TN 38 HM 2041' },
+      vehicle: {
+        _id: isSmall ? 'veh_a2' : 'veh_01',
+        code: isSmall ? 'HM-A2' : 'HM-01',
+        type: minType || 'van',
+        captain: isSmall ? 'usr_cap_priya' : 'usr_cap_kumar',
+        captainInfo: isSmall ? { name: 'Captain S. Priya', phone: '9000000003' } : { name: 'Captain R. Kumar', phone: '9000000002' },
+        model: 'Force Urbania EV',
+        regNumber: 'TN 38 HM 2041'
+      },
       locker: { _id: 'lck_b3', label: 'B3', status: lockerStatus },
       deferred: false
     };
@@ -146,8 +155,21 @@ function vehicleLocation(vehicle) {
   return { ...loc, speed: vehicle.speed || 0, heading: vehicle.heading || 0, at: vehicle.lastSeenAt, live: isLive(vehicle) };
 }
 
-const history = (b) => (b.statusHistory || []).map((h) => ({ status: h.status, at: h.at }));
+const history = (b) => (b.statusHistory || []).map((h) => ({
+  status: h.status,
+  at: h.at,
+  ...(h.actorName ? { actorName: h.actorName } : {}),
+  ...(h.actorRole ? { actorRole: h.actorRole } : {}),
+  ...(h.note ? { note: h.note } : {})
+}));
 const vehicleRef = (v) => (v && v._id ? { code: v.code, type: v.type } : null);
+const captainRef = (v) => {
+  if (!v) return null;
+  if (v.captain && typeof v.captain === 'object' && v.captain.name) {
+    return { name: v.captain.name, ...(v.captain.phone ? { phone: v.captain.phone } : {}) };
+  }
+  return v.captainInfo || null;
+};
 const lockerLabel = (l) => (l && l.label ? l.label : null);
 
 /** Public tracking view: no names, phone numbers or OTPs. */
@@ -168,6 +190,8 @@ function publicView(b) {
 
 /** The customer's own view of a booking. */
 function customerView(b) {
+  const vBase = vehicleRef(b.vehicle);
+  const cap = captainRef(b.vehicle);
   return {
     bookingId: b.bookingId,
     serviceType: b.serviceType,
@@ -181,7 +205,7 @@ function customerView(b) {
     weightKg: b.weightKg,
     distanceKm: b.distanceKm,
     price: b.price,
-    vehicle: vehicleRef(b.vehicle),
+    vehicle: vBase ? { ...vBase, ...(cap ? { captain: cap } : {}) } : null,
     locker: lockerLabel(b.locker),
     sealNumber: b.sealNumber,
     photos: b.photos || [],
@@ -205,16 +229,25 @@ function staffView(b) {
   const attempts = Number(b.handoverAttempts) || 0;
   return {
     ...customerView(b),
-    customer: b.user && b.user._id ? { name: b.user.name, phone: b.user.phone } : null,
+    customer: b.user && b.user._id ? { id: b.user._id, name: b.user.name, phone: b.user.phone, email: b.user.email || null } : null,
     photos: b.photos || [],
+    holdUntil: b.holdUntil || null,
+    updatedAt: b.updatedAt || null,
     handoverAttempts: attempts,
     handoverLocked: attempts >= 5
   };
 }
 
-function pushStatus(booking, status, byUserId) {
+function pushStatus(booking, status, byUserId, extra = {}) {
   booking.status = status;
-  booking.statusHistory.push({ status, at: new Date(), by: byUserId });
+  booking.statusHistory.push({
+    status,
+    at: new Date(),
+    by: byUserId,
+    ...(extra.actorName ? { actorName: extra.actorName } : {}),
+    ...(extra.actorRole ? { actorRole: extra.actorRole } : {}),
+    ...(extra.note ? { note: extra.note } : {})
+  });
 }
 
 module.exports = {

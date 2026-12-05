@@ -57,6 +57,7 @@ const memUsers = [
 ];
 
 const memBookings = new Map();
+const memAuditLogs = [];
 
 async function findUserById(id, UserModel) {
   if (isDbConnected()) {
@@ -133,6 +134,7 @@ module.exports = {
   isDbConnected,
   memUsers,
   memBookings,
+  memAuditLogs,
   findUserById,
   findUserByEmail,
   findUserByPhone,

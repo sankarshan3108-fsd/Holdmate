@@ -5,7 +5,7 @@ const express = require('express');
 const a = require('../utils/asyncHandler');
 const validate = require('../middleware/validate');
 const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth');
-const { otpRequestPerIp, otpRequestPerPhone, otpVerifyPerIp, otpVerifyPerPhone, handoverLimiter, partnerLimiter } = require('../middleware/rateLimit');
+const { otpRequestPerIp, otpRequestPerPhone, otpVerifyPerIp, otpVerifyPerPhone, handoverLimiter, partnerLimiter, telemetryLimiter } = require('../middleware/rateLimit');
 const s = require('../utils/schemas');
 const { BOOKING_ID_RE } = require('../utils/ids');
 const { z } = s;
@@ -19,6 +19,7 @@ const admin = require('../controllers/admin.controller');
 const upload = require('../controllers/upload.controller');
 const payment = require('../controllers/payment.controller');
 const partners = require('../controllers/partners.controller');
+const telemetry = require('../controllers/telemetry.controller');
 
 const router = express.Router();
 const empty = z.object({}).strict();
@@ -200,6 +201,15 @@ router.post(
   a(captain.handover)
 );
 
+/* ---------- Client & User Webpage Telemetry ---------- */
+router.post(
+  '/telemetry/batch',
+  telemetryLimiter,
+  optionalAuth,
+  express.text({ type: 'text/plain', limit: '256kb' }),
+  a(telemetry.ingestBatch)
+);
+
 /* ---------- Admin ---------- */
 const adminOnly = [requireAuth, requireRole('admin')];
 router.get(
@@ -209,14 +219,46 @@ router.get(
     query: z.object({
       status: z.enum(['booked', 'picked_up', 'in_locker', 'on_the_way', 'arrived', 'delivered', 'cancelled']).optional(),
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be YYYY-MM-DD').optional(),
+      from: z.string().max(40).optional(),
+      to: z.string().max(40).optional(),
+      search: z.string().max(120).optional(),
       page: z.coerce.number().int().min(1).default(1),
-      limit: z.coerce.number().int().min(1).max(100).default(20)
+      limit: z.coerce.number().int().min(1).max(500).default(50)
     }).strict()
   }),
   a(admin.listBookings)
 );
+router.get('/admin/bookings/:id/full', ...adminOnly, validate({ params: s.bookingIdParam }), a(admin.getBookingFull));
 router.get('/admin/stats', ...adminOnly, validate({ query: empty }), a(admin.stats));
 router.patch('/admin/bookings/:id/assign', ...adminOnly, validate({ params: s.bookingIdParam, body: z.object({ vehicleId: s.vehicleRef }).strict() }), a(admin.assign));
+router.patch(
+  '/admin/bookings/:id/status',
+  ...adminOnly,
+  validate({
+    params: s.bookingIdParam,
+    body: z.object({
+      status: z.enum(['booked', 'picked_up', 'in_locker', 'on_the_way', 'arrived', 'delivered', 'cancelled']),
+      note: z.string().trim().max(300).optional(),
+      refund: z.boolean().optional()
+    }).strict()
+  }),
+  a(admin.updateBookingStatus)
+);
+router.post(
+  '/admin/broadcast',
+  ...adminOnly,
+  validate({
+    body: z.object({
+      target: z.enum(['all', 'captains', 'customers', 'booking', 'user']),
+      bookingId: z.string().trim().toUpperCase().regex(BOOKING_ID_RE).optional(),
+      userId: z.string().trim().max(80).optional(),
+      title: z.string().trim().min(2).max(120),
+      message: z.string().trim().min(2).max(500),
+      severity: z.enum(['info', 'warn', 'critical']).optional()
+    }).strict()
+  }),
+  a(admin.sendBroadcast)
+);
 router.post(
   '/admin/bookings/:id/unlock-handover',
   ...adminOnly,
@@ -272,7 +314,50 @@ router.patch(
 router.delete('/admin/captains/:id', ...adminOnly, validate({ params: objectIdParam }), a(admin.deleteCaptain));
 
 /* ---------- Customers & User Bookings Directory ---------- */
-router.get('/admin/customers', ...adminOnly, validate({ query: empty }), a(admin.listCustomers));
+router.get(
+  '/admin/customers',
+  ...adminOnly,
+  validate({
+    query: z.object({
+      role: z.enum(['customer', 'captain', 'admin']).optional(),
+      search: z.string().max(120).optional()
+    }).strict()
+  }),
+  a(admin.listCustomers)
+);
+router.get(
+  '/admin/customers/:id/logs',
+  ...adminOnly,
+  validate({
+    params: z.object({ id: z.string().trim().min(1).max(80) }),
+    query: z.object({
+      page: z.coerce.number().int().min(1).default(1),
+      limit: z.coerce.number().int().min(1).max(300).default(100)
+    }).strict()
+  }),
+  a(admin.getCustomerLogs)
+);
+
+/* ---------- Immutable Audit & Telemetry Logs ---------- */
+const logFilterQuery = z.object({
+  category: z.string().max(40).optional(),
+  source: z.enum(['server', 'client', 'webhook', 'socket', 'system']).optional(),
+  severity: z.enum(['info', 'warn', 'error', 'critical']).optional(),
+  action: z.string().max(120).optional(),
+  bookingId: z.string().max(40).optional(),
+  userId: z.string().max(80).optional(),
+  sessionId: z.string().max(120).optional(),
+  search: z.string().max(160).optional(),
+  from: z.string().max(40).optional(),
+  to: z.string().max(40).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(500).default(50),
+  format: z.enum(['json', 'csv']).optional()
+}).strict();
+
+router.get('/admin/logs', ...adminOnly, validate({ query: logFilterQuery }), a(admin.listLogs));
+router.get('/admin/logs/summary', ...adminOnly, validate({ query: empty }), a(admin.logSummary));
+router.get('/admin/logs/export', ...adminOnly, validate({ query: logFilterQuery }), a(admin.exportLogs));
 
 /* ---------- Partner enquiries ---------- */
 router.post(

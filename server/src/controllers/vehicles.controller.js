@@ -8,6 +8,7 @@ const { toPoint } = require('../utils/geo');
 const { byLabel } = require('../utils/ids');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
+const audit = require('../services/audit.service');
 
 /** Find a vehicle by Mongo id or by code (HM-01). */
 async function findVehicle(ref) {
@@ -20,6 +21,17 @@ exports.findVehicle = findVehicle;
 
 // GET /api/vehicles  (public summary: no captain details)
 exports.list = async (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    const now = new Date();
+    return res.json({
+      vehicles: [
+        { id: 'veh_01', code: 'HM-01', type: 'van', lockerCount: 12, status: 'active', lockers: { free: 9, holding: 3, out_for_delivery: 0 }, lastSeenAt: now },
+        { id: 'veh_02', code: 'HM-02', type: 'van', lockerCount: 12, status: 'active', lockers: { free: 10, holding: 2, out_for_delivery: 0 }, lastSeenAt: now },
+        { id: 'veh_a2', code: 'HM-A2', type: 'auto', lockerCount: 6, status: 'active', lockers: { free: 5, holding: 1, out_for_delivery: 0 }, lastSeenAt: now },
+        { id: 'veh_t1', code: 'HM-T1', type: 'truck', lockerCount: 20, status: 'active', lockers: { free: 18, holding: 2, out_for_delivery: 0 }, lastSeenAt: now }
+      ]
+    });
+  }
   const vehicles = await Vehicle.find().sort({ code: 1 }).lean();
   const counts = await Locker.aggregate([{ $group: { _id: { vehicle: '$vehicle', status: '$status' }, n: { $sum: 1 } } }]);
   const lockerStats = {};
@@ -43,6 +55,19 @@ exports.list = async (req, res) => {
 
 // GET /api/vehicles/:id/lockers  (public: labels and statuses only)
 exports.lockers = async (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    const code = String(req.params.id || 'HM-01').toUpperCase();
+    const types = { 'HM-01': 'van', 'HM-02': 'van', 'HM-A2': 'auto', 'HM-T1': 'truck' };
+    if (!types[code]) throw new AppError(404, `Vehicle ${req.params.id} not found.`, 'VEHICLE_NOT_FOUND');
+    const labels = code === 'HM-A2'
+      ? ['A1', 'A2', 'A3', 'B1', 'B2', 'B3']
+      : ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C1', 'C2', 'C3', 'C4'];
+    const held = new Set(['A2', 'B3', 'C1']);
+    return res.json({
+      vehicle: { code, type: types[code] },
+      lockers: labels.map((label) => ({ label, status: held.has(label) ? 'holding' : 'free' }))
+    });
+  }
   const vehicle = await findVehicle(req.params.id);
   const lockers = await Locker.find({ vehicle: vehicle._id }).select('label status').lean();
   lockers.sort(byLabel);
@@ -74,6 +99,20 @@ exports.updateLocation = async (req, res) => {
       lat, lng, speed, heading, at,
       eta: svc.eta(b, vehicle)
     });
+  });
+  audit.recordFromReq(req, {
+    category: 'gps',
+    action: 'vehicle.location_updated',
+    vehicleCode: vehicle.code,
+    target: { type: 'vehicle', id: vehicle.code, label: `${lat.toFixed(4)}, ${lng.toFixed(4)}` },
+    message: `Vehicle ${vehicle.code} GPS ping (${lat.toFixed(4)}, ${lng.toFixed(4)}, ${speed} km/h)`,
+    metadata: { lat, lng, speed, heading, notifiedBookings: active.map((b) => b.bookingId) }
+  });
+  realtime.emitSync({
+    event: 'sync:vehicle_location',
+    vehicleCode: vehicle.code,
+    captainId: vehicle.captain ? String(vehicle.captain) : null,
+    payload: { vehicle: vehicle.code, lat, lng, speed, heading, at, status: vehicle.status }
   });
   res.json({ ok: true, vehicle: vehicle.code, notifiedBookings: active.length });
 };

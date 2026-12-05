@@ -15,10 +15,11 @@ const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const notif = require('../services/notification.service');
 const razorpay = require('../services/razorpay.service');
+const audit = require('../services/audit.service');
 
 const RESERVED_IDS = new Set(['HM-4821']); // demo booking
 
-const populate = (q) => q.populate('vehicle', 'code type').populate('locker', 'label');
+const populate = (q) => q.populate({ path: 'vehicle', select: 'code type captain', populate: { path: 'captain', select: 'name phone' } }).populate('locker', 'label');
 
 // POST /api/bookings
 exports.create = async (req, res) => {
@@ -75,13 +76,35 @@ exports.create = async (req, res) => {
       vehicle: claim.vehicle,
       locker: claim.locker,
       sealNumber: newSealNumber(),
+      photos: [],
       otpHash,
+      handoverAttempts: 0,
       status: 'booked',
-      statusHistory: [{ status: 'booked', at: new Date(), by: req.user._id }],
+      statusHistory: [{ status: 'booked', at: new Date(), by: req.user._id, actorName: req.user.name, actorRole: req.user.role || 'customer', note: 'Booking created' }],
       payment: { status: 'pending' },
-      createdAt: new Date()
+      createdAt: new Date(),
+      async save() { return this; }
     };
     memBookings.set(bookingId, booking);
+    audit.recordFromReq(req, {
+      category: 'booking',
+      action: 'booking.created',
+      bookingId,
+      vehicleCode: claim.vehicle && claim.vehicle.code,
+      target: { type: 'booking', id: bookingId, label: `${b.pickup.name} -> ${drop.name}` },
+      message: `Booking ${bookingId} created (${b.serviceType}, ${b.bags} bags, ${b.weightKg}kg, ₹${quote.price.total})`,
+      changes: { after: { bookingId, status: 'booked', vehicle: claim.vehicle?.code, locker: claim.locker?.label, total: quote.price.total } },
+      metadata: { serviceType: b.serviceType, pickup: b.pickup, drop, pickupTime, holdHours: b.holdHours, bags: b.bags, weightKg: b.weightKg, distanceKm: quote.distanceKm, price: quote.price, sealNumber: booking.sealNumber, storage: 'memory' }
+    });
+    realtime.emitSync({
+      event: 'sync:booking_created',
+      bookingId,
+      customerId: String(req.user._id),
+      captainId: claim.vehicle && claim.vehicle.captain ? String(claim.vehicle.captain) : null,
+      vehicleCode: claim.vehicle && claim.vehicle.code,
+      payload: { booking: svc.staffView(booking) },
+      adminAlert: { category: 'booking', title: 'New Booking Created', message: `${bookingId} · ${b.pickup.name} → ${drop.name} (₹${quote.price.total})` }
+    });
     const notifRes = await notif.notifyBookingConfirmed(booking, otp).catch(() => null);
     return res.status(201).json({
       booking: svc.customerView(booking),
@@ -114,7 +137,7 @@ exports.create = async (req, res) => {
           sealNumber: newSealNumber(),
           otpHash,
           status: 'booked',
-          statusHistory: [{ status: 'booked', at: new Date(), by: req.user._id }],
+          statusHistory: [{ status: 'booked', at: new Date(), by: req.user._id, actorName: req.user.name, actorRole: req.user.role || 'customer', note: 'Booking created' }],
           payment: { status: 'pending' }
         });
       } catch (err) {
@@ -129,6 +152,25 @@ exports.create = async (req, res) => {
   }
 
   booking = await populate(Booking.findById(booking._id).populate('user', 'phone name'));
+  audit.recordFromReq(req, {
+    category: 'booking',
+    action: 'booking.created',
+    bookingId: booking.bookingId,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    target: { type: 'booking', id: booking.bookingId, label: `${booking.pickup.name} -> ${booking.drop.name}` },
+    message: `Booking ${booking.bookingId} created (${booking.serviceType}, ${booking.bags} bags, ${booking.weightKg}kg, ₹${booking.price.total})`,
+    changes: { after: { bookingId: booking.bookingId, status: 'booked', vehicle: booking.vehicle?.code, locker: booking.locker?.label, total: booking.price.total } },
+    metadata: { serviceType: booking.serviceType, pickup: booking.pickup, drop: booking.drop, pickupTime: booking.pickupTime, holdHours: booking.holdHours, bags: booking.bags, weightKg: booking.weightKg, distanceKm: booking.distanceKm, price: booking.price, sealNumber: booking.sealNumber, deferredLocker: !!claim.deferred, storage: 'mongodb' }
+  });
+  realtime.emitSync({
+    event: 'sync:booking_created',
+    bookingId: booking.bookingId,
+    customerId: String(req.user._id),
+    captainId: booking.vehicle && booking.vehicle.captain ? String(booking.vehicle.captain._id || booking.vehicle.captain) : null,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    payload: { booking: svc.staffView(booking) },
+    adminAlert: { category: 'booking', title: 'New Booking Created', message: `${booking.bookingId} · ${booking.pickup.name} → ${booking.drop.name} (₹${booking.price.total})` }
+  });
   const notifRes = await notif.notifyBookingConfirmed(booking, otp).catch(() => null);
   res.status(201).json({
     booking: svc.customerView(booking),
@@ -170,7 +212,9 @@ exports.cancelMine = async (req, res) => {
   if (!svc.canCancel(booking)) {
     throw new AppError(409, `Free cancellation closes ${LIMITS.cancelBeforeMinutes} minutes before pickup. Please contact support.`, 'CANCEL_WINDOW_CLOSED');
   }
-  svc.pushStatus(booking, 'cancelled', req.user._id);
+  const prevStatus = booking.status;
+  const prevPaymentStatus = booking.payment && booking.payment.status;
+  svc.pushStatus(booking, 'cancelled', req.user._id, { actorName: req.user.name, actorRole: req.user.role || 'customer', note: 'Cancelled by customer' });
   let refundInitiated = false;
   if (booking.payment && booking.payment.status === 'paid') {
     if (booking.payment.provider === 'razorpay' && booking.payment.ref && razorpay.isConfigured()) {
@@ -190,7 +234,30 @@ exports.cancelMine = async (req, res) => {
   }
   await booking.save();
   await svc.releaseLocker(booking.locker, booking._id);
+  audit.recordFromReq(req, {
+    category: 'booking',
+    action: 'booking.cancelled',
+    severity: 'warn',
+    bookingId: booking.bookingId,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    target: { type: 'booking', id: booking.bookingId, label: `${booking.pickup?.name} -> ${booking.drop?.name}` },
+    message: `Booking ${booking.bookingId} cancelled by ${req.user.name || 'customer'}${refundInitiated ? ' (Razorpay refund initiated)' : ''}`,
+    changes: {
+      before: { status: prevStatus, paymentStatus: prevPaymentStatus },
+      after: { status: booking.status, paymentStatus: booking.payment?.status, refundId: booking.payment?.refundId || null }
+    },
+    metadata: { refundInitiated }
+  });
   realtime.emitToBooking(booking.bookingId, 'booking:status', { bookingId: booking.bookingId, status: booking.status, statusHistory: svc.customerView(booking).statusHistory, eta: null });
+  realtime.emitSync({
+    event: 'sync:booking_cancelled',
+    bookingId: booking.bookingId,
+    customerId: String(req.user._id),
+    captainId: booking.vehicle && booking.vehicle.captain ? String(booking.vehicle.captain._id || booking.vehicle.captain) : null,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    payload: { status: booking.status, statusHistory: svc.customerView(booking).statusHistory },
+    adminAlert: { severity: 'warn', category: 'booking', title: 'Booking Cancelled', message: `${booking.bookingId} cancelled by customer.` }
+  });
   res.json({
     booking: svc.customerView(booking),
     message: refundInitiated ? 'Booking cancelled. Full refund initiated via Razorpay.' : 'Booking cancelled. No charge applies.'

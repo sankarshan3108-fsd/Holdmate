@@ -12,6 +12,8 @@
   let activeHandoverBookingId = null;
   let activePhotoBookingId = null;
   let selectedPhotoBase64 = null;
+  let captainSocket = null;
+  let jobsSyncTimer = null;
 
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
@@ -158,9 +160,102 @@
 
     $('#btn-logout').addEventListener('click', async () => {
       stopGps();
+      if (captainSocket) { try { captainSocket.disconnect(); } catch (e) {} }
       await HM.auth.logout();
       location.reload();
     });
+
+    const dismissBanner = $('#btn-dismiss-captain-banner');
+    if (dismissBanner) {
+      dismissBanner.addEventListener('click', () => {
+        const b = $('#captain-admin-banner');
+        if (b) b.hidden = true;
+      });
+    }
+  }
+
+  function scheduleJobsSync() {
+    clearTimeout(jobsSyncTimer);
+    jobsSyncTimer = setTimeout(() => { loadJobs(); }, 250);
+  }
+
+  function connectCaptainSync() {
+    if (captainSocket || typeof window.io !== 'function') return;
+    try {
+      const token = sessionStorage.getItem('hm_bearer') || '';
+      captainSocket = window.io({ auth: token ? { token } : undefined, withCredentials: true });
+      const pill = $('#captain-sync-pill');
+
+      captainSocket.on('connect', () => {
+        captainSocket.emit('portal:join', token, (ack) => {
+          if (pill && ack && ack.ok) {
+            pill.textContent = '🟢 HQ Live Sync';
+            pill.style.background = 'rgba(16,185,129,0.16)';
+            pill.style.color = '#34d399';
+            pill.style.borderColor = 'rgba(16,185,129,0.35)';
+          }
+        });
+      });
+
+      captainSocket.on('disconnect', () => {
+        if (pill) {
+          pill.textContent = '🟠 Reconnecting';
+          pill.style.background = 'rgba(245,158,11,0.16)';
+          pill.style.color = '#f59e0b';
+        }
+      });
+
+      captainSocket.on('sync:booking_created', (p) => {
+        showToast(`🆕 New dispatch ${p && p.bookingId ? p.bookingId : ''} assigned to your vehicle!`);
+        scheduleJobsSync();
+      });
+
+      captainSocket.on('sync:booking_assigned', (p) => {
+        if (p && p.reassignedAway) {
+          showToast(`Booking ${p.bookingId} was reassigned to another unit by Admin.`);
+        } else {
+          showToast(`🚐 Dispatch ${p && p.bookingId ? p.bookingId : ''} assigned to you by Admin!`);
+        }
+        scheduleJobsSync();
+      });
+
+      captainSocket.on('sync:booking_cancelled', (p) => {
+        showToast(`⚠️ Booking ${p && p.bookingId ? p.bookingId : ''} was cancelled.`, true);
+        scheduleJobsSync();
+      });
+
+      captainSocket.on('sync:booking_status', (p) => {
+        if (p && p.byAdmin) {
+          showToast(`🛠️ Admin updated ${p.bookingId} → ${String(p.status).replace(/_/g, ' ').toUpperCase()}`);
+        }
+        scheduleJobsSync();
+      });
+
+      captainSocket.on('sync:handover_unlocked', (p) => {
+        showToast(`🔓 Admin unlocked handover OTP for ${p && p.bookingId ? p.bookingId : 'booking'}.`);
+        scheduleJobsSync();
+      });
+
+      captainSocket.on('sync:fleet_updated', () => {
+        showToast('🚐 Fleet / vehicle assignment updated by Admin.');
+        scheduleJobsSync();
+      });
+
+      captainSocket.on('admin:notice', (notice) => {
+        if (!notice) return;
+        const banner = $('#captain-admin-banner');
+        const titleEl = $('#captain-banner-title');
+        const msgEl = $('#captain-banner-msg');
+        if (banner && titleEl && msgEl) {
+          titleEl.textContent = `📢 ${notice.title || 'Operations Alert'}`;
+          msgEl.textContent = notice.message || '';
+          banner.style.borderColor = notice.severity === 'critical' ? 'rgba(239,68,68,0.55)' : notice.severity === 'warn' ? 'rgba(245,158,11,0.55)' : 'rgba(36,211,181,0.45)';
+          banner.style.background = notice.severity === 'critical' ? 'rgba(239,68,68,0.14)' : notice.severity === 'warn' ? 'rgba(245,158,11,0.14)' : 'rgba(36,211,181,0.12)';
+          banner.hidden = false;
+        }
+        showToast(`📢 ${notice.title}: ${notice.message}`, notice.severity === 'critical');
+      });
+    } catch (e) {}
   }
 
   function onCaptainAuthenticated(user) {
@@ -174,6 +269,7 @@
     $('#bar-driver-name').textContent = user.name;
     $('#bar-driver-phone').textContent = `+91 ${user.phone}`;
 
+    connectCaptainSync();
     loadJobs();
   }
 
@@ -541,6 +637,13 @@
 
   function startSimulatedGps() {
     stopGps();
+    if (HM.track) {
+      HM.track('captain.gps_started', {
+        category: 'gps',
+        vehicleCode: (currentVehicle && currentVehicle.code) || 'HM-01',
+        message: 'Captain started simulated GPS patrol broadcast'
+      });
+    }
     let step = 0;
     const path = [
       { lat: 10.9965, lng: 76.9667 }, // Coimbatore Junction
@@ -608,6 +711,13 @@
   }
 
   function stopGps() {
+    if ((gpsWatchId !== null || simTimer !== null) && HM.track) {
+      HM.track('captain.gps_stopped', {
+        category: 'gps',
+        vehicleCode: (currentVehicle && currentVehicle.code) || 'HM-01',
+        message: 'Captain stopped GPS broadcast'
+      });
+    }
     if (gpsWatchId !== null) {
       navigator.geolocation.clearWatch(gpsWatchId);
       gpsWatchId = null;

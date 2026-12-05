@@ -48,7 +48,9 @@ const byPhone = (req) => {
 };
 
 module.exports = {
-  apiLimiter: make({ windowMinutes: 15, limit: 600, prefix: 'hm:rl:api:', message: 'Too many requests. Please slow down and try again shortly.' }),
+  apiLimiter: make({ windowMinutes: 15, limit: 1500, prefix: 'hm:rl:api:', message: 'Too many requests. Please slow down and try again shortly.' }),
+
+  telemetryLimiter: make({ windowMinutes: 15, limit: 600, prefix: 'hm:rl:telemetry:', message: 'Too many telemetry batches. Please slow down.' }),
 
   // Sending codes: max 5 per hour per number, 10 per hour per IP (only codes actually sent count)
   otpRequestPerPhone: make({ windowMinutes: 60, limit: 5, prefix: 'hm:rl:otp-req-phone:', keyGenerator: byPhone, skipFailedRequests: true, message: 'Too many codes requested for this number. Please try again in {minutes}.' }),

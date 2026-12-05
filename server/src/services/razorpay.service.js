@@ -9,7 +9,12 @@ const AppError = require('../utils/AppError');
 const BASE_URL = 'https://api.razorpay.com/v1';
 
 function isConfigured() {
-  return !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
+  return !!(
+    env.RAZORPAY_KEY_ID &&
+    env.RAZORPAY_KEY_SECRET &&
+    env.RAZORPAY_KEY_ID !== 'rzp_test_holdmate' &&
+    env.RAZORPAY_KEY_SECRET !== 'holdmate_test_secret'
+  );
 }
 
 function assertConfigured() {

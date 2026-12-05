@@ -11,8 +11,9 @@ const AppError = require('../utils/AppError');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const razorpay = require('../services/razorpay.service');
+const audit = require('../services/audit.service');
 
-const populate = (q) => q.populate('vehicle', 'code type').populate('locker', 'label');
+const populate = (q) => q.populate('vehicle', 'code type captain').populate('locker', 'label');
 
 function expectedPaise(booking) {
   return Math.round(Number(booking.price && booking.price.total) * 100);
@@ -108,6 +109,15 @@ exports.createOrder = async (req, res) => {
   };
   if (!isMem && typeof booking.save === 'function') await booking.save();
 
+  audit.recordFromReq(req, {
+    category: 'payment',
+    action: 'payment.order_created',
+    bookingId: booking.bookingId,
+    target: { type: 'payment', id: order.id, label: booking.bookingId },
+    message: `Payment order ${order.id} created for ${booking.bookingId} (₹${(amountPaise / 100).toFixed(2)}, ${liveConfigured ? 'razorpay' : 'simulated'})`,
+    metadata: { orderId: order.id, amountPaise, currency: order.currency || 'INR', provider: liveConfigured ? 'razorpay' : 'simulated' }
+  });
+
   res.json({
     ok: true,
     orderId: order.id,
@@ -184,9 +194,26 @@ exports.verifyPayment = async (req, res) => {
   if (!isMem && typeof booking.save === 'function') await booking.save();
 
   const paymentView = svc.customerView(booking).payment;
+  audit.recordFromReq(req, {
+    category: 'payment',
+    action: 'payment.verified',
+    bookingId: booking.bookingId,
+    target: { type: 'payment', id: resolvedPaymentId, label: booking.bookingId },
+    message: `Payment ${resolvedPaymentId} verified for ${booking.bookingId} (₹${(verifiedAmount / 100).toFixed(2)} via ${verifiedMethod})`,
+    changes: { after: paymentView },
+    metadata: { orderId: paymentView.orderId, paymentId: resolvedPaymentId, method: verifiedMethod, amountPaise: verifiedAmount, provider: paymentView.provider }
+  });
   realtime.emitToBooking(booking.bookingId, 'booking:payment', {
     bookingId: booking.bookingId,
     payment: paymentView
+  });
+  realtime.emitSync({
+    event: 'sync:payment',
+    bookingId: booking.bookingId,
+    customerId: String((booking.user && booking.user._id) || booking.user || ''),
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    payload: { payment: paymentView },
+    adminAlert: { category: 'payment', title: 'Payment Verified', message: `${booking.bookingId} paid ₹${(verifiedAmount / 100).toFixed(0)} via ${(verifiedMethod || 'upi').toUpperCase()}` }
   });
 
   res.json({
@@ -223,9 +250,26 @@ exports.webhook = async (req, res) => {
           provider: 'razorpay'
         });
         await booking.save();
+        audit.recordFromReq(req, {
+          source: 'webhook',
+          category: 'payment',
+          action: 'payment.webhook_captured',
+          bookingId: booking.bookingId,
+          target: { type: 'payment', id: entity.id, label: booking.bookingId },
+          message: `Razorpay webhook payment.captured for ${booking.bookingId} (${entity.id})`,
+          metadata: { event, orderId: entity.order_id, paymentId: entity.id, amountPaise: Number(entity.amount), method: entity.method }
+        });
         realtime.emitToBooking(booking.bookingId, 'booking:payment', {
           bookingId: booking.bookingId,
           payment: svc.customerView(booking).payment
+        });
+        realtime.emitSync({
+          event: 'sync:payment',
+          bookingId: booking.bookingId,
+          customerId: String((booking.user && booking.user._id) || booking.user || ''),
+          vehicleCode: booking.vehicle && booking.vehicle.code,
+          payload: { payment: svc.customerView(booking).payment },
+          adminAlert: { category: 'payment', title: 'Webhook Payment Captured', message: `${booking.bookingId} paid via Razorpay webhook` }
         });
       }
     }
@@ -238,6 +282,16 @@ exports.webhook = async (req, res) => {
         booking.payment.ref = entity.id || booking.payment.ref;
         booking.payment.method = entity.method || booking.payment.method;
         await booking.save();
+        audit.recordFromReq(req, {
+          source: 'webhook',
+          category: 'payment',
+          action: 'payment.webhook_failed',
+          severity: 'warn',
+          bookingId: booking.bookingId,
+          target: { type: 'payment', id: entity.id || entity.order_id, label: booking.bookingId },
+          message: `Razorpay webhook payment.failed for ${booking.bookingId}`,
+          metadata: { event, orderId: entity.order_id, paymentId: entity.id, errorDescription: entity.error_description }
+        });
       }
     }
   } else if (event === 'refund.processed') {
@@ -249,6 +303,15 @@ exports.webhook = async (req, res) => {
         booking.payment.refundId = entity.id || booking.payment.refundId;
         booking.payment.refundedAt = new Date();
         await booking.save();
+        audit.recordFromReq(req, {
+          source: 'webhook',
+          category: 'payment',
+          action: 'payment.webhook_refunded',
+          bookingId: booking.bookingId,
+          target: { type: 'payment', id: entity.id || entity.payment_id, label: booking.bookingId },
+          message: `Razorpay webhook refund.processed for ${booking.bookingId} (${entity.id})`,
+          metadata: { event, refundId: entity.id, paymentId: entity.payment_id }
+        });
       }
     }
   }

@@ -8,7 +8,10 @@ const userSchema = new Schema(
     phone: { type: String, trim: true, sparse: true },
     gender: { type: String, trim: true, default: '' },
     password: { type: String }, // bcrypt hash
-    role: { type: String, enum: ['customer', 'captain', 'admin'], default: 'customer', index: true }
+    role: { type: String, enum: ['customer', 'captain', 'admin'], default: 'customer', index: true },
+    lastLoginAt: { type: Date, default: null },
+    lastSeenAt: { type: Date, default: null },
+    loginCount: { type: Number, default: 0 }
   },
   { timestamps: true }
 );

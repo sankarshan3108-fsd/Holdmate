@@ -10,6 +10,20 @@ const AppError = require('../utils/AppError');
 const env = require('../config/env');
 const sms = require('../services/sms');
 const { setAuthCookie, clearAuthCookie, signToken } = require('../middleware/auth');
+const audit = require('../services/audit.service');
+const realtime = require('../services/realtime');
+
+async function touchLoginStats(user) {
+  if (!user) return;
+  try {
+    user.lastLoginAt = new Date();
+    user.lastSeenAt = new Date();
+    user.loginCount = (Number(user.loginCount) || 0) + 1;
+    if (typeof user.save === 'function') await user.save();
+  } catch (e) {
+    // ignore in mocked unit tests
+  }
+}
 
 const RESEND_AFTER_MS = 60 * 1000;
 const DEFAULT_NAME = 'HoldMate customer';
@@ -33,6 +47,13 @@ exports.signup = async (req, res) => {
   const normalizedEmail = email.toLowerCase().trim();
   const existing = await findUserByEmail(normalizedEmail, User);
   if (existing) {
+    audit.recordFromReq(req, {
+      category: 'auth',
+      action: 'auth.signup_duplicate',
+      severity: 'warn',
+      message: `Signup blocked: email ${normalizedEmail} already registered`,
+      metadata: { email: normalizedEmail }
+    });
     throw new AppError(409, 'An account with this email already exists. Please log in.', 'EMAIL_EXISTS');
   }
 
@@ -43,11 +64,29 @@ exports.signup = async (req, res) => {
     password,
     phone: phone ? phone.trim() : undefined,
     gender: gender ? gender.trim() : undefined,
-    role: 'customer'
+    role: 'customer',
+    lastLoginAt: new Date(),
+    lastSeenAt: new Date(),
+    loginCount: 1
   }, User);
 
   const token = signToken(user);
   setAuthCookie(res, user);
+
+  audit.recordFromReq(req, {
+    category: 'auth',
+    action: 'auth.signup',
+    message: `New user registered: ${user.name} (${user.email})`,
+    actor: audit.actorFromUser(user),
+    target: { type: 'user', id: String(user._id), label: user.email || user.name },
+    metadata: { name: user.name, email: user.email, phone: user.phone, gender: user.gender || '' }
+  });
+  realtime.emitSync({
+    event: 'sync:user_registered',
+    customerId: String(user._id),
+    payload: { user: user.toPublic() },
+    adminAlert: { category: 'auth', title: 'New User Registered', message: `${user.name} (${user.email}) signed up.` }
+  });
 
   res.status(201).json({
     ok: true,
@@ -68,16 +107,41 @@ exports.login = async (req, res) => {
 
   const user = await findUserByEmailOrPhone(identifier, User);
   if (!user) {
+    audit.recordFromReq(req, {
+      category: 'auth',
+      action: 'auth.login_failed',
+      severity: 'warn',
+      message: `Failed login attempt: account not found (${identifier})`,
+      metadata: { identifier, reason: 'NOT_FOUND' }
+    });
     throw new AppError(401, 'No account found with this email or phone. Please sign up first.', 'INVALID_CREDENTIALS');
   }
 
   const isMatch = await user.comparePassword(password);
   if (!isMatch) {
+    audit.recordFromReq(req, {
+      category: 'auth',
+      action: 'auth.login_failed',
+      severity: 'warn',
+      message: `Failed login attempt: invalid password for ${user.email || user.phone}`,
+      actor: audit.actorFromUser(user),
+      target: { type: 'user', id: String(user._id), label: user.email || user.phone },
+      metadata: { identifier, reason: 'BAD_PASSWORD' }
+    });
     throw new AppError(401, 'Invalid password. Please try again.', 'INVALID_CREDENTIALS');
   }
 
+  await touchLoginStats(user);
   const token = signToken(user);
   setAuthCookie(res, user);
+
+  audit.recordFromReq(req, {
+    category: 'auth',
+    action: 'auth.login_success',
+    message: `${user.name} (${user.role}) logged in via password`,
+    actor: audit.actorFromUser(user),
+    target: { type: 'user', id: String(user._id), label: user.email || user.phone }
+  });
 
   res.json({
     ok: true,
@@ -98,6 +162,13 @@ exports.requestOtp = async (req, res) => {
     ]);
   }
   const sent = await sms.sendOtp(phone);
+  audit.recordFromReq(req, {
+    category: 'auth',
+    action: 'auth.otp_requested',
+    message: `OTP requested for ${phone} via ${sent.channel}`,
+    actorFallback: { phone, role: 'anonymous' },
+    metadata: { phone, channel: sent.channel }
+  });
   res.json({
     ok: true,
     message: 'Code sent.',
@@ -135,8 +206,17 @@ exports.verifyOtp = async (req, res) => {
     }
     if (changed && typeof user.save === 'function') await user.save();
   }
+  await touchLoginStats(user);
   const token = signToken(user);
   setAuthCookie(res, user);
+  audit.recordFromReq(req, {
+    category: 'auth',
+    action: 'auth.otp_verified',
+    message: `${user.name} (${user.role}) verified OTP login${isNew ? ' [new user]' : ''}`,
+    actor: audit.actorFromUser(user),
+    target: { type: 'user', id: String(user._id), label: phone },
+    metadata: { isNew, phone }
+  });
   res.json({ ok: true, isNew, user: user.toPublic(), token });
 };
 
@@ -152,7 +232,7 @@ exports.quickRole = async (req, res) => {
   }
   const { role, phone } = req.body;
   const targetRole = ['admin', 'captain', 'customer'].includes(role) ? role : 'admin';
-  let targetPhone = phone;
+  let targetPhone = phone ? String(phone).replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '') : '';
   if (!targetPhone) {
     if (targetRole === 'admin') targetPhone = '9000000001';
     else if (targetRole === 'captain') targetPhone = '9000000002';
@@ -178,8 +258,16 @@ exports.quickRole = async (req, res) => {
     if (typeof user.save === 'function') await user.save();
   }
 
+  await touchLoginStats(user);
   const token = signToken(user);
   setAuthCookie(res, user);
+  audit.recordFromReq(req, {
+    category: 'auth',
+    action: 'auth.quick_role',
+    message: `Demo quick-role login as ${user.name} (${user.role})`,
+    actor: audit.actorFromUser(user),
+    target: { type: 'user', id: String(user._id), label: user.phone || user.name }
+  });
   res.json({
     ok: true,
     message: `Logged in as ${user.name} (${user.role})`,
@@ -190,6 +278,11 @@ exports.quickRole = async (req, res) => {
 
 // POST /api/auth/logout
 exports.logout = async (req, res) => {
+  audit.recordFromReq(req, {
+    category: 'auth',
+    action: 'auth.logout',
+    message: 'User logged out'
+  });
   clearAuthCookie(res);
   res.json({ ok: true });
 };

@@ -9,7 +9,8 @@ const pingSchema = new Schema({
   at: { type: Date, default: Date.now }
 });
 
-// Keep raw GPS history for 7 days only.
-pingSchema.index({ at: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 });
+// Retain GPS history permanently (ordered index for timeline queries; no TTL expiration).
+pingSchema.index({ at: -1 });
+pingSchema.index({ vehicle: 1, at: -1 });
 
 module.exports = model('LocationPing', pingSchema);

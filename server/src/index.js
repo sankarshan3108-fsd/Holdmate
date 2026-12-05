@@ -18,7 +18,10 @@ const routes = require('./routes');
 const realtime = require('./services/realtime');
 const redisSvc = require('./services/redis');
 const { apiLimiter } = require('./middleware/rateLimit');
+const auditRequest = require('./middleware/auditRequest');
 const { notFound, errorHandler } = require('./middleware/error');
+const audit = require('./services/audit.service');
+const { LocationPing } = require('./models');
 
 const app = express();
 app.disable('x-powered-by');
@@ -63,7 +66,7 @@ app.use(express.json({
 app.use(morgan(env.isProd ? 'combined' : 'dev', { skip: (req) => !req.originalUrl.startsWith('/api') }));
 
 /* ---------- API ---------- */
-app.use('/api', apiLimiter, routes);
+app.use('/api', auditRequest, apiLimiter, routes);
 app.use('/api', notFound);
 
 /* ---------- Frontend (only these folders are public; server/ and .env are never served) ---------- */
@@ -83,6 +86,14 @@ app.get('/robots.txt', (req, res) => res.sendFile(path.join(ROOT, 'robots.txt'))
 app.get('/sitemap.xml', (req, res) => res.sendFile(path.join(ROOT, 'sitemap.xml')));
 app.get('/favicon.ico', (req, res) => res.status(204).end());
 
+// Friendly 404 for unmatched non-API routes
+app.use((req, res) => {
+  if (req.path.startsWith('/api')) {
+    return res.status(404).json({ error: 'API route not found', code: 'NOT_FOUND' });
+  }
+  return res.status(404).send(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 — HoldMate</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#000000;color:#FFFFFF;font-family:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif;text-align:center;padding:24px}.card{max-width:420px;background:#060A10;border:1px solid rgba(36,211,181,0.3);border-radius:18px;padding:32px}h1{color:#24D3B5;margin:8px 0 6px}a{display:inline-block;margin:8px 6px 0;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:700}.p{background:linear-gradient(135deg,#10B981,#059669);color:#FFFFFF}.s{border:1px solid rgba(255,255,255,0.22);color:#FFFFFF}</style></head><body><div class="card"><div style="font-size:2.4rem">🧳</div><h1>Page not found</h1><p style="color:#CBD5E1;margin:0 0 18px">The HoldMate page you asked for does not exist or moved.</p><a class="p" href="/">Go Home</a><a class="s" href="/dashboard.html">Dashboard</a></div></body></html>`);
+});
+
 app.use(errorHandler);
 
 /* ---------- Start ---------- */
@@ -92,6 +103,9 @@ const server = http.createServer(app);
   try {
     await connectDB();
     await ensureDemoBootstrap().catch((err) => console.warn('[seed] bootstrap skipped:', err.message));
+    // Drop legacy 7-day TTL index on locationpings if present so GPS history is never auto-purged
+    LocationPing.collection.dropIndex('at_1').catch(() => {});
+    await audit.flushPending().catch(() => {});
   } catch (err) {
     console.warn('[server] DB initial connection pending, server starting...');
   }

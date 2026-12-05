@@ -191,10 +191,13 @@
       background: var(--bg-surface);
       backdrop-filter: blur(20px);
       border-bottom: 1px solid var(--border-card);
-      padding: 14px 28px;
+      padding: 12px 24px;
+      min-height: 70px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
       position: sticky;
       top: 0;
       z-index: 100;
@@ -265,7 +268,8 @@
     .dash-user {
       display: flex;
       align-items: center;
-      gap: 12px;
+      flex-wrap: wrap;
+      gap: 10px;
     }
     .dash-nav-link {
       display: inline-flex;
@@ -1118,6 +1122,7 @@
         <span class="dash-brand-slogan">TRAVEL LIGHT. EXPLORE MORE.</span>
       </div>
       <span class="dash-portal-pill">MEMBER PORTAL</span>
+      <span id="dash-sync-pill" class="dash-portal-pill" style="background:rgba(148,163,184,0.16);color:#94a3b8;border-color:rgba(148,163,184,0.3);margin-left:6px;">⚪ Live Sync</span>
     </a>
 
     <div class="dash-user">
@@ -1138,6 +1143,13 @@
   </header>
 
   <main class="dash-container">
+    <div id="dash-admin-banner" hidden style="margin-bottom:18px;padding:14px 18px;border-radius:14px;border:1px solid rgba(36,211,181,0.4);background:rgba(36,211,181,0.12);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div>
+        <b id="dash-banner-title" style="display:block;font-size:0.95rem;">Operations Update</b>
+        <span id="dash-banner-msg" class="small"></span>
+      </div>
+      <button type="button" class="btn btn--light btn--sm" id="btn-dismiss-dash-banner">Dismiss</button>
+    </div>
 
     <!-- Hover Slide-out Navigation Sidebar -->
     <aside class="dash-hover-sidebar" id="dash-hover-sidebar" aria-label="Dashboard Navigation Quick Bar">
@@ -1199,6 +1211,14 @@
         </nav>
       </div>
     </aside>
+
+    <!-- Visible Quick-Switch Tabs (works identically with slide-out sidebar) -->
+    <nav class="dash-tabs" role="tablist" aria-label="Dashboard sections">
+      <button type="button" class="dash-tab-btn active" data-tab="my-bookings" role="tab" aria-selected="true">📦 My Bookings &amp; Lockers</button>
+      <button type="button" class="dash-tab-btn" data-tab="book" role="tab" aria-selected="false">🧳 Book New Locker</button>
+      <button type="button" class="dash-tab-btn" data-tab="gps" role="tab" aria-selected="false">📍 Live GPS Radar</button>
+      <button type="button" class="dash-tab-btn" data-tab="support" role="tab" aria-selected="false">🛡️ Safety &amp; Concierge</button>
+    </nav>
 
     <!-- PANEL 1: MY BOOKINGS (DEFAULT) -->
     <section class="dash-panel active" id="tab-my-bookings">
@@ -1797,10 +1817,13 @@
 
   </main>
 
+  <script src="/socket.io/socket.io.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/telemetry.js"></script>
   <script src="js/main.js"></script>
   <script src="js/booking.js"></script>
   <script src="js/gps.js"></script>
+  <script src="js/qr.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 </html>

@@ -1,12 +1,15 @@
 /**
  * Public endpoints: places, quotes and booking tracking.
  */
+const mongoose = require('mongoose');
 const env = require('../config/env');
 const PLACES = require('../config/places');
 const { Booking } = require('../models');
+const { memBookings } = require('../models/memStore');
 const AppError = require('../utils/AppError');
 const { calculateQuote } = require('../services/pricing.service');
 const { publicView } = require('../services/booking.service');
+const audit = require('../services/audit.service');
 
 // GET /api/places
 exports.places = (req, res) => {
@@ -16,14 +19,51 @@ exports.places = (req, res) => {
 
 // POST /api/quote
 exports.quote = (req, res) => {
-  res.json({ quote: calculateQuote(req.body) });
+  const quote = calculateQuote(req.body);
+  audit.recordFromReq(req, {
+    category: 'quote',
+    action: 'quote.calculated',
+    target: { type: 'quote', label: `${req.body.serviceType || 'standard'} (${quote.distanceKm} km)` },
+    message: `Quote ₹${quote.price.total} (${req.body.serviceType || 'standard'}, ${quote.distanceKm} km, ${req.body.bags || 1} bags, ${req.body.hours || 4}h)`,
+    metadata: { input: req.body, price: quote.price, distanceKm: quote.distanceKm, vehicle: quote.vehicle && quote.vehicle.type }
+  });
+  res.json({ quote });
 };
 
 // GET /api/track/:bookingId
 exports.track = async (req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    let b = memBookings.get(req.params.bookingId);
+    if (!b && req.params.bookingId === 'HM-4821') {
+      b = {
+        bookingId: 'HM-4821',
+        status: 'in_locker',
+        serviceType: 'standard',
+        pickup: { name: 'Coimbatore Junction', lat: 10.9994, lng: 76.9661 },
+        drop: { name: 'RS Puram', lat: 11.0089, lng: 76.9500 },
+        pickupTime: new Date(Date.now() - 3600000),
+        statusHistory: [
+          { status: 'booked', at: new Date(Date.now() - 5400000), note: 'Booking created' },
+          { status: 'picked_up', at: new Date(Date.now() - 3600000), note: 'Picked up at Junction' },
+          { status: 'in_locker', at: new Date(Date.now() - 2700000), note: 'Sealed in Locker B3' }
+        ],
+        vehicle: { _id: 'veh_01', code: 'HM-01', type: 'van', currentLocation: { coordinates: [76.958, 11.004] }, speed: 22, heading: 305, lastSeenAt: new Date() },
+        locker: { label: 'B3' }
+      };
+    }
+    if (!b) throw new AppError(404, `No booking found with ID ${req.params.bookingId}.`, 'BOOKING_NOT_FOUND');
+    return res.json({ tracking: publicView(b) });
+  }
   const booking = await Booking.findOne({ bookingId: req.params.bookingId })
     .populate('vehicle', 'code type currentLocation speed heading lastSeenAt')
     .populate('locker', 'label');
   if (!booking) throw new AppError(404, `No booking found with ID ${req.params.bookingId}.`, 'BOOKING_NOT_FOUND');
+  audit.recordFromReq(req, {
+    category: 'gps',
+    action: 'tracking.lookup',
+    bookingId: booking.bookingId,
+    target: { type: 'booking', id: booking.bookingId },
+    message: `Live tracking checked for ${booking.bookingId} (${booking.status})`
+  });
   res.json({ tracking: publicView(booking) });
 };

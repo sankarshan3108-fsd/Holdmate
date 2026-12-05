@@ -38,6 +38,10 @@ function errorHandler(err, req, res, next) {
   }
   if (typeof code !== 'string') code = undefined;
 
+  if (res.locals) {
+    res.locals.errorInfo = { status, code: code || null, message };
+  }
+
   res.status(status).json({ error: { message, code, ...(details ? { details } : {}) } });
 }
 

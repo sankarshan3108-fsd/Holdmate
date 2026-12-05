@@ -3,12 +3,14 @@
  */
 const bcrypt = require('bcryptjs');
 const { Vehicle, Booking } = require('../models');
+const { isDbConnected, memBookings } = require('../models/memStore');
 const AppError = require('../utils/AppError');
 const { istDayRange } = require('../utils/time');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const notif = require('../services/notification.service');
 const { saveSealPhoto } = require('../services/upload.service');
+const audit = require('../services/audit.service');
 
 const MAX_HANDOVER_ATTEMPTS = 5;
 
@@ -16,6 +18,14 @@ const populate = (q) => q.populate('user', 'name phone').populate('vehicle', 'co
 
 /** Load a booking the current captain is allowed to act on (admins can act on any). */
 async function loadOwnBooking(req, extraSelect) {
+  const id = String(req.params.id || '').trim().toUpperCase();
+  if (!isDbConnected() && memBookings.has(id)) {
+    const b = memBookings.get(id);
+    if (req.user.role === 'captain' && (!b.vehicle || String(b.vehicle.captain) !== String(req.user._id))) {
+      throw new AppError(403, 'This booking is not assigned to your vehicle.', 'NOT_YOUR_BOOKING');
+    }
+    return b;
+  }
   let q = Booking.findOne({ bookingId: req.params.id });
   if (extraSelect) q = q.select(extraSelect);
   const booking = await populate(q);
@@ -26,17 +36,47 @@ async function loadOwnBooking(req, extraSelect) {
   return booking;
 }
 
-function broadcastStatus(booking) {
-  realtime.emitToBooking(booking.bookingId, 'booking:status', {
+function broadcastStatus(booking, extra = {}) {
+  const payload = {
     bookingId: booking.bookingId,
     status: booking.status,
-    statusHistory: booking.statusHistory.map((h) => ({ status: h.status, at: h.at })),
+    statusHistory: (booking.statusHistory || []).map((h) => ({ status: h.status, at: h.at, actorName: h.actorName, actorRole: h.actorRole })),
     eta: svc.eta(booking, booking.vehicle)
+  };
+  realtime.emitToBooking(booking.bookingId, 'booking:status', payload);
+  realtime.emitSync({
+    event: 'sync:booking_status',
+    bookingId: booking.bookingId,
+    customerId: booking.user ? String(booking.user._id || booking.user) : null,
+    captainId: booking.vehicle && booking.vehicle.captain ? String(booking.vehicle.captain) : null,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    payload,
+    adminAlert: extra.adminAlert || null
   });
 }
 
 // GET /api/captain/jobs  — active jobs plus anything scheduled for today (IST)
 exports.jobs = async (req, res) => {
+  if (!isDbConnected()) {
+    const vehicles = req.user.role === 'admin'
+      ? [{ code: 'HM-01', type: 'van' }, { code: 'HM-A2', type: 'auto' }, { code: 'HM-B4', type: 'bike' }, { code: 'HM-T1', type: 'truck' }]
+      : req.user.phone === '9000000002'
+        ? [{ code: 'HM-01', type: 'van' }, { code: 'HM-T1', type: 'truck' }]
+        : [{ code: 'HM-B4', type: 'bike' }, { code: 'HM-A2', type: 'auto' }];
+    const codes = new Set(vehicles.map((v) => v.code));
+    const list = Array.from(memBookings.values()).filter((b) => !b.vehicle || codes.has(b.vehicle.code) || req.user.role === 'admin');
+    const safeJobs = list.map((b) => {
+      const v = svc.staffView(b);
+      delete v.price;
+      delete v.payment;
+      return { ...v, nextStatus: svc.NEXT_STATUS[b.status] || null, supportPhone: '9000000001', driverPhone: req.user.phone || '9000000002' };
+    });
+    return res.json({
+      captain: { id: req.user._id, name: req.user.name, phone: req.user.phone || '9000000002', supportPhone: '9000000001' },
+      vehicles,
+      jobs: safeJobs
+    });
+  }
   const vehicles = await Vehicle.find(req.user.role === 'admin' ? {} : { captain: req.user._id }).select('_id code type');
   const { start, end } = istDayRange();
   const bookings = await populate(
@@ -78,12 +118,29 @@ exports.updateStatus = async (req, res) => {
   const { status, photos } = req.body;
   if (!next) throw new AppError(409, `Booking is "${booking.status}" and cannot move further here.`, 'BAD_TRANSITION');
   if (status !== next) throw new AppError(409, `Booking is "${booking.status}"; the next status must be "${next}".`, 'BAD_TRANSITION');
+  const prevStatus = booking.status;
   if (status === 'picked_up' && photos && photos.length) booking.photos.push(...photos);
-  svc.pushStatus(booking, status, req.user._id);
+  svc.pushStatus(booking, status, req.user._id, { actorName: req.user.name, actorRole: req.user.role || 'captain' });
   await booking.save();
-  await svc.syncLocker(booking);
-  broadcastStatus(booking);
+  if (isDbConnected()) await svc.syncLocker(booking);
+  broadcastStatus(booking, {
+    adminAlert: {
+      category: 'captain',
+      title: `Captain Updated ${booking.bookingId}`,
+      message: `${req.user.name || 'Captain'} moved ${booking.bookingId} (${prevStatus} → ${status})`
+    }
+  });
   notif.notifyStatusUpdate(booking, status).catch(() => {});
+  audit.recordFromReq(req, {
+    category: 'captain',
+    action: 'captain.status_updated',
+    bookingId: booking.bookingId,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    target: { type: 'booking', id: booking.bookingId, label: `${prevStatus} -> ${status}` },
+    message: `Booking ${booking.bookingId} moved ${prevStatus} -> ${status} by ${req.user.name || 'captain'}`,
+    changes: { before: { status: prevStatus }, after: { status } },
+    metadata: { photosAttached: (photos && photos.length) || 0, locker: booking.locker && booking.locker.label }
+  });
   res.json({ booking: { ...svc.staffView(booking), nextStatus: svc.NEXT_STATUS[booking.status] || null } });
 };
 
@@ -100,13 +157,52 @@ exports.handover = async (req, res) => {
     booking.handoverAttempts += 1;
     await booking.save();
     const left = MAX_HANDOVER_ATTEMPTS - booking.handoverAttempts;
+    audit.recordFromReq(req, {
+      category: 'captain',
+      action: 'captain.handover_failed',
+      severity: left <= 0 ? 'critical' : 'warn',
+      bookingId: booking.bookingId,
+      vehicleCode: booking.vehicle && booking.vehicle.code,
+      target: { type: 'booking', id: booking.bookingId },
+      message: `Incorrect handover OTP for ${booking.bookingId} (attempt ${booking.handoverAttempts}/${MAX_HANDOVER_ATTEMPTS})`,
+      metadata: { attempts: booking.handoverAttempts, locked: left <= 0 }
+    });
+    realtime.emitSync({
+      event: 'sync:handover_alert',
+      bookingId: booking.bookingId,
+      customerId: booking.user ? String(booking.user._id || booking.user) : null,
+      captainId: req.user && req.user._id ? String(req.user._id) : null,
+      vehicleCode: booking.vehicle && booking.vehicle.code,
+      payload: { attempts: booking.handoverAttempts, locked: left <= 0 },
+      adminAlert: {
+        severity: left <= 0 ? 'critical' : 'warn',
+        category: 'captain',
+        title: left <= 0 ? `Handover OTP LOCKED (${booking.bookingId})` : `Wrong Handover OTP (${booking.bookingId})`,
+        message: `${req.user.name || 'Captain'} entered wrong OTP (${booking.handoverAttempts}/${MAX_HANDOVER_ATTEMPTS}).`
+      }
+    });
     throw new AppError(400, `Incorrect OTP. Do not hand over the bags. ${left} attempt${left === 1 ? '' : 's'} left.`, 'OTP_INVALID');
   }
-  svc.pushStatus(booking, 'delivered', req.user._id);
+  svc.pushStatus(booking, 'delivered', req.user._id, { actorName: req.user.name, actorRole: req.user.role || 'captain', note: 'OTP verified handover' });
   await booking.save();
-  await svc.releaseLocker(booking.locker, booking._id);
-  broadcastStatus(booking);
+  if (isDbConnected()) await svc.releaseLocker(booking.locker, booking._id);
+  broadcastStatus(booking, {
+    adminAlert: {
+      category: 'captain',
+      title: `Delivered: ${booking.bookingId}`,
+      message: `${req.user.name || 'Captain'} completed OTP handover & released locker.`
+    }
+  });
   notif.notifyStatusUpdate(booking, 'delivered').catch(() => {});
+  audit.recordFromReq(req, {
+    category: 'captain',
+    action: 'captain.handover_success',
+    bookingId: booking.bookingId,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    target: { type: 'booking', id: booking.bookingId },
+    message: `Booking ${booking.bookingId} handed over & delivered (OTP verified)`,
+    changes: { before: { status: 'arrived' }, after: { status: 'delivered' } }
+  });
   res.json({ ok: true, message: 'OTP verified. Hand over the bags.', booking: svc.staffView(booking) });
 };
 
@@ -122,5 +218,23 @@ exports.uploadPhoto = async (req, res) => {
   const saved = await saveSealPhoto(req.body, booking.bookingId);
   booking.photos = [...(booking.photos || []), saved.url];
   await booking.save();
+  audit.recordFromReq(req, {
+    category: 'upload',
+    action: 'captain.photo_uploaded',
+    bookingId: booking.bookingId,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    target: { type: 'booking', id: booking.bookingId },
+    message: `Seal photo uploaded for ${booking.bookingId} (${saved.storage})`,
+    metadata: { url: saved.url, storage: saved.storage, totalPhotos: booking.photos.length }
+  });
+  realtime.emitSync({
+    event: 'sync:photo_uploaded',
+    bookingId: booking.bookingId,
+    customerId: booking.user ? String(booking.user._id || booking.user) : null,
+    captainId: req.user && req.user._id ? String(req.user._id) : null,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    payload: { url: saved.url, photos: booking.photos },
+    adminAlert: { category: 'upload', title: `Seal Photo Uploaded (${booking.bookingId})`, message: `${req.user.name || 'Captain'} uploaded luggage seal photo.` }
+  });
   res.status(201).json({ ok: true, url: saved.url, storage: saved.storage, photos: booking.photos });
 };

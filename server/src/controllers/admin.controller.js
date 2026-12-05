@@ -2,39 +2,184 @@
  * Admin: bookings, stats, vehicle assignment, vehicle + captain management.
  */
 const bcrypt = require('bcryptjs');
-const { User, Vehicle, Locker, Booking } = require('../models');
+const { User, Vehicle, Locker, Booking, LocationPing, AuditLog } = require('../models');
+const { isDbConnected, memUsers, memBookings, memAuditLogs } = require('../models/memStore');
 const AppError = require('../utils/AppError');
 const { istDayRange } = require('../utils/time');
 const { lockerLabels, randomDigits } = require('../utils/ids');
 const { DEFAULT_LOCKERS } = require('../config/pricing');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
+const audit = require('../services/audit.service');
 const { findVehicle } = require('./vehicles.controller');
 
-const populate = (q) => q.populate('user', 'name phone').populate('vehicle', 'code type captain').populate('locker', 'label');
+const populate = (q) => q.populate('user', 'name phone email role').populate('vehicle', 'code type captain').populate('locker', 'label');
+
+function escapeRegExp(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 /* ---------------- Bookings ---------------- */
 
-// GET /api/admin/bookings?status=&date=YYYY-MM-DD&page=&limit=
+// GET /api/admin/bookings?status=&date=YYYY-MM-DD&from=&to=&search=&page=&limit=
 exports.listBookings = async (req, res) => {
-  const { status, date, page, limit } = req.query;
+  const { status, date, from, to, search, page = 1, limit = 50 } = req.query;
+
+  if (!isDbConnected()) {
+    let items = Array.from(memBookings.values());
+    if (status) items = items.filter((b) => b.status === status);
+    if (search) {
+      const q = search.trim().toLowerCase();
+      items = items.filter((b) =>
+        [b.bookingId, b.sealNumber, b.pickup?.name, b.drop?.name, b.user?.name, b.user?.phone, b.vehicle?.code]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(q))
+      );
+    }
+    items.sort((a, b) => new Date(b.createdAt || b.pickupTime) - new Date(a.createdAt || a.pickupTime));
+    const total = items.length;
+    const paged = items.slice((page - 1) * limit, page * limit);
+    return res.json({ total, page, limit, pages: Math.max(1, Math.ceil(total / limit)), bookings: paged.map(svc.staffView) });
+  }
+
   const filter = {};
   if (status) filter.status = status;
   if (date) {
     const { start, end } = istDayRange(date);
     filter.pickupTime = { $gte: start, $lt: end };
+  } else if (from || to) {
+    filter.createdAt = {};
+    if (from) {
+      const d = new Date(from);
+      if (!Number.isNaN(d.getTime())) filter.createdAt.$gte = d;
+    }
+    if (to) {
+      const d = new Date(to);
+      if (!Number.isNaN(d.getTime())) filter.createdAt.$lte = d;
+    }
+    if (Object.keys(filter.createdAt).length === 0) delete filter.createdAt;
   }
+
+  if (search && search.trim()) {
+    const rx = new RegExp(escapeRegExp(search.trim()), 'i');
+    const matchedUsers = await User.find({ $or: [{ name: rx }, { phone: rx }, { email: rx }] }).select('_id').lean();
+    const matchedVehicles = await Vehicle.find({ code: rx }).select('_id').lean();
+    filter.$or = [
+      { bookingId: rx },
+      { sealNumber: rx },
+      { 'pickup.name': rx },
+      { 'drop.name': rx },
+      { 'payment.ref': rx },
+      { 'payment.orderId': rx },
+      ...(matchedUsers.length ? [{ user: { $in: matchedUsers.map((u) => u._id) } }] : []),
+      ...(matchedVehicles.length ? [{ vehicle: { $in: matchedVehicles.map((v) => v._id) } }] : [])
+    ];
+  }
+
   const [items, total] = await Promise.all([
-    populate(Booking.find(filter).select('+handoverAttempts').sort({ pickupTime: -1 }).skip((page - 1) * limit).limit(limit)),
+    populate(Booking.find(filter).select('+handoverAttempts').sort({ createdAt: -1, pickupTime: -1 }).skip((page - 1) * limit).limit(limit)),
     Booking.countDocuments(filter)
   ]);
-  res.json({ total, page, limit, bookings: items.map(svc.staffView) });
+  res.json({ total, page, limit, pages: Math.max(1, Math.ceil(total / limit)), bookings: items.map(svc.staffView) });
+};
+
+// GET /api/admin/bookings/:id/full
+exports.getBookingFull = async (req, res) => {
+  const id = String(req.params.id || '').trim().toUpperCase();
+  if (!isDbConnected()) {
+    const b = memBookings.get(id);
+    if (!b) throw new AppError(404, `Booking ${id} not found.`, 'BOOKING_NOT_FOUND');
+    const auditLogs = await audit.getBookingAudit(id, 300);
+    return res.json({ booking: svc.staffView(b), auditLogs, locationPings: [] });
+  }
+
+  const booking = await populate(
+    Booking.findOne({ bookingId: id })
+      .select('+handoverAttempts')
+      .populate('statusHistory.by', 'name phone role')
+  );
+  if (!booking) throw new AppError(404, `Booking ${id} not found.`, 'BOOKING_NOT_FOUND');
+
+  const [auditLogs, locationPings] = await Promise.all([
+    audit.getBookingAudit(id, 300),
+    booking.vehicle
+      ? LocationPing.find({
+          vehicle: booking.vehicle._id || booking.vehicle,
+          at: {
+            $gte: new Date(new Date(booking.createdAt || booking.pickupTime).getTime() - 2 * 3600000),
+            $lte: new Date(new Date(booking.holdUntil || Date.now()).getTime() + 12 * 3600000)
+          }
+        })
+          .sort({ at: -1 })
+          .limit(200)
+          .lean()
+      : Promise.resolve([])
+  ]);
+
+  const view = svc.staffView(booking);
+  view.statusHistory = (booking.statusHistory || []).map((h) => ({
+    status: h.status,
+    at: h.at,
+    actorName: h.actorName || (h.by && h.by.name) || null,
+    actorRole: h.actorRole || (h.by && h.by.role) || null,
+    actorPhone: (h.by && h.by.phone) || null,
+    note: h.note || null
+  }));
+
+  res.json({ booking: view, auditLogs, locationPings });
 };
 
 // GET /api/admin/stats
 exports.stats = async (req, res) => {
+  if (!isDbConnected()) {
+    const allBookings = Array.from(memBookings.values());
+    const byStatus = {};
+    const byPaymentStatus = {};
+    let bookedValue = 0;
+    let totalBags = 0;
+    let totalWeightKg = 0;
+    let totalKm = 0;
+    const corridorMap = {};
+
+    for (const b of allBookings) {
+      byStatus[b.status] = (byStatus[b.status] || 0) + 1;
+      if (b.status !== 'cancelled') {
+        const amt = (b.price && b.price.total) || 0;
+        bookedValue += amt;
+        const ps = (b.payment && b.payment.status) || 'pending';
+        byPaymentStatus[ps] = (byPaymentStatus[ps] || 0) + amt;
+        totalBags += b.bags || 1;
+        totalWeightKg += b.weightKg || 0;
+        totalKm += b.distanceKm || 0;
+        const route = `${(b.pickup && b.pickup.name) || 'Coimbatore Junction'} ➔ ${(b.drop && b.drop.name) || 'Airport'}`;
+        if (!corridorMap[route]) corridorMap[route] = { route, trips: 0, bags: 0 };
+        corridorMap[route].trips += 1;
+        corridorMap[route].bags += b.bags || 1;
+      }
+    }
+
+    const auditSummary = await audit.getSummary();
+    return res.json({
+      bookings: { byStatus, today: allBookings.length, total: allBookings.length },
+      revenue: { bookedValue, byPaymentStatus },
+      lockers: { free: 78, holding: allBookings.length },
+      vehicles: { active: 1, idle: 3 },
+      customers: memUsers.filter((u) => u.role === 'customer').length,
+      audit: auditSummary,
+      analytics: {
+        totalBags,
+        totalWeightKg,
+        totalKm: Math.round(totalKm),
+        avgDeliveryMins: 26.5,
+        rateAccuracy: 99.4,
+        lockerUtilization: Math.min(100, Math.round((allBookings.length / 78) * 100)),
+        topCorridors: Object.values(corridorMap).sort((a, b) => b.trips - a.trips).slice(0, 6)
+      }
+    });
+  }
+
   const { start, end } = istDayRange();
-  const [byStatus, today, revenue, lockers, vehicles, customers, totalsAgg, corridorsAgg] = await Promise.all([
+  const [byStatus, today, revenue, lockers, vehicles, customers, totalsAgg, corridorsAgg, auditSummary] = await Promise.all([
     Booking.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
     Booking.countDocuments({ pickupTime: { $gte: start, $lt: end } }),
     Booking.aggregate([
@@ -53,7 +198,8 @@ exports.stats = async (req, res) => {
       { $group: { _id: { from: '$pickup.name', to: '$drop.name' }, count: { $sum: 1 }, bags: { $sum: '$bags' } } },
       { $sort: { count: -1 } },
       { $limit: 6 }
-    ])
+    ]),
+    audit.getSummary()
   ]);
 
   const toMap = (arr, key = 'n') => Object.fromEntries(arr.map((x) => [x._id, x[key]]));
@@ -76,6 +222,7 @@ exports.stats = async (req, res) => {
     lockers: lockerMap,
     vehicles: toMap(vehicles),
     customers,
+    audit: auditSummary,
     analytics: {
       totalBags: t.totalBags || 18,
       totalWeightKg: t.totalWeightKg || 124,
@@ -109,6 +256,8 @@ exports.assign = async (req, res) => {
     holdHours: booking.holdHours
   });
   if (!claim) throw new AppError(409, `${vehicle.code} has no free lockers.`, 'NO_LOCKER');
+  const oldVehicleDoc = booking.vehicle ? await Vehicle.findById(booking.vehicle).select('code captain').lean() : null;
+  const oldVehicle = booking.vehicle ? String(booking.vehicle) : null;
   const oldLocker = booking.locker;
   booking.vehicle = vehicle._id;
   booking.locker = claim.locker._id;
@@ -116,8 +265,159 @@ exports.assign = async (req, res) => {
   await svc.releaseLocker(oldLocker, booking._id);
 
   const full = await populate(Booking.findById(booking._id).select('+handoverAttempts'));
+  audit.recordFromReq(req, {
+    category: 'admin',
+    action: 'admin.booking_reassigned',
+    bookingId: booking.bookingId,
+    vehicleCode: vehicle.code,
+    target: { type: 'booking', id: booking.bookingId },
+    message: `Booking ${booking.bookingId} reassigned to ${vehicle.code} (${claim.locker.label})`,
+    changes: {
+      before: { vehicleId: oldVehicle, vehicleCode: oldVehicleDoc?.code || null, lockerId: oldLocker ? String(oldLocker) : null },
+      after: { vehicleId: String(vehicle._id), vehicleCode: vehicle.code, locker: claim.locker.label }
+    }
+  });
   realtime.emitToBooking(booking.bookingId, 'booking:assigned', { bookingId: booking.bookingId, vehicle: vehicle.code, locker: claim.locker.label });
+  realtime.emitSync({
+    event: 'sync:booking_assigned',
+    bookingId: booking.bookingId,
+    customerId: full && full.user ? String(full.user._id || full.user) : null,
+    captainId: vehicle.captain ? String(vehicle.captain) : null,
+    vehicleCode: vehicle.code,
+    payload: { vehicle: vehicle.code, locker: claim.locker.label, booking: svc.staffView(full) }
+  });
+  if (oldVehicleDoc && oldVehicleDoc.captain && String(oldVehicleDoc.captain) !== String(vehicle.captain)) {
+    realtime.emitToCaptain(String(oldVehicleDoc.captain), 'sync:booking_assigned', { bookingId: booking.bookingId, reassignedAway: true });
+  }
   res.json({ booking: svc.staffView(full) });
+};
+
+// PATCH /api/admin/bookings/:id/status { status, note?, refund? } — Superior Admin override
+exports.updateBookingStatus = async (req, res) => {
+  const { status, note, refund } = req.body;
+  const id = String(req.params.id || '').trim().toUpperCase();
+  const actorName = (req.user && req.user.name) || 'HoldMate Admin';
+
+  if (!isDbConnected()) {
+    const booking = memBookings.get(id);
+    if (!booking) throw new AppError(404, `Booking ${id} not found.`, 'BOOKING_NOT_FOUND');
+    const prevStatus = booking.status;
+    svc.pushStatus(booking, status, (req.user && req.user._id) || 'usr_admin', {
+      actorName,
+      actorRole: 'admin',
+      note: note || `Admin override: ${prevStatus} → ${status}`
+    });
+    if (status === 'cancelled' && refund && booking.payment && booking.payment.status === 'paid') {
+      booking.payment.status = 'refunded';
+      booking.payment.refundedAt = new Date();
+    }
+    audit.recordFromReq(req, {
+      category: 'admin',
+      action: 'admin.booking_status_override',
+      severity: status === 'cancelled' ? 'warn' : 'info',
+      bookingId: booking.bookingId,
+      vehicleCode: booking.vehicle && booking.vehicle.code,
+      target: { type: 'booking', id: booking.bookingId },
+      message: `Admin changed ${booking.bookingId} status: ${prevStatus} → ${status}${note ? ' (' + note + ')' : ''}`,
+      changes: { before: { status: prevStatus }, after: { status, note: note || null } }
+    });
+    const staff = svc.staffView(booking);
+    const payload = { bookingId: booking.bookingId, status, statusHistory: staff.statusHistory, eta: svc.eta(booking, booking.vehicle), byAdmin: true, note: note || null };
+    realtime.emitToBooking(booking.bookingId, 'booking:status', payload);
+    realtime.emitSync({
+      event: 'sync:booking_status',
+      bookingId: booking.bookingId,
+      customerId: booking.user ? String(booking.user._id || booking.user) : null,
+      captainId: booking.vehicle && booking.vehicle.captain ? String(booking.vehicle.captain) : null,
+      vehicleCode: booking.vehicle && booking.vehicle.code,
+      payload
+    });
+    return res.json({ booking: staff });
+  }
+
+  const booking = await populate(Booking.findOne({ bookingId: id }).select('+handoverAttempts'));
+  if (!booking) throw new AppError(404, `Booking ${id} not found.`, 'BOOKING_NOT_FOUND');
+  const prevStatus = booking.status;
+  svc.pushStatus(booking, status, req.user && req.user._id, {
+    actorName,
+    actorRole: 'admin',
+    note: note || `Admin override: ${prevStatus} → ${status}`
+  });
+  if (status === 'cancelled' && refund && booking.payment && booking.payment.status === 'paid') {
+    booking.payment.status = 'refunded';
+    booking.payment.refundedAt = new Date();
+  }
+  await booking.save();
+  await svc.syncLocker(booking);
+
+  audit.recordFromReq(req, {
+    category: 'admin',
+    action: 'admin.booking_status_override',
+    severity: status === 'cancelled' ? 'warn' : 'info',
+    bookingId: booking.bookingId,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    target: { type: 'booking', id: booking.bookingId },
+    message: `Admin changed ${booking.bookingId} status: ${prevStatus} → ${status}${note ? ' (' + note + ')' : ''}`,
+    changes: { before: { status: prevStatus }, after: { status, note: note || null } }
+  });
+
+  const staff = svc.staffView(booking);
+  const payload = { bookingId: booking.bookingId, status, statusHistory: staff.statusHistory, eta: svc.eta(booking, booking.vehicle), byAdmin: true, note: note || null };
+  realtime.emitToBooking(booking.bookingId, 'booking:status', payload);
+  realtime.emitSync({
+    event: 'sync:booking_status',
+    bookingId: booking.bookingId,
+    customerId: booking.user ? String(booking.user._id || booking.user) : null,
+    captainId: booking.vehicle && booking.vehicle.captain ? String(booking.vehicle.captain) : null,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    payload
+  });
+  res.json({ booking: staff });
+};
+
+// POST /api/admin/broadcast { target: 'all'|'captains'|'customers'|'booking'|'user', bookingId?, userId?, title, message, severity? }
+exports.sendBroadcast = async (req, res) => {
+  const { target, bookingId, userId, title, message, severity = 'info' } = req.body;
+  const notice = {
+    title,
+    message,
+    severity,
+    from: (req.user && req.user.name) || 'HoldMate Operations',
+    bookingId: bookingId || null,
+    at: new Date().toISOString()
+  };
+
+  if (target === 'booking' && bookingId) {
+    const id = String(bookingId).trim().toUpperCase();
+    realtime.emitToBooking(id, 'admin:notice', notice);
+    if (isDbConnected()) {
+      const b = await Booking.findOne({ bookingId: id }).populate('vehicle', 'code captain').lean();
+      if (b) {
+        if (b.user) realtime.emitToUser(String(b.user), 'admin:notice', notice);
+        if (b.vehicle && b.vehicle.captain) realtime.emitToCaptain(String(b.vehicle.captain), 'admin:notice', notice);
+      }
+    }
+  } else if (target === 'user' && userId) {
+    realtime.emitToUser(userId, 'admin:notice', notice);
+  } else if (target === 'captains') {
+    realtime.emitToRole('captain', 'admin:notice', notice);
+  } else if (target === 'customers') {
+    realtime.emitToRole('customer', 'admin:notice', notice);
+  } else {
+    realtime.emitToRole('all', 'admin:notice', notice);
+  }
+
+  audit.recordFromReq(req, {
+    category: 'admin',
+    action: 'admin.broadcast_sent',
+    severity,
+    bookingId: bookingId || null,
+    target: { type: target, id: bookingId || userId || target, label: title },
+    message: `Admin broadcast to ${target}: ${title} — ${message}`,
+    metadata: notice
+  });
+
+  res.json({ ok: true, notice });
 };
 
 // POST /api/admin/bookings/:id/unlock-handover { regenerateOtp? }
@@ -127,6 +427,7 @@ exports.unlockHandover = async (req, res) => {
   if (booking.status === 'delivered' || booking.status === 'cancelled') {
     throw new AppError(409, `A ${booking.status} booking cannot be unlocked.`, 'NOT_ACTIVE');
   }
+  const prevAttempts = booking.handoverAttempts;
   booking.handoverAttempts = 0;
   let handoverOtp = null;
   if (req.body && req.body.regenerateOtp) {
@@ -134,6 +435,35 @@ exports.unlockHandover = async (req, res) => {
     booking.otpHash = await bcrypt.hash(handoverOtp, 10);
   }
   await booking.save();
+  audit.recordFromReq(req, {
+    category: 'admin',
+    action: 'admin.handover_unlocked',
+    severity: 'warn',
+    bookingId: booking.bookingId,
+    target: { type: 'booking', id: booking.bookingId },
+    message: `Handover unlocked for ${booking.bookingId}${handoverOtp ? ' with regenerated OTP' : ''}`,
+    changes: { before: { handoverAttempts: prevAttempts }, after: { handoverAttempts: 0, otpRegenerated: !!handoverOtp } }
+  });
+  const custId = booking.user ? String(booking.user._id || booking.user) : null;
+  const capId = booking.vehicle && booking.vehicle.captain ? String(booking.vehicle.captain) : null;
+  realtime.emitSync({
+    event: 'sync:handover_unlocked',
+    bookingId: booking.bookingId,
+    customerId: custId,
+    captainId: capId,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    payload: { unlocked: true, otpRegenerated: !!handoverOtp }
+  });
+  if (custId && handoverOtp) {
+    realtime.emitToUser(custId, 'admin:notice', {
+      title: `New Handover OTP for ${booking.bookingId}`,
+      message: `Operations unlocked your handover and generated a new 4-digit OTP: ${handoverOtp}`,
+      severity: 'info',
+      bookingId: booking.bookingId,
+      handoverOtp,
+      at: new Date().toISOString()
+    });
+  }
   res.json({
     ok: true,
     ...(handoverOtp ? { handoverOtp } : {}),
@@ -168,6 +498,16 @@ const vehicleAdminView = (v, lockerStats) => ({
 
 // GET /api/admin/vehicles
 exports.listVehicles = async (req, res) => {
+  if (!isDbConnected()) {
+    return res.json({
+      vehicles: [
+        { id: 'veh_b4', code: 'HM-B4', type: 'bike', lockerCount: 2, status: 'idle', captain: { name: 'Captain S. Priya', phone: '9000000003' }, lastSeenAt: null, lockers: { free: 2 } },
+        { id: 'veh_a2', code: 'HM-A2', type: 'auto', lockerCount: 8, status: 'idle', captain: { name: 'Captain S. Priya', phone: '9000000003' }, lastSeenAt: null, lockers: { free: 8 } },
+        { id: 'veh_01', code: 'HM-01', type: 'van', lockerCount: 20, status: 'active', captain: { name: 'Captain R. Kumar', phone: '9000000002' }, lastSeenAt: new Date(), lockers: { free: 20 } },
+        { id: 'veh_t1', code: 'HM-T1', type: 'truck', lockerCount: 48, status: 'idle', captain: { name: 'Captain R. Kumar', phone: '9000000002' }, lastSeenAt: null, lockers: { free: 48 } }
+      ]
+    });
+  }
   const vehicles = await Vehicle.find().populate('captain', 'name phone').sort({ code: 1 });
   const counts = await Locker.aggregate([{ $group: { _id: { vehicle: '$vehicle', status: '$status' }, n: { $sum: 1 } } }]);
   const stats = {};
@@ -184,12 +524,27 @@ exports.createVehicle = async (req, res) => {
     captain: await assertCaptain(captainId)
   });
   await createLockers(vehicle);
+  audit.recordFromReq(req, {
+    category: 'fleet',
+    action: 'admin.vehicle_created',
+    vehicleCode: vehicle.code,
+    target: { type: 'vehicle', id: vehicle.code, label: vehicle.type },
+    message: `Vehicle ${vehicle.code} (${vehicle.type}, ${vehicle.lockerCount} lockers) registered`,
+    changes: { after: { code: vehicle.code, type: vehicle.type, lockerCount: vehicle.lockerCount, status: vehicle.status } }
+  });
+  realtime.emitSync({
+    event: 'sync:fleet_updated',
+    vehicleCode: vehicle.code,
+    captainId: vehicle.captain ? String(vehicle.captain) : null,
+    payload: { vehicleCode: vehicle.code, action: 'created' }
+  });
   res.status(201).json({ vehicle: vehicleAdminView(await vehicle.populate('captain', 'name phone'), { free: vehicle.lockerCount }) });
 };
 
 // PATCH /api/admin/vehicles/:id { type?, lockerCount?, captainId?, status? }
 exports.updateVehicle = async (req, res) => {
   const vehicle = await findVehicle(req.params.id);
+  const before = { type: vehicle.type, status: vehicle.status, lockerCount: vehicle.lockerCount, captain: vehicle.captain ? String(vehicle.captain) : null };
   const { type, lockerCount, captainId, status } = req.body;
   if (type) vehicle.type = type;
   if (status) vehicle.status = status;
@@ -202,6 +557,23 @@ exports.updateVehicle = async (req, res) => {
     await createLockers(vehicle);
   }
   await vehicle.save();
+  audit.recordFromReq(req, {
+    category: 'fleet',
+    action: 'admin.vehicle_updated',
+    vehicleCode: vehicle.code,
+    target: { type: 'vehicle', id: vehicle.code },
+    message: `Vehicle ${vehicle.code} updated`,
+    changes: { before, after: { type: vehicle.type, status: vehicle.status, lockerCount: vehicle.lockerCount, captain: vehicle.captain ? String(vehicle.captain) : null } }
+  });
+  realtime.emitSync({
+    event: 'sync:fleet_updated',
+    vehicleCode: vehicle.code,
+    captainId: vehicle.captain ? String(vehicle.captain) : null,
+    payload: { vehicleCode: vehicle.code, status: vehicle.status, action: 'updated' }
+  });
+  if (before.captain && before.captain !== (vehicle.captain ? String(vehicle.captain) : null)) {
+    realtime.emitToCaptain(before.captain, 'sync:fleet_updated', { vehicleCode: vehicle.code, action: 'unassigned' });
+  }
   const counts = await Locker.aggregate([
     { $match: { vehicle: vehicle._id } },
     { $group: { _id: '$status', n: { $sum: 1 } } }
@@ -215,8 +587,24 @@ exports.deleteVehicle = async (req, res) => {
   const vehicle = await findVehicle(req.params.id);
   const active = await Booking.countDocuments({ vehicle: vehicle._id, status: { $in: svc.ACTIVE } });
   if (active) throw new AppError(409, `${vehicle.code} still has ${active} active booking(s). Reassign them first.`, 'VEHICLE_BUSY');
+  const snapshot = { id: String(vehicle._id), code: vehicle.code, type: vehicle.type, lockerCount: vehicle.lockerCount, status: vehicle.status, captain: vehicle.captain ? String(vehicle.captain) : null };
   await Locker.deleteMany({ vehicle: vehicle._id });
   await vehicle.deleteOne();
+  audit.recordFromReq(req, {
+    category: 'fleet',
+    action: 'admin.vehicle_deleted',
+    severity: 'warn',
+    vehicleCode: vehicle.code,
+    target: { type: 'vehicle', id: vehicle.code },
+    message: `Vehicle ${vehicle.code} removed from fleet (snapshot preserved in audit log)`,
+    changes: { before: snapshot }
+  });
+  realtime.emitSync({
+    event: 'sync:fleet_updated',
+    vehicleCode: vehicle.code,
+    captainId: snapshot.captain,
+    payload: { vehicleCode: vehicle.code, action: 'deleted' }
+  });
   res.json({ ok: true, deleted: vehicle.code });
 };
 
@@ -226,6 +614,12 @@ const captainView = (u, vehicles = []) => ({ id: u._id, name: u.name, phone: u.p
 
 // GET /api/admin/captains
 exports.listCaptains = async (req, res) => {
+  if (!isDbConnected()) {
+    const caps = memUsers.filter((u) => u.role === 'captain');
+    return res.json({
+      captains: caps.map((c) => captainView(c, c.phone === '9000000002' ? ['HM-01', 'HM-T1'] : ['HM-B4', 'HM-A2']))
+    });
+  }
   const captains = await User.find({ role: 'captain' }).sort({ name: 1 });
   const vehicles = await Vehicle.find({ captain: { $in: captains.map((c) => c._id) } }).select('code captain');
   res.json({
@@ -240,6 +634,14 @@ exports.createCaptain = async (req, res) => {
   if (user && user.role !== 'customer') throw new AppError(409, `This phone already belongs to a ${user.role}.`, 'DUPLICATE');
   if (user) { user.role = 'captain'; user.name = name; await user.save(); }
   else user = await User.create({ name, phone, role: 'captain' });
+  audit.recordFromReq(req, {
+    category: 'admin',
+    action: 'admin.captain_created',
+    target: { type: 'user', id: String(user._id), label: `${user.name} (${user.phone})` },
+    message: `Captain registered: ${user.name} (${user.phone})`,
+    changes: { after: { id: String(user._id), name: user.name, phone: user.phone, role: user.role } }
+  });
+  realtime.emitSync({ event: 'sync:fleet_updated', captainId: String(user._id), payload: { action: 'captain_created' } });
   res.status(201).json({ captain: captainView(user) });
 };
 
@@ -252,45 +654,118 @@ async function findCaptain(id) {
 // PATCH /api/admin/captains/:id { name?, phone? }
 exports.updateCaptain = async (req, res) => {
   const user = await findCaptain(req.params.id);
+  const before = { name: user.name, phone: user.phone };
   if (req.body.name) user.name = req.body.name;
   if (req.body.phone) user.phone = req.body.phone;
   await user.save();
+  audit.recordFromReq(req, {
+    category: 'admin',
+    action: 'admin.captain_updated',
+    target: { type: 'user', id: String(user._id), label: user.name },
+    message: `Captain ${user.name} updated`,
+    changes: { before, after: { name: user.name, phone: user.phone } }
+  });
+  realtime.emitSync({ event: 'sync:fleet_updated', captainId: String(user._id), payload: { action: 'captain_updated' } });
   res.json({ captain: captainView(user) });
 };
 
 // DELETE /api/admin/captains/:id  (unassigns their vehicles, then deletes the account)
 exports.deleteCaptain = async (req, res) => {
   const user = await findCaptain(req.params.id);
+  const snapshot = { id: String(user._id), name: user.name, phone: user.phone, email: user.email || null, role: user.role };
   await Vehicle.updateMany({ captain: user._id }, { $set: { captain: null } });
   await user.deleteOne();
+  audit.recordFromReq(req, {
+    category: 'admin',
+    action: 'admin.captain_deleted',
+    severity: 'warn',
+    target: { type: 'user', id: snapshot.id, label: `${snapshot.name} (${snapshot.phone})` },
+    message: `Captain ${snapshot.name} (${snapshot.phone}) deleted (snapshot preserved in audit log)`,
+    changes: { before: snapshot }
+  });
+  realtime.emitSync({ event: 'sync:fleet_updated', captainId: snapshot.id, payload: { action: 'captain_deleted' } });
   res.json({ ok: true, deleted: user.phone });
 };
 
 
 /* ---------------- Customers & User Bookings ---------------- */
 
-// GET /api/admin/customers
+// GET /api/admin/customers?role=&search=
 exports.listCustomers = async (req, res) => {
-  const users = await User.find().sort({ createdAt: -1 });
+  const roleFilter = req.query && req.query.role ? req.query.role : null;
+  const search = req.query && req.query.search ? req.query.search.trim().toLowerCase() : '';
+
+  if (!isDbConnected()) {
+    let users = [...memUsers];
+    if (roleFilter) users = users.filter((u) => u.role === roleFilter);
+    const allBookings = Array.from(memBookings.values());
+    const customers = users.map((u) => {
+      const userBookings = allBookings.filter((b) => b.user && String(b.user._id || b.user) === String(u._id));
+      const logCount = memAuditLogs.filter((l) => String(l.actor?.userId) === String(u._id) || String(l.target?.id) === String(u._id)).length;
+      return {
+        id: u._id,
+        name: u.name,
+        phone: u.phone || '—',
+        email: u.email || '—',
+        gender: u.gender || '',
+        role: u.role,
+        createdAt: u.createdAt || null,
+        lastLoginAt: u.lastLoginAt || null,
+        loginCount: u.loginCount || 0,
+        logCount,
+        totalBookings: userBookings.length,
+        totalSpent: userBookings.reduce((sum, b) => sum + ((b.price && b.price.total) || 0), 0),
+        totalBags: userBookings.reduce((sum, b) => sum + (b.bags || 1), 0),
+        bookings: userBookings.map(svc.staffView)
+      };
+    });
+    return res.json({ customers });
+  }
+
+  const userQuery = roleFilter ? { role: roleFilter } : {};
+  if (search) {
+    const rx = new RegExp(escapeRegExp(search), 'i');
+    userQuery.$or = [{ name: rx }, { phone: rx }, { email: rx }];
+  }
+
+  const users = await User.find(userQuery).sort({ createdAt: -1 });
   const userIds = users.map((u) => u._id);
-  const bookings = await Booking.find({ user: { $in: userIds } })
-    .populate('user', 'name phone email')
-    .populate('vehicle', 'code type captain')
-    .populate('locker', 'label')
-    .sort({ createdAt: -1 });
+  const userIdStrings = userIds.map((id) => String(id));
+
+  const [bookings, logCountsAgg] = await Promise.all([
+    Booking.find({ user: { $in: userIds } })
+      .select('+handoverAttempts')
+      .populate('user', 'name phone email')
+      .populate('vehicle', 'code type captain')
+      .populate('locker', 'label')
+      .sort({ createdAt: -1 }),
+    AuditLog.aggregate([
+      { $match: { 'actor.userId': { $in: userIdStrings } } },
+      { $group: { _id: '$actor.userId', n: { $sum: 1 }, lastAt: { $max: '$occurredAt' } } }
+    ])
+  ]);
+
+  const logMetaByUser = Object.fromEntries(logCountsAgg.map((x) => [x._id, { count: x.n, lastAt: x.lastAt }]));
 
   const customers = users.map((u) => {
     const userBookings = bookings.filter((b) => b.user && String(b.user._id || b.user) === String(u._id));
     const totalSpent = userBookings.reduce((sum, b) => sum + ((b.price && b.price.total) || 0), 0);
     const totalBags = userBookings.reduce((sum, b) => sum + (b.bags || 1), 0);
+    const lm = logMetaByUser[String(u._id)] || { count: 0, lastAt: null };
 
     return {
       id: u._id,
       name: u.name,
-      phone: u.phone,
+      phone: u.phone || '—',
       email: u.email || '—',
+      gender: u.gender || '',
       role: u.role,
       createdAt: u.createdAt,
+      updatedAt: u.updatedAt,
+      lastLoginAt: u.lastLoginAt || null,
+      lastSeenAt: lm.lastAt || u.lastSeenAt || null,
+      loginCount: u.loginCount || 0,
+      logCount: lm.count,
       totalBookings: userBookings.length,
       totalSpent,
       totalBags,
@@ -299,4 +774,75 @@ exports.listCustomers = async (req, res) => {
   });
 
   res.json({ customers });
+};
+
+// GET /api/admin/customers/:id/logs?page=&limit=
+exports.getCustomerLogs = async (req, res) => {
+  const uid = req.params.id;
+  const page = Math.max(1, parseInt(req.query.page || '1', 10));
+  const limit = Math.min(300, Math.max(1, parseInt(req.query.limit || '100', 10)));
+
+  let user;
+  let bookings = [];
+  if (!isDbConnected()) {
+    user = memUsers.find((u) => String(u._id) === String(uid));
+    if (!user) throw new AppError(404, 'User not found.', 'USER_NOT_FOUND');
+    bookings = Array.from(memBookings.values()).filter((b) => b.user && String(b.user._id || b.user) === String(uid));
+  } else {
+    user = await User.findById(uid);
+    if (!user) throw new AppError(404, 'User not found.', 'USER_NOT_FOUND');
+    bookings = await Booking.find({ user: user._id })
+      .select('+handoverAttempts')
+      .populate('user', 'name phone email')
+      .populate('vehicle', 'code type captain')
+      .populate('locker', 'label')
+      .sort({ createdAt: -1 });
+  }
+
+  const auditData = await audit.getUserAudit(uid, { page, limit });
+  res.json({
+    customer: {
+      id: user._id,
+      name: user.name,
+      phone: user.phone || '—',
+      email: user.email || '—',
+      gender: user.gender || '',
+      role: user.role,
+      createdAt: user.createdAt || null,
+      lastLoginAt: user.lastLoginAt || null,
+      loginCount: user.loginCount || 0
+    },
+    bookings: bookings.map(svc.staffView),
+    totalLogs: auditData.total,
+    logs: auditData.logs
+  });
+};
+
+/* ---------------- Full Audit & Telemetry Logs ---------------- */
+
+// GET /api/admin/logs
+exports.listLogs = async (req, res) => {
+  const result = await audit.queryLogs(req.query);
+  res.json(result);
+};
+
+// GET /api/admin/logs/summary
+exports.logSummary = async (req, res) => {
+  const summary = await audit.getSummary();
+  res.json(summary);
+};
+
+// GET /api/admin/logs/export?format=csv|json&...
+exports.exportLogs = async (req, res) => {
+  const format = req.query.format === 'csv' ? 'csv' : 'json';
+  const exported = await audit.exportLogs(req.query, format);
+  audit.recordFromReq(req, {
+    category: 'admin',
+    action: 'admin.logs_exported',
+    message: `Admin exported ${exported.count} audit logs as ${format.toUpperCase()}`,
+    metadata: { format, count: exported.count, filters: req.query }
+  });
+  res.setHeader('Content-Type', exported.contentType);
+  res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
+  res.send(exported.body);
 };
