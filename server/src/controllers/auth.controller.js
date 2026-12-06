@@ -57,6 +57,12 @@ exports.signup = async (req, res) => {
     throw new AppError(409, 'An account with this email already exists. Please log in.', 'EMAIL_EXISTS');
   }
 
+  // A mobile number belongs to one account. Admin/captain numbers (created with make-admin or by the
+  // admin team) must not get a second "customer" account here; they sign in with mobile OTP instead.
+  if (phone && (await findUserByPhone(phone, User))) {
+    throw new AppError(409, 'This mobile number is already registered. Use "Sign in with mobile OTP" instead.', 'PHONE_EXISTS');
+  }
+
   // Create new user (MongoDB if connected, otherwise in-memory fallback)
   const user = await createUser({
     name: name ? name.trim() : DEFAULT_NAME,
@@ -185,6 +191,13 @@ exports.verifyOtp = async (req, res) => {
 
   const demoStaff = !env.isProd ? DEMO_STAFF_BY_PHONE[phone] : null;
   let user = await findUserByPhone(phone, User);
+  // If an older signup left a duplicate customer account on an admin/captain number, use the staff account
+  if (user && user.role === 'customer' && isDbConnected()) {
+    try {
+      const staff = await User.findOne({ phone, role: { $in: ['admin', 'captain'] } });
+      if (staff) user = staff;
+    } catch (e) { /* keep the account already found */ }
+  }
   let isNew = false;
   if (!user) {
     user = await createUser({

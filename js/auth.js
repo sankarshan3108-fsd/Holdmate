@@ -19,10 +19,89 @@
   }
 
   function portalForUser(user) {
-    if (explicitRedirectUrl) return explicitRedirectUrl;
+    // Staff numbers always open their own portal (same as the main branch): admin -> admin dashboard
     if (user && user.role === 'admin') return '/admin.html';
     if (user && user.role === 'captain') return '/captain.html';
+    if (explicitRedirectUrl) return explicitRedirectUrl;
     return '/dashboard.html';
+  }
+
+  /* Sign in with mobile OTP (as on the main branch). Admin and captain accounts are created by phone
+     number only (no password), so this is how they sign in; their role comes from the number. */
+  function setupOtpSignIn(formLogin) {
+    if (!formLogin || formLogin.querySelector('.hm-otp-login')) return;
+    const box = document.createElement('div');
+    box.className = 'hm-otp-login';
+    box.innerHTML = `
+      <p class="auth-switch-text" style="margin:14px 0 0">
+        Admin, captain or no password? <a href="#" data-otp-toggle>Sign in with mobile OTP</a>
+      </p>
+      <div data-otp-panel hidden style="margin-top:12px">
+        <div class="field">
+          <label for="otp-l-phone">Mobile number</label>
+          <div class="field__row"><input type="tel" id="otp-l-phone" inputmode="numeric" autocomplete="tel" placeholder="98765 43210" /></div>
+        </div>
+        <div class="field" data-otp-code-row hidden>
+          <label for="otp-l-code">6-digit code sent by SMS</label>
+          <div class="field__row"><input type="text" id="otp-l-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" /></div>
+        </div>
+        <div class="auth-err" data-otp-err hidden role="alert"></div>
+        <button type="button" class="btn btn--primary btn--block" data-otp-send><span>Send code</span></button>
+        <button type="button" class="btn btn--primary btn--block" data-otp-verify hidden><span>Verify &amp; sign in &rarr;</span></button>
+      </div>`;
+    const switchText = formLogin.querySelector('.auth-switch-text');
+    formLogin.insertBefore(box, switchText || null);
+
+    const panel = box.querySelector('[data-otp-panel]');
+    const phoneEl = box.querySelector('#otp-l-phone');
+    const codeRow = box.querySelector('[data-otp-code-row]');
+    const codeEl = box.querySelector('#otp-l-code');
+    const errEl = box.querySelector('[data-otp-err]');
+    const sendBtn = box.querySelector('[data-otp-send]');
+    const verifyBtn = box.querySelector('[data-otp-verify]');
+    const showErr = (msg) => { errEl.textContent = msg || ''; errEl.hidden = !msg; };
+
+    box.querySelector('[data-otp-toggle]').addEventListener('click', (e) => {
+      e.preventDefault();
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) phoneEl.focus();
+    });
+
+    sendBtn.addEventListener('click', async () => {
+      showErr('');
+      const phone = phoneEl.value.trim();
+      if (!phone) return showErr('Please enter your mobile number.');
+      sendBtn.disabled = true;
+      try {
+        await HM.auth.requestOtp(phone);
+        codeRow.hidden = false;
+        verifyBtn.hidden = false;
+        sendBtn.querySelector('span').textContent = 'Resend code';
+        codeEl.focus();
+        if (HM.toast) HM.toast('Code sent to ' + phone, 'ok', 2500);
+      } catch (err) {
+        showErr(err.message || 'Could not send the code. Please try again.');
+      } finally {
+        sendBtn.disabled = false;
+      }
+    });
+
+    verifyBtn.addEventListener('click', async () => {
+      showErr('');
+      const phone = phoneEl.value.trim();
+      const otp = codeEl.value.trim();
+      if (!/^\d{6}$/.test(otp)) return showErr('Enter the 6-digit code.');
+      verifyBtn.disabled = true;
+      try {
+        const user = await HM.auth.verifyOtp(phone, otp);
+        if (HM.toast) HM.toast('Welcome, ' + (user.name || 'traveler') + '!', 'ok', 2000);
+        setTimeout(() => { window.location.href = portalForUser(user); }, 400);
+      } catch (err) {
+        showErr(err.message || 'Invalid code. Please try again.');
+      } finally {
+        verifyBtn.disabled = false;
+      }
+    });
   }
 
   function getQueryParam(key) {
@@ -214,6 +293,7 @@
 
     // 8. Sign In Form Submission
     const formLogin = document.getElementById('auth-form-login');
+    setupOtpSignIn(formLogin);
     if (formLogin) {
       formLogin.addEventListener('submit', async (e) => {
         e.preventDefault();
