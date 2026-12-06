@@ -76,8 +76,10 @@ app.use('/api', notFound);
 /* ---------- Frontend (only these folders are public; server/ and .env are never served) ---------- */
 const ROOT = path.resolve(__dirname, '..', '..');
 const staticOpts = { maxAge: env.isProd ? '1d' : 0, index: false, dotfiles: 'ignore' };
-app.use('/css', express.static(path.join(ROOT, 'css'), staticOpts));
-app.use('/js', express.static(path.join(ROOT, 'js'), staticOpts));
+// CSS/JS: browsers re-check on every visit (ETag, a quick 304 when unchanged) so a deploy shows up at once
+const codeOpts = { ...staticOpts, maxAge: 0 };
+app.use('/css', express.static(path.join(ROOT, 'css'), codeOpts));
+app.use('/js', express.static(path.join(ROOT, 'js'), codeOpts));
 app.use('/assets', express.static(path.join(ROOT, 'assets'), staticOpts));
 app.use('/uploads/seals', requireAuth, express.static(path.resolve(__dirname, '..', 'uploads', 'seals'), staticOpts));
 app.use('/uploads', requireAuth, express.static(path.join(ROOT, 'uploads'), staticOpts));
