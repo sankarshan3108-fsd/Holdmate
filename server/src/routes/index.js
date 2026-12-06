@@ -158,7 +158,7 @@ router.get('/bookings', requireAuth, validate({ query: z.object({}).passthrough(
 router.get('/bookings/me/insights', requireAuth, validate({ query: empty }), a(bookings.myInsights));
 router.post('/bookings/group', requireAuth, validate({ body: groupBookingBody }), a(bookings.createGroupBooking));
 router.get('/bookings/group/:groupId', requireAuth, validate({ params: z.object({ groupId: z.string().trim().min(4).max(32) }) }), a(bookings.getGroupBooking));
-router.get('/bookings/:id', requireAuth, validate({ params: s.bookingIdParam }), a(bookings.getMine));
+router.get('/bookings/:id', requireAuth, validate({ params: s.trackRefParam }), a(bookings.getMine));
 router.patch('/bookings/:id', requireAuth, validate({ params: s.bookingIdParam, body: modifyBookingBody }), a(bookings.modifyMine));
 router.get('/bookings/:id/receipt', requireAuth, validate({ params: s.bookingIdParam }), a(payment.receipt));
 router.get('/bookings/:id/whatsapp', requireAuth, validate({ params: s.bookingIdParam }), a(bookings.getWhatsApp));
@@ -189,7 +189,7 @@ router.post('/payments/razorpay/verify', requireAuth, validate({ body: verifyRaz
 router.post('/payments/razorpay/webhook', a(payment.webhook));
 
 /* ---------- Public tracking ---------- */
-router.get('/track/:bookingId', validate({ params: s.bookingIdParamAlt }), a(pub.track));
+router.get('/track/:bookingId', validate({ params: s.trackRefParamAlt }), a(pub.track));
 
 /* ---------- Vehicles & live location ---------- */
 router.get('/vehicles', validate({ query: z.object({}).passthrough() }), a(vehicles.list));

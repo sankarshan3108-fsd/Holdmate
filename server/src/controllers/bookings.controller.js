@@ -264,15 +264,23 @@ exports.listMine = async (req, res) => {
   res.json({ bookings: bookings.map(svc.customerView) });
 };
 
-// GET /api/bookings/:id
+// GET /api/bookings/:id  (supports both Booking ID and E-Tag / sealNumber)
 exports.getMine = async (req, res) => {
+  const raw = String(req.params.id || '').trim().toUpperCase();
+  const clean = raw.replace(/^#/, '');
+  const withHash = '#' + clean;
   if (mongoose.connection.readyState !== 1) {
-    const b = memBookings.get(req.params.id);
-    if (!b || !isBookingOwnerOrStaff(b, req.user)) throw new AppError(404, `No booking ${req.params.id} found on your account.`, 'BOOKING_NOT_FOUND');
+    const b = memBookings.get(clean) || Array.from(memBookings.values()).find(
+      (x) => String(x.sealNumber || '').trim().toUpperCase().replace(/^#/, '') === clean
+    );
+    if (!b || !isBookingOwnerOrStaff(b, req.user)) throw new AppError(404, `No booking or E-Tag ${raw} found on your account.`, 'BOOKING_NOT_FOUND');
     return res.json({ booking: svc.customerView(b) });
   }
-  const booking = await populate(Booking.findOne({ bookingId: req.params.id, user: req.user._id }));
-  if (!booking) throw new AppError(404, `No booking ${req.params.id} found on your account.`, 'BOOKING_NOT_FOUND');
+  const booking = await populate(Booking.findOne({
+    user: req.user._id,
+    $or: [{ bookingId: clean }, { sealNumber: { $in: [clean, withHash] } }]
+  }));
+  if (!booking) throw new AppError(404, `No booking or E-Tag ${raw} found on your account.`, 'BOOKING_NOT_FOUND');
   res.json({ booking: svc.customerView(booking) });
 };
 

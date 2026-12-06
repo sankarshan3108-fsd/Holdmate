@@ -1199,39 +1199,40 @@
     const btnTrack = document.getElementById('btn-track-booking');
     if (btnTrack) {
       btnTrack.addEventListener('click', async () => {
-        const id = document.getElementById('track-id-input').value.trim();
+        const raw = document.getElementById('track-id-input').value.trim().toUpperCase().replace(/^#/, '');
         const box = document.getElementById('track-details-box');
-        if (!id || !box) return;
+        if (!raw || !box) return;
 
         try {
-          const res = await HM.api(`/bookings/${encodeURIComponent(id)}`);
+          const res = await HM.api(`/bookings/${encodeURIComponent(raw)}`);
           if (res && res.booking) {
             const b = res.booking;
+            const cap = b.vehicle && b.vehicle.captain && b.vehicle.captain.name
+              ? `${b.vehicle.captain.name}${b.vehicle.captain.phone ? ` (+91 ${b.vehicle.captain.phone})` : ''}`
+              : 'Assigned HoldMate Captain';
             box.hidden = false;
             box.innerHTML = `
-              <div style="background:rgba(11,73,198,0.25);border:1px solid var(--accent-cyan);padding:20px;border-radius:16px;">
+              <div style="background:rgba(16,185,129,0.12);border:1px solid var(--accent-cyan);padding:20px;border-radius:16px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
                   <div>
-                    <b style="font-size:1.15rem;color:var(--accent-cyan);font-family:'JetBrains Mono', monospace;">Booking ${b.code || b.bookingId}</b>
-                    <span style="margin-left:10px;font-size:0.8rem;background:rgba(34,197,94,0.2);color:#4ade80;border:1px solid rgba(34,197,94,0.4);padding:3px 10px;border-radius:999px;">🏷️ E-TAG ${b.sealNumber || '#HM-20417'} ACTIVE</span>
+                    <b style="font-size:1.15rem;color:var(--accent-cyan);font-family:'JetBrains Mono', monospace;">Booking ${escHtml(b.bookingId)}</b>
+                    <span style="margin-left:10px;font-size:0.8rem;background:rgba(34,197,94,0.2);color:#4ade80;border:1px solid rgba(34,197,94,0.4);padding:3px 10px;border-radius:999px;">🏷️ E-TAG ${escHtml(b.sealNumber || 'ACTIVE')}</span>
                   </div>
-                  <span class="pay-badge paid">${(b.status || 'active').replace('_', ' ').toUpperCase()}</span>
+                  <span class="pay-badge paid">${escHtml((b.status || 'active').replace(/_/g, ' ').toUpperCase())}</span>
                 </div>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:12px;font-size:0.9rem;margin-bottom:16px;">
-                  <div><span class="muted small">Vehicle:</span> <b>${b.vehicle ? b.vehicle.code : 'HM-01 (Electric Van)'}</b></div>
-                  <div><span class="muted small">Locker Compartment:</span> <b style="color:var(--accent-cyan);">${b.locker || 'B3 (Smart Locked)'}</b></div>
-                  <div><span class="muted small">Delivery Person:</span> <b>Capt. R. Kumar (+91 9000000002)</b></div>
-                  <div><span class="muted small">Speed &amp; Telemetry:</span> <b>28 km/h · GPS Active</b></div>
-                  <div><span class="muted small">Luggage Seal:</span> <b style="color:var(--accent-green);">Tamper Intact (0 Breaches)</b></div>
-                  <div><span class="muted small">Estimated Delivery:</span> <b style="color:var(--accent-gold);">~12 minutes</b></div>
+                  <div><span class="muted small">Vehicle:</span> <b>${escHtml(b.vehicle ? b.vehicle.code : 'Assigning')}</b></div>
+                  <div><span class="muted small">Locker Compartment:</span> <b style="color:var(--accent-cyan);">${escHtml(b.locker || '—')}</b></div>
+                  <div><span class="muted small">Delivery Person:</span> <b>${escHtml(cap)}</b></div>
+                  <div><span class="muted small">Route:</span> <b>${escHtml(b.pickup?.name || '')} → ${escHtml(b.drop?.name || '')}</b></div>
                 </div>
-                <button type="button" class="btn btn--sm" data-whatsapp-booking="${b.code || b.bookingId}" style="background:#22c55e;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:10px 18px;border:none;cursor:pointer;">
+                <button type="button" class="btn btn--sm" data-whatsapp-booking="${escHtml(b.bookingId)}" style="background:#22c55e;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:10px 18px;border:none;cursor:pointer;">
                   <span>📲 Send Live Coordinates &amp; Status to WhatsApp</span>
                 </button>
               </div>`;
           }
         } catch (e) {
-          HM.toast('Could not find active telemetry for ' + id, 'err');
+          HM.toast('Could not find booking or E-Tag ' + raw, 'err');
         }
       });
     }

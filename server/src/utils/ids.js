@@ -2,6 +2,7 @@ const crypto = require('crypto');
 
 const ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const BOOKING_ID_RE = /^HM-[A-Z0-9]{4,8}$/;
+const TRACK_REF_RE = /^#?HM-(?:SEAL-)?[A-Z0-9]{3,10}$/;
 
 /** n random digits (cryptographically secure), may start with any digit except when noLeadingZero. */
 function randomDigits(n, noLeadingZero = true) {
@@ -30,4 +31,4 @@ function lockerLabels(count) {
 /** Sort A1, A2 … B1 naturally. */
 const byLabel = (a, b) => (a.label[0] === b.label[0] ? parseInt(a.label.slice(1), 10) - parseInt(b.label.slice(1), 10) : a.label.localeCompare(b.label));
 
-module.exports = { BOOKING_ID_RE, randomDigits, randomCode, newBookingId, newSealNumber, lockerLabels, byLabel };
+module.exports = { BOOKING_ID_RE, TRACK_REF_RE, randomDigits, randomCode, newBookingId, newSealNumber, lockerLabels, byLabel };

@@ -30,13 +30,20 @@ exports.quote = (req, res) => {
   res.json({ quote });
 };
 
-// GET /api/track/:bookingId
+// GET /api/track/:bookingId  (supports both Booking ID e.g. HM-4821 and E-Tag / Seal e.g. #HM-99999)
 exports.track = async (req, res) => {
+  const raw = String(req.params.bookingId || '').trim().toUpperCase();
+  const clean = raw.replace(/^#/, '');
+  const withHash = '#' + clean;
+
   if (mongoose.connection.readyState !== 1) {
-    let b = memBookings.get(req.params.bookingId);
-    if (!b && req.params.bookingId === 'HM-4821') {
+    let b = memBookings.get(clean) || Array.from(memBookings.values()).find(
+      (x) => String(x.sealNumber || '').trim().toUpperCase().replace(/^#/, '') === clean
+    );
+    if (!b && (clean === 'HM-4821' || clean === 'HM-99999')) {
       b = {
         bookingId: 'HM-4821',
+        sealNumber: 'HM-99999',
         status: 'in_locker',
         serviceType: 'standard',
         pickup: { name: 'Coimbatore Junction', lat: 10.9994, lng: 76.9661 },
@@ -51,19 +58,21 @@ exports.track = async (req, res) => {
         locker: { label: 'B3' }
       };
     }
-    if (!b) throw new AppError(404, `No booking found with ID ${req.params.bookingId}.`, 'BOOKING_NOT_FOUND');
+    if (!b) throw new AppError(404, `No booking or E-Tag found matching ${raw}.`, 'BOOKING_NOT_FOUND');
     return res.json({ tracking: publicView(b) });
   }
-  const booking = await Booking.findOne({ bookingId: req.params.bookingId })
+  const booking = await Booking.findOne({
+    $or: [{ bookingId: clean }, { sealNumber: { $in: [clean, withHash] } }]
+  })
     .populate('vehicle', 'code type currentLocation speed heading lastSeenAt')
     .populate('locker', 'label');
-  if (!booking) throw new AppError(404, `No booking found with ID ${req.params.bookingId}.`, 'BOOKING_NOT_FOUND');
+  if (!booking) throw new AppError(404, `No booking or E-Tag found matching ${raw}.`, 'BOOKING_NOT_FOUND');
   audit.recordFromReq(req, {
     category: 'gps',
     action: 'tracking.lookup',
     bookingId: booking.bookingId,
     target: { type: 'booking', id: booking.bookingId },
-    message: `Live tracking checked for ${booking.bookingId} (${booking.status})`
+    message: `Live tracking checked for ${booking.bookingId} via "${raw}" (${booking.status})`
   });
   res.json({ tracking: publicView(booking) });
 };

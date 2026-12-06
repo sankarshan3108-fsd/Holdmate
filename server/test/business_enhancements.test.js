@@ -21,6 +21,7 @@ const paymentCtrl = require('../src/controllers/payment.controller');
 const captainCtrl = require('../src/controllers/captain.controller');
 const growthCtrl = require('../src/controllers/growth.controller');
 const adminCtrl = require('../src/controllers/admin.controller');
+const pubCtrl = require('../src/controllers/public.controller');
 const { seedBlockedReason } = require('../src/utils/guards');
 const notifySvc = require('../src/services/notify.service');
 
@@ -261,6 +262,42 @@ test('P0 Security, Guards & Green Emails: ownership checks, seed prod wipe guard
     () => bookingsCtrl.getWhatsApp({ user: intruder, params: { id: bookingId } }, mockRes()),
     { code: 'FORBIDDEN' }
   );
+});
+
+test('E-Tag tracking resolves both public /api/track/:id and authenticated getMine using #HM-XXXXX or HM-XXXXX', async (t) => {
+  const owner = makeCustomer({ phone: '9444455555' });
+  const bookingId = 'HM-ETAG01';
+  const sealNumber = '#HM-71234';
+  memBookings.set(bookingId, {
+    _id: new mongoose.Types.ObjectId(),
+    bookingId,
+    sealNumber,
+    user: { _id: owner._id, phone: owner.phone, name: owner.name },
+    serviceType: 'standard',
+    pickup: { name: 'RS Puram', lat: 11.0089, lng: 76.95 },
+    drop: { name: 'Coimbatore Junction', lat: 10.9965, lng: 76.9667 },
+    pickupTime: new Date(Date.now() + 3600000),
+    holdHours: 4,
+    price: { total: 150 },
+    vehicle: { _id: 'veh_01', code: 'HM-01', type: 'van' },
+    locker: { label: 'B1' },
+    status: 'in_locker',
+    payment: { status: 'pending' },
+    statusHistory: []
+  });
+  t.after(() => memBookings.delete(bookingId));
+
+  for (const queryRef of ['#HM-71234', 'HM-71234', '#HM-99999']) {
+    const pubRes = mockRes();
+    await pubCtrl.track({ params: { bookingId: queryRef } }, pubRes);
+    assert.equal(pubRes.statusCode, 200);
+    assert.equal(pubRes.body.tracking.bookingId, queryRef === '#HM-99999' ? 'HM-4821' : bookingId);
+  }
+
+  const mineRes = mockRes();
+  await bookingsCtrl.getMine({ user: owner, params: { id: '#HM-71234' } }, mineRes);
+  assert.equal(mineRes.body.booking.bookingId, bookingId);
+  assert.equal(mineRes.body.booking.sealNumber, sealNumber);
 });
 
 test('Pillar 2, 3, 8 & 9: QR handover credits loyalty points, review prevents duplicates & admin moderation updates trust summary', async (t) => {

@@ -1058,9 +1058,9 @@
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const id = input.value.trim().toUpperCase();
+      const id = input.value.trim().toUpperCase().replace(/^#/, '');
       if (!id) {
-        HM.toast('Enter a booking ID like HM-4821', 'err');
+        HM.toast('Enter a Booking ID or E-Tag (e.g. HM-4821 or #HM-99999)', 'err');
         input.focus();
         return;
       }
@@ -1073,7 +1073,10 @@
         const etaStr = tr.eta ? (tr.eta.minutes === 0 ? 'Arrived' : `~${tr.eta.minutes} min (${tr.eta.distanceKm} km)`) : 'Completed';
         out.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-            <b class="mono" style="font-size:1.1rem;">${escHtml(tr.bookingId)}</b>
+            <div>
+              <b class="mono" style="font-size:1.1rem;">${escHtml(tr.bookingId)}</b>
+              ${tr.sealNumber ? `<span class="mono small" style="margin-left:8px;color:var(--sky);font-weight:700;">🏷️ ${escHtml(tr.sealNumber)}</span>` : ''}
+            </div>
             <span style="padding:3px 10px;border-radius:999px;font-size:0.75rem;font-weight:800;text-transform:uppercase;background:var(--light);color:var(--sky);">${escHtml(String(tr.status).replace(/_/g, ' '))}</span>
           </div>
           <div class="small"><b>Route:</b> ${escHtml(tr.pickup?.name)} → ${escHtml(tr.drop?.name)}</div>

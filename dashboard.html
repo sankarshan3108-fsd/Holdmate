@@ -1512,8 +1512,8 @@
             <div class="panel-card" style="background:var(--bg-input);border:1px solid var(--border-card);border-radius:18px;padding:22px;">
               <h3 class="panel-card__title" style="margin-bottom:8px;"><svg class="ic" style="color:var(--brand-neon);margin-right:8px;"><use href="#i-van"/></svg>Track a booking</h3>
               <form class="track-form" id="track-form" style="display:flex;gap:8px;margin-bottom:10px;" novalidate>
-                <label for="track-id" class="sr-only">Booking ID</label>
-                <input id="track-id" class="mono" placeholder="HM-4821" autocomplete="off" spellcheck="false" maxlength="12" style="flex:1;padding:10px 14px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-canvas);color:var(--text-main);font-family:'JetBrains Mono',monospace;" />
+                <label for="track-id" class="sr-only">Booking ID or E-Tag</label>
+                <input id="track-id" class="mono" placeholder="HM-4821 or #HM-99999" autocomplete="off" spellcheck="false" maxlength="20" style="flex:1;padding:10px 14px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-canvas);color:var(--text-main);font-family:'JetBrains Mono',monospace;" />
                 <button type="submit" class="btn btn--primary btn--sm"><span>Track</span></button>
               </form>
               <p class="field-error" id="track-error" aria-live="polite" style="margin:0;font-size:0.82rem;color:var(--err);"></p>

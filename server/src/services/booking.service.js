@@ -260,6 +260,7 @@ function publicView(b) {
     pickupTime: b.pickupTime,
     vehicle: b.vehicle && b.vehicle._id ? { ...vehicleRef(b.vehicle), location: vehicleLocation(b.vehicle) } : null,
     locker: lockerLabel(b.locker),
+    sealNumber: b.sealNumber || null,
     eta: eta(b, b.vehicle && b.vehicle._id ? b.vehicle : null)
   };
 }

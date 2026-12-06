@@ -478,9 +478,9 @@
   let lastPan = 0;
 
   function normaliseId(v) {
-    let s = String(v || '').trim().toUpperCase().replace(/\s+/g, '');
+    let s = String(v || '').trim().toUpperCase().replace(/\s+/g, '').replace(/^#/, '');
     if (/^[A-Z0-9]{4,8}$/.test(s)) s = `HM-${s}`;
-    else if (/^HM[A-Z0-9]{4,8}$/.test(s)) s = `HM-${s.slice(2)}`;
+    else if (/^HM[A-Z0-9]{3,10}$/.test(s)) s = `HM-${s.slice(2)}`;
     return s;
   }
 
@@ -516,23 +516,24 @@
   }
 
   async function track(rawId) {
-    const id = normaliseId(rawId);
-    trackInput.value = id;
+    const clean = normaliseId(rawId);
+    trackInput.value = clean;
     trackErr.textContent = '';
-    if (!/^HM-[A-Z0-9]{4,8}$/.test(id)) { trackErr.textContent = 'Booking IDs look like HM-4821 or HM-9K4P2X. Try the demo ID HM-4821.'; trackInput.focus(); return; }
+    if (!/^HM-(?:SEAL-)?[A-Z0-9]{3,10}$/.test(clean)) { trackErr.textContent = 'Enter a Booking ID (HM-4821) or E-Tag (#HM-99999).'; trackInput.focus(); return; }
 
     let data;
     try {
-      data = (await HM.api(`/track/${id}`, { silent: true })).tracking;
+      data = (await HM.api(`/track/${encodeURIComponent(clean)}`, { silent: true })).tracking;
     } catch (e) {
-      trackErr.textContent = e.status === 404 ? `No booking found with ID ${id}. Try the demo ID HM-4821.` : e.message;
+      trackErr.textContent = e.status === 404 ? `No booking or E-Tag found matching ${clean}. Try HM-4821.` : e.message;
       return;
     }
 
+    const id = data.bookingId || clean;
     stopTracking();
     current = { id, data, mode: null };
     ui.box.hidden = false;
-    ui.id.textContent = id;
+    ui.id.textContent = data.sealNumber ? `${id} · ${data.sealNumber}` : id;
     const veh = data.vehicle ? `${HM.VEHICLE_NAMES[data.vehicle.type] || ''} ${data.vehicle.code}${data.locker ? ' · locker ' + data.locker : ''}` : 'Vehicle not assigned yet';
     ui.route.textContent = `${data.pickup.name} → ${data.drop.name} · ${veh}`;
     ui.bar.style.transform = 'scaleX(0)';
@@ -835,7 +836,7 @@
     pollTimer = setInterval(async () => {
       if (!current || current.id !== id || (socket && socket.connected) || document.hidden) return;
       try {
-        const d = (await HM.api(`/track/${id}`, { silent: true })).tracking;
+        const d = (await HM.api(`/track/${encodeURIComponent(id)}`, { silent: true })).tracking;
         if (!current || current.id !== id) return;
         onBookingStatus({ bookingId: id, status: d.status, statusHistory: d.statusHistory });
         const loc = d.vehicle && d.vehicle.location;
