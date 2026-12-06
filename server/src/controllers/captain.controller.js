@@ -9,6 +9,7 @@ const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const notif = require('../services/notification.service');
 const { saveSealPhoto } = require('../services/upload.service');
+const { recordLog } = require('../services/log.service');
 
 const MAX_HANDOVER_ATTEMPTS = 5;
 
@@ -83,6 +84,14 @@ exports.updateStatus = async (req, res) => {
   await booking.save();
   await svc.syncLocker(booking);
   broadcastStatus(booking);
+  await recordLog({
+    category: 'booking',
+    action: 'status_updated',
+    bookingId: booking.bookingId,
+    phone: booking.user && booking.user.phone,
+    actor: req.user,
+    summary: `Captain updated ${booking.bookingId} status to "${status}"`
+  });
   notif.notifyStatusUpdate(booking, status).catch(() => {});
   res.json({ booking: { ...svc.staffView(booking), nextStatus: svc.NEXT_STATUS[booking.status] || null } });
 };
@@ -100,12 +109,29 @@ exports.handover = async (req, res) => {
     booking.handoverAttempts += 1;
     await booking.save();
     const left = MAX_HANDOVER_ATTEMPTS - booking.handoverAttempts;
+    await recordLog({
+      category: 'handover',
+      level: left <= 0 ? 'error' : 'warn',
+      action: 'handover_failed',
+      bookingId: booking.bookingId,
+      phone: booking.user && booking.user.phone,
+      actor: req.user,
+      summary: `Wrong handover OTP entered for ${booking.bookingId} (${booking.handoverAttempts}/${MAX_HANDOVER_ATTEMPTS} attempts)`
+    });
     throw new AppError(400, `Incorrect OTP. Do not hand over the bags. ${left} attempt${left === 1 ? '' : 's'} left.`, 'OTP_INVALID');
   }
   svc.pushStatus(booking, 'delivered', req.user._id);
   await booking.save();
   await svc.releaseLocker(booking.locker, booking._id);
   broadcastStatus(booking);
+  await recordLog({
+    category: 'handover',
+    action: 'handover_verified',
+    bookingId: booking.bookingId,
+    phone: booking.user && booking.user.phone,
+    actor: req.user,
+    summary: `Handover OTP verified and luggage released for ${booking.bookingId}`
+  });
   notif.notifyStatusUpdate(booking, 'delivered').catch(() => {});
   res.json({ ok: true, message: 'OTP verified. Hand over the bags.', booking: svc.staffView(booking) });
 };
@@ -122,5 +148,13 @@ exports.uploadPhoto = async (req, res) => {
   const saved = await saveSealPhoto(req.body, booking.bookingId);
   booking.photos = [...(booking.photos || []), saved.url];
   await booking.save();
+  await recordLog({
+    category: 'booking',
+    action: 'seal_photo_uploaded',
+    bookingId: booking.bookingId,
+    actor: req.user,
+    summary: `Seal photo uploaded for ${booking.bookingId} (${saved.storage})`,
+    meta: { url: saved.url, storage: saved.storage }
+  });
   res.status(201).json({ ok: true, url: saved.url, storage: saved.storage, photos: booking.photos });
 };

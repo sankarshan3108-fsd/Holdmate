@@ -274,6 +274,23 @@ router.delete('/admin/captains/:id', ...adminOnly, validate({ params: objectIdPa
 /* ---------- Customers & User Bookings Directory ---------- */
 router.get('/admin/customers', ...adminOnly, validate({ query: empty }), a(admin.listCustomers));
 
+/* ---------- Activity & WhatsApp Logs ---------- */
+router.get(
+  '/admin/logs',
+  ...adminOnly,
+  validate({
+    query: z.object({
+      category: z.enum(['whatsapp', 'booking', 'payment', 'handover', 'fleet', 'auth', 'system']).optional(),
+      level: z.enum(['info', 'warn', 'error']).optional(),
+      bookingId: z.string().trim().max(24).optional(),
+      q: z.string().trim().max(120).optional(),
+      page: z.coerce.number().int().min(1).default(1),
+      limit: z.coerce.number().int().min(1).max(200).default(50)
+    }).strict()
+  }),
+  a(admin.listLogs)
+);
+
 /* ---------- Partner enquiries ---------- */
 router.post(
   '/partners',

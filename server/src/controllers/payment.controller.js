@@ -11,6 +11,7 @@ const AppError = require('../utils/AppError');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const razorpay = require('../services/razorpay.service');
+const { recordLog } = require('../services/log.service');
 
 const populate = (q) => q.populate('vehicle', 'code type').populate('locker', 'label');
 
@@ -108,6 +109,16 @@ exports.createOrder = async (req, res) => {
   };
   if (!isMem && typeof booking.save === 'function') await booking.save();
 
+  await recordLog({
+    category: 'payment',
+    action: 'order_created',
+    bookingId: booking.bookingId,
+    phone: req.user && req.user.phone,
+    actor: req.user,
+    summary: `Payment order ${order.id} created for ${booking.bookingId} (₹${Math.round(amountPaise / 100)}, ${liveConfigured ? 'razorpay' : 'simulated'})`,
+    meta: { orderId: order.id, amountPaise, provider: liveConfigured ? 'razorpay' : 'simulated' }
+  });
+
   res.json({
     ok: true,
     orderId: order.id,
@@ -189,6 +200,16 @@ exports.verifyPayment = async (req, res) => {
     payment: paymentView
   });
 
+  await recordLog({
+    category: 'payment',
+    action: 'payment_verified',
+    bookingId: booking.bookingId,
+    phone: req.user && req.user.phone,
+    actor: req.user,
+    summary: `Payment ₹${Math.round(verifiedAmount / 100)} verified for ${booking.bookingId} via ${verifiedMethod} (${liveConfigured ? 'razorpay' : 'simulated'})`,
+    meta: { orderId, paymentId: resolvedPaymentId, method: verifiedMethod, amountPaise: verifiedAmount }
+  });
+
   res.json({
     ok: true,
     message: 'Payment received successfully.',
@@ -252,6 +273,14 @@ exports.webhook = async (req, res) => {
       }
     }
   }
+
+  await recordLog({
+    category: 'payment',
+    level: event === 'payment.failed' ? 'warn' : 'info',
+    action: `webhook_${event || 'unknown'}`,
+    summary: `Razorpay webhook "${event || 'unknown'}" processed`,
+    meta: { event }
+  });
 
   res.json({ ok: true });
 };

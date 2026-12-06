@@ -10,6 +10,7 @@ const { DEFAULT_LOCKERS } = require('../config/pricing');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const { findVehicle } = require('./vehicles.controller');
+const { recordLog, listLogs } = require('../services/log.service');
 
 const populate = (q) => q.populate('user', 'name phone').populate('vehicle', 'code type captain').populate('locker', 'label');
 
@@ -117,6 +118,13 @@ exports.assign = async (req, res) => {
 
   const full = await populate(Booking.findById(booking._id).select('+handoverAttempts'));
   realtime.emitToBooking(booking.bookingId, 'booking:assigned', { bookingId: booking.bookingId, vehicle: vehicle.code, locker: claim.locker.label });
+  await recordLog({
+    category: 'fleet',
+    action: 'booking_reassigned',
+    bookingId: booking.bookingId,
+    actor: req.user,
+    summary: `Reassigned ${booking.bookingId} to ${vehicle.code} (Locker ${claim.locker.label})`
+  });
   res.json({ booking: svc.staffView(full) });
 };
 
@@ -134,6 +142,13 @@ exports.unlockHandover = async (req, res) => {
     booking.otpHash = await bcrypt.hash(handoverOtp, 10);
   }
   await booking.save();
+  await recordLog({
+    category: 'handover',
+    action: 'handover_unlocked',
+    bookingId: booking.bookingId,
+    actor: req.user,
+    summary: `Admin unlocked handover attempts for ${booking.bookingId}${handoverOtp ? ' and regenerated OTP' : ''}`
+  });
   res.json({
     ok: true,
     ...(handoverOtp ? { handoverOtp } : {}),
@@ -184,6 +199,12 @@ exports.createVehicle = async (req, res) => {
     captain: await assertCaptain(captainId)
   });
   await createLockers(vehicle);
+  await recordLog({
+    category: 'fleet',
+    action: 'vehicle_created',
+    actor: req.user,
+    summary: `Vehicle ${vehicle.code} (${vehicle.type}, ${vehicle.lockerCount} lockers) registered`
+  });
   res.status(201).json({ vehicle: vehicleAdminView(await vehicle.populate('captain', 'name phone'), { free: vehicle.lockerCount }) });
 };
 
@@ -207,6 +228,12 @@ exports.updateVehicle = async (req, res) => {
     { $group: { _id: '$status', n: { $sum: 1 } } }
   ]);
   const lockerStats = Object.fromEntries(counts.map((c) => [c._id, c.n]));
+  await recordLog({
+    category: 'fleet',
+    action: 'vehicle_updated',
+    actor: req.user,
+    summary: `Vehicle ${vehicle.code} updated (status: ${vehicle.status}, lockers: ${vehicle.lockerCount})`
+  });
   res.json({ vehicle: vehicleAdminView(await vehicle.populate('captain', 'name phone'), lockerStats) });
 };
 
@@ -217,6 +244,13 @@ exports.deleteVehicle = async (req, res) => {
   if (active) throw new AppError(409, `${vehicle.code} still has ${active} active booking(s). Reassign them first.`, 'VEHICLE_BUSY');
   await Locker.deleteMany({ vehicle: vehicle._id });
   await vehicle.deleteOne();
+  await recordLog({
+    category: 'fleet',
+    level: 'warn',
+    action: 'vehicle_deleted',
+    actor: req.user,
+    summary: `Vehicle ${vehicle.code} removed from fleet`
+  });
   res.json({ ok: true, deleted: vehicle.code });
 };
 
@@ -240,6 +274,13 @@ exports.createCaptain = async (req, res) => {
   if (user && user.role !== 'customer') throw new AppError(409, `This phone already belongs to a ${user.role}.`, 'DUPLICATE');
   if (user) { user.role = 'captain'; user.name = name; await user.save(); }
   else user = await User.create({ name, phone, role: 'captain' });
+  await recordLog({
+    category: 'fleet',
+    action: 'captain_created',
+    phone,
+    actor: req.user,
+    summary: `Captain registered: ${user.name} (+91 ${user.phone})`
+  });
   res.status(201).json({ captain: captainView(user) });
 };
 
@@ -255,6 +296,13 @@ exports.updateCaptain = async (req, res) => {
   if (req.body.name) user.name = req.body.name;
   if (req.body.phone) user.phone = req.body.phone;
   await user.save();
+  await recordLog({
+    category: 'fleet',
+    action: 'captain_updated',
+    phone: user.phone,
+    actor: req.user,
+    summary: `Captain updated: ${user.name} (+91 ${user.phone})`
+  });
   res.json({ captain: captainView(user) });
 };
 
@@ -263,6 +311,14 @@ exports.deleteCaptain = async (req, res) => {
   const user = await findCaptain(req.params.id);
   await Vehicle.updateMany({ captain: user._id }, { $set: { captain: null } });
   await user.deleteOne();
+  await recordLog({
+    category: 'fleet',
+    level: 'warn',
+    action: 'captain_deleted',
+    phone: user.phone,
+    actor: req.user,
+    summary: `Captain removed: ${user.name} (+91 ${user.phone})`
+  });
   res.json({ ok: true, deleted: user.phone });
 };
 
@@ -299,4 +355,12 @@ exports.listCustomers = async (req, res) => {
   });
 
   res.json({ customers });
+};
+
+/* ---------------- Activity & WhatsApp Logs ---------------- */
+
+// GET /api/admin/logs?category=&level=&bookingId=&q=&page=&limit=
+exports.listLogs = async (req, res) => {
+  const result = await listLogs(req.query);
+  res.json(result);
 };

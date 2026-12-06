@@ -9,10 +9,13 @@
   let currentVehicles = [];
   let currentCaptains = [];
   let currentCustomers = [];
+  let currentLogs = [];
   let activeReassignBookingId = null;
+  let logSearchTimer = null;
 
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function showToast(msg, isError = false) {
     const toasts = $('#toasts');
@@ -138,6 +141,7 @@
     loadFleet();
     loadCaptains();
     loadCustomers();
+    loadLogs();
   }
 
   function setupTabListeners() {
@@ -148,8 +152,27 @@
         const tab = btn.getAttribute('data-tab');
         $$('.tab-pane').forEach((p) => (p.hidden = true));
         $(`#pane-${tab}`).hidden = false;
+        if (tab === 'logs') loadLogs();
       });
     });
+
+    const logCat = $('#log-filter-category');
+    const logLvl = $('#log-filter-level');
+    const logSearch = $('#log-search-input');
+    const btnRefreshLogs = $('#btn-refresh-logs');
+    const btnExportLogs = $('#btn-export-logs');
+    const btnCloseLog = $('#btn-close-log-detail');
+    if (logCat) logCat.addEventListener('change', loadLogs);
+    if (logLvl) logLvl.addEventListener('change', loadLogs);
+    if (logSearch) {
+      logSearch.addEventListener('input', () => {
+        clearTimeout(logSearchTimer);
+        logSearchTimer = setTimeout(loadLogs, 220);
+      });
+    }
+    if (btnRefreshLogs) btnRefreshLogs.addEventListener('click', loadLogs);
+    if (btnExportLogs) btnExportLogs.addEventListener('click', exportLogsCsv);
+    if (btnCloseLog) btnCloseLog.addEventListener('click', () => { $('#modal-log-detail').hidden = true; });
 
     $('#filter-status').addEventListener('change', loadBookings);
     $('#btn-refresh-admin-bookings').addEventListener('click', () => {
@@ -774,6 +797,125 @@
     });
 
     $('#modal-customer-ticket').hidden = false;
+  }
+
+  /* ---------- Activity & WhatsApp Logs Loader ---------- */
+  async function loadLogs() {
+    const tbody = $('#admin-logs-rows');
+    if (!tbody) return;
+    const params = new URLSearchParams({ limit: '100' });
+    const category = $('#log-filter-category') ? $('#log-filter-category').value : '';
+    const level = $('#log-filter-level') ? $('#log-filter-level').value : '';
+    const q = $('#log-search-input') ? $('#log-search-input').value.trim() : '';
+    if (category) params.set('category', category);
+    if (level) params.set('level', level);
+    if (q) params.set('q', q);
+
+    try {
+      const data = await HM.api('/admin/logs?' + params.toString());
+      currentLogs = data.logs || [];
+      renderLogCounts(data.counts || {}, data.source);
+      renderLogs(currentLogs);
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:24px;color:#ef4444;">Failed to load logs: ${esc(err.message)}</td></tr>`;
+    }
+  }
+
+  function renderLogCounts(counts, source) {
+    const box = $('#admin-log-counts');
+    if (!box) return;
+    const pills = [
+      ['Total', counts.all || 0, '#38bdf8'],
+      ['WhatsApp', counts.whatsapp || 0, '#22c55e'],
+      ['Bookings', counts.booking || 0, '#24D3B5'],
+      ['Payments', counts.payment || 0, '#a855f7'],
+      ['Handover', counts.handover || 0, '#f59e0b'],
+      ['Fleet', counts.fleet || 0, '#60a5fa'],
+      ['Auth', counts.auth || 0, '#94a3b8']
+    ];
+    box.innerHTML = pills
+      .map(([label, n, col]) => `<span class="cust-badge" style="border:1px solid ${col}44;color:${col};">${esc(label)}: <b>${Number(n)}</b></span>`)
+      .join('') + (source ? `<span class="cust-badge muted">Store: ${esc(source)}</span>` : '');
+  }
+
+  function renderLogs(logs) {
+    const tbody = $('#admin-logs-rows');
+    if (!tbody) return;
+    if (!logs.length) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;color:#64748b;">No log entries match your filters yet.</td></tr>';
+      return;
+    }
+
+    const catStyle = {
+      whatsapp: 'background:rgba(34,197,94,0.15);color:#22c55e;border:1px solid rgba(34,197,94,0.35);',
+      payment: 'background:rgba(168,85,247,0.15);color:#c084fc;border:1px solid rgba(168,85,247,0.35);',
+      handover: 'background:rgba(245,158,11,0.15);color:#fbbf24;border:1px solid rgba(245,158,11,0.35);',
+      fleet: 'background:rgba(96,165,250,0.15);color:#60a5fa;border:1px solid rgba(96,165,250,0.35);',
+      booking: 'background:rgba(36,211,181,0.15);color:#24D3B5;border:1px solid rgba(36,211,181,0.35);',
+      auth: 'background:rgba(148,163,184,0.15);color:#cbd5e1;border:1px solid rgba(148,163,184,0.35);'
+    };
+
+    tbody.innerHTML = logs.map((log, idx) => {
+      const ts = new Date(log.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const lvlBadge = log.level === 'error'
+        ? '<span class="badge" style="background:rgba(239,68,68,0.18);color:#f87171;">ERR</span>'
+        : log.level === 'warn'
+          ? '<span class="badge" style="background:rgba(245,158,11,0.18);color:#fbbf24;">WARN</span>'
+          : '';
+      const target = [log.bookingId ? `<b class="mono">${esc(log.bookingId)}</b>` : '', log.phone ? `<span class="mono muted small">+91 ${esc(log.phone)}</span>` : ''].filter(Boolean).join('<br>') || '—';
+      const actorStr = log.actor ? `${esc(log.actor.name || 'User')}<div class="muted small">${esc(log.actor.role || '')}</div>` : '<span class="muted">System</span>';
+      const hasDetail = !!(log.message || log.meta);
+
+      return `
+        <tr>
+          <td class="mono" style="font-size:0.78rem;white-space:nowrap;">${esc(ts)}</td>
+          <td><span class="badge" style="${catStyle[log.category] || catStyle.auth}">${esc((log.category || 'system').toUpperCase())}</span> ${lvlBadge}</td>
+          <td class="mono" style="font-size:0.8rem;">${esc(log.action)}</td>
+          <td>${target}</td>
+          <td style="font-size:0.82rem;">${actorStr}</td>
+          <td style="font-size:0.85rem;max-width:340px;">${esc(log.summary)}</td>
+          <td>${hasDetail ? `<button type="button" class="btn btn--light btn--sm" data-log-idx="${idx}" style="padding:4px 10px;font-size:0.75rem;">View</button>` : '<span class="muted small">—</span>'}</td>
+        </tr>
+      `;
+    }).join('');
+
+    tbody.querySelectorAll('[data-log-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const log = currentLogs[Number(btn.getAttribute('data-log-idx'))];
+        if (!log) return;
+        $('#log-detail-title').textContent = `${(log.category || 'system').toUpperCase()} · ${log.action}`;
+        $('#log-detail-meta').textContent = `${new Date(log.createdAt).toLocaleString('en-IN')}${log.bookingId ? ' · ' + log.bookingId : ''}${log.phone ? ' · +91 ' + log.phone : ''}`;
+        const parts = [];
+        if (log.message) parts.push(log.message);
+        if (log.meta) parts.push('--- Metadata ---\n' + JSON.stringify(log.meta, null, 2));
+        $('#log-detail-body').textContent = parts.join('\n\n') || log.summary;
+        $('#modal-log-detail').hidden = false;
+      });
+    });
+  }
+
+  function exportLogsCsv() {
+    if (!currentLogs.length) return showToast('No logs to export.', true);
+    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const header = ['Timestamp', 'Category', 'Level', 'Action', 'BookingId', 'Phone', 'Actor', 'Summary', 'Message'].join(',');
+    const rows = currentLogs.map((l) => [
+      cell(new Date(l.createdAt).toISOString()),
+      cell(l.category),
+      cell(l.level),
+      cell(l.action),
+      cell(l.bookingId || ''),
+      cell(l.phone || ''),
+      cell(l.actor ? `${l.actor.name || ''} (${l.actor.role || ''})` : 'System'),
+      cell(l.summary),
+      cell((l.message || '').replace(/\r?\n/g, ' | '))
+    ].join(','));
+    const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `holdmate-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    showToast(`Exported ${currentLogs.length} log entries.`);
   }
 
   document.addEventListener('DOMContentLoaded', init);

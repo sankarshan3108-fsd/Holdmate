@@ -3,6 +3,7 @@
  * Sends delivery notifications and live GPS map coordinates via WhatsApp.
  */
 const env = require('../config/env');
+const { recordLog } = require('./log.service');
 
 /**
  * Format a WhatsApp message containing full delivery details and live map location.
@@ -50,20 +51,37 @@ function getWhatsAppUrl(phone, message) {
   return `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(message)}`;
 }
 
-async function sendNotification(phone, message, type = 'sms') {
+async function sendNotification(phone, message, type = 'whatsapp', meta = {}) {
   const timestamp = new Date().toLocaleTimeString('en-IN', { hour12: false });
   console.log(`\n==================================================`);
   console.log(`[WHATSAPP NOTIFICATION DISPATCHED ${timestamp}]`);
   console.log(`To Customer: +91 ${phone}`);
   console.log(`Message:\n${message}`);
   console.log(`==================================================\n`);
+
+  await recordLog({
+    category: 'whatsapp',
+    level: 'info',
+    action: meta.action || 'whatsapp_dispatched',
+    bookingId: meta.bookingId,
+    phone,
+    summary: meta.summary || `WhatsApp ${type} dispatched to +91 ${phone}${meta.bookingId ? ` (${meta.bookingId})` : ''}`,
+    message,
+    meta: { channel: type, status: meta.status || null, sealNumber: meta.sealNumber || null }
+  }).catch(() => {});
 }
 
 async function notifyBookingConfirmed(booking, rawOtp) {
   if (!booking) return;
   const phone = booking.user?.phone || '9000000009';
   const message = formatWhatsAppDeliveryMessage(booking, rawOtp);
-  await sendNotification(phone, message, 'whatsapp');
+  await sendNotification(phone, message, 'whatsapp', {
+    action: 'whatsapp_booking_confirmed',
+    bookingId: booking.bookingId,
+    sealNumber: booking.sealNumber,
+    status: booking.status,
+    summary: `WhatsApp confirmation & E-Tag (${booking.sealNumber || '#HM-20417'}) logged for ${booking.bookingId}`
+  });
   return {
     phone,
     message,
@@ -96,7 +114,13 @@ async function notifyStatusUpdate(booking, status) {
 🌐 Coordinates: ${Number(lat).toFixed(4)}° N, ${Number(lng).toFixed(4)}° E
 🛰️ Live Radar: http://localhost:5000/dashboard.html`;
 
-  await sendNotification(phone, msg, 'whatsapp');
+  await sendNotification(phone, msg, 'whatsapp', {
+    action: 'whatsapp_status_alert',
+    bookingId: booking.bookingId,
+    sealNumber: booking.sealNumber,
+    status,
+    summary: `WhatsApp status alert "${status}" logged for ${booking.bookingId}`
+  });
   return {
     phone,
     message: msg,

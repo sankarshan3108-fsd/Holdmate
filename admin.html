@@ -486,6 +486,7 @@
         <button type="button" class="tab-btn" data-tab="fleet">🚐 Fleet &amp; Lockers</button>
         <button type="button" class="tab-btn" data-tab="captains">👨‍✈️ Captains Roster</button>
         <button type="button" class="tab-btn" data-tab="customers">👥 Customers &amp; What They Booked</button>
+        <button type="button" class="tab-btn" data-tab="logs">📜 Activity &amp; WhatsApp Logs</button>
       </div>
 
       <!-- Tab 1: Bookings -->
@@ -613,9 +614,79 @@
         </div>
       </div>
 
+      <!-- Tab 5: Activity & WhatsApp Logs -->
+      <div class="tab-pane" id="pane-logs" hidden>
+        <div class="data-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+            <div>
+              <h2 class="h3" style="font-size:1.25rem;margin-bottom:4px;">Audit &amp; WhatsApp Dispatch Logs</h2>
+              <p class="muted small" style="margin:0;">Persisted WhatsApp delivery alerts, Razorpay transactions, OTP handovers, fleet changes, and logins.</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button type="button" class="btn btn--light btn--sm" id="btn-export-logs">⬇ Export CSV</button>
+              <button type="button" class="btn btn--primary btn--sm" id="btn-refresh-logs">↻ Refresh Logs</button>
+            </div>
+          </div>
+
+          <div id="admin-log-counts" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;"></div>
+
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
+            <select id="log-filter-category" style="padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.86rem;outline:none;">
+              <option value="">All Categories</option>
+              <option value="whatsapp">WhatsApp Alerts</option>
+              <option value="booking">Bookings &amp; Status</option>
+              <option value="payment">Payments</option>
+              <option value="handover">Handover OTP</option>
+              <option value="fleet">Fleet &amp; Captains</option>
+              <option value="auth">Auth &amp; Logins</option>
+            </select>
+            <select id="log-filter-level" style="padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.86rem;outline:none;">
+              <option value="">All Levels</option>
+              <option value="info">Info</option>
+              <option value="warn">Warning</option>
+              <option value="error">Error</option>
+            </select>
+            <input id="log-search-input" type="text" placeholder="🔍 Filter by booking ID, phone, action, or message..." style="flex:1;min-width:240px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.86rem;outline:none;" />
+          </div>
+
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time (IST)</th>
+                  <th>Category</th>
+                  <th>Action</th>
+                  <th>Booking / Phone</th>
+                  <th>Actor</th>
+                  <th>Summary</th>
+                  <th>Payload</th>
+                </tr>
+              </thead>
+              <tbody id="admin-logs-rows">
+                <tr><td colspan="7" style="text-align:center;padding:24px;">Loading logs...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
     </div>
 
   </main>
+
+  <!-- Log Payload Modal -->
+  <div class="a-modal" id="modal-log-detail" hidden>
+    <div class="a-modal-panel" style="max-width:580px;text-align:left;">
+      <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px;">
+        <div>
+          <h3 class="h3" style="font-size:1.15rem;margin:0;" id="log-detail-title">Log Event Details</h3>
+          <span class="muted small mono" id="log-detail-meta">—</span>
+        </div>
+        <button type="button" class="nav-portal-btn" id="btn-close-log-detail" style="height:32px;padding:0 10px;font-size:0.75rem;">✕ Close</button>
+      </div>
+      <pre id="log-detail-body" style="white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,0.28);border:1px solid var(--line);border-radius:12px;padding:14px;font-family:'JetBrains Mono',monospace;font-size:0.82rem;max-height:380px;overflow:auto;margin:0;"></pre>
+    </div>
+  </div>
 
   <!-- Customer Luggage Booking Ticket Modal (Customer View) -->
   <div class="a-modal" id="modal-customer-ticket" hidden>

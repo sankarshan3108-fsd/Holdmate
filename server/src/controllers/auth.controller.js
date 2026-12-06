@@ -10,6 +10,7 @@ const AppError = require('../utils/AppError');
 const env = require('../config/env');
 const sms = require('../services/sms');
 const { setAuthCookie, clearAuthCookie, signToken } = require('../middleware/auth');
+const { recordLog } = require('../services/log.service');
 
 const RESEND_AFTER_MS = 60 * 1000;
 const DEFAULT_NAME = 'HoldMate customer';
@@ -48,6 +49,13 @@ exports.signup = async (req, res) => {
 
   const token = signToken(user);
   setAuthCookie(res, user);
+  await recordLog({
+    category: 'auth',
+    action: 'user_signup',
+    phone: user.phone,
+    actor: user,
+    summary: `New account signed up: ${user.name} (${user.email || user.phone})`
+  });
 
   res.status(201).json({
     ok: true,
@@ -78,6 +86,13 @@ exports.login = async (req, res) => {
 
   const token = signToken(user);
   setAuthCookie(res, user);
+  await recordLog({
+    category: 'auth',
+    action: 'user_login',
+    phone: user.phone,
+    actor: user,
+    summary: `User logged in: ${user.name} (${user.role})`
+  });
 
   res.json({
     ok: true,
@@ -137,6 +152,13 @@ exports.verifyOtp = async (req, res) => {
   }
   const token = signToken(user);
   setAuthCookie(res, user);
+  await recordLog({
+    category: 'auth',
+    action: 'otp_login',
+    phone: user.phone,
+    actor: user,
+    summary: `OTP verified for +91 ${phone} (${user.role})`
+  });
   res.json({ ok: true, isNew, user: user.toPublic(), token });
 };
 
@@ -180,6 +202,13 @@ exports.quickRole = async (req, res) => {
 
   const token = signToken(user);
   setAuthCookie(res, user);
+  await recordLog({
+    category: 'auth',
+    action: 'quick_role',
+    phone: user.phone,
+    actor: user,
+    summary: `Demo quick-role sign-in: ${user.name} (${user.role})`
+  });
   res.json({
     ok: true,
     message: `Logged in as ${user.name} (${user.role})`,

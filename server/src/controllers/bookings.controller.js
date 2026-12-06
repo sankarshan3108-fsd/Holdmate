@@ -15,6 +15,7 @@ const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const notif = require('../services/notification.service');
 const razorpay = require('../services/razorpay.service');
+const { recordLog } = require('../services/log.service');
 
 const RESERVED_IDS = new Set(['HM-4821']); // demo booking
 
@@ -82,6 +83,14 @@ exports.create = async (req, res) => {
       createdAt: new Date()
     };
     memBookings.set(bookingId, booking);
+    await recordLog({
+      category: 'booking',
+      action: 'booking_created',
+      bookingId,
+      phone: req.user.phone,
+      actor: req.user,
+      summary: `Booking ${bookingId} created (${b.serviceType}, ${b.bags} bag(s), ₹${quote.price.total})`
+    });
     const notifRes = await notif.notifyBookingConfirmed(booking, otp).catch(() => null);
     return res.status(201).json({
       booking: svc.customerView(booking),
@@ -129,6 +138,15 @@ exports.create = async (req, res) => {
   }
 
   booking = await populate(Booking.findById(booking._id).populate('user', 'phone name'));
+  await recordLog({
+    category: 'booking',
+    action: 'booking_created',
+    bookingId: booking.bookingId,
+    phone: (booking.user && booking.user.phone) || req.user.phone,
+    actor: req.user,
+    summary: `Booking ${booking.bookingId} created (${b.serviceType}, ${b.bags} bag(s), ₹${quote.price.total})`,
+    meta: { vehicle: claim.vehicle && claim.vehicle.code, locker: claim.locker && claim.locker.label, sealNumber: booking.sealNumber }
+  });
   const notifRes = await notif.notifyBookingConfirmed(booking, otp).catch(() => null);
   res.status(201).json({
     booking: svc.customerView(booking),
@@ -191,6 +209,15 @@ exports.cancelMine = async (req, res) => {
   await booking.save();
   await svc.releaseLocker(booking.locker, booking._id);
   realtime.emitToBooking(booking.bookingId, 'booking:status', { bookingId: booking.bookingId, status: booking.status, statusHistory: svc.customerView(booking).statusHistory, eta: null });
+  await recordLog({
+    category: 'booking',
+    action: 'booking_cancelled',
+    bookingId: booking.bookingId,
+    phone: req.user && req.user.phone,
+    actor: req.user,
+    summary: `Booking ${booking.bookingId} cancelled${refundInitiated ? ' (Razorpay refund initiated)' : ''}`,
+    meta: { refundId: booking.payment && booking.payment.refundId }
+  });
   res.json({
     booking: svc.customerView(booking),
     message: refundInitiated ? 'Booking cancelled. Full refund initiated via Razorpay.' : 'Booking cancelled. No charge applies.'
@@ -203,5 +230,15 @@ exports.getWhatsApp = async (req, res) => {
   const message = notif.formatWhatsAppDeliveryMessage(booking);
   const phone = (booking.user && booking.user.phone) || (req.user && req.user.phone) || '9000000009';
   const whatsappUrl = notif.getWhatsAppUrl(phone, message);
+  await recordLog({
+    category: 'whatsapp',
+    action: 'whatsapp_voucher_opened',
+    bookingId: booking.bookingId,
+    phone,
+    actor: req.user,
+    summary: `WhatsApp voucher link generated for ${booking.bookingId} (+91 ${phone})`,
+    message,
+    meta: { whatsappUrl }
+  });
   res.json({ ok: true, bookingId: booking.bookingId, phone, message, whatsappUrl });
 };

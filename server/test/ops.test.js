@@ -146,3 +146,65 @@ test('vehicles.updateLocation broadcasts live coordinates to active bookings', a
   assert.equal(emitted[0].evt, 'vehicle:location');
   assert.equal(emitted[0].payload.lat, 11.001);
 });
+
+test('notification.service records WhatsApp logs and admin.listLogs returns filtered results', async (t) => {
+  const mongoose = require('mongoose');
+  const { ActivityLog } = require('../src/models');
+  const notif = require('../src/services/notification.service');
+
+  // 1. Memory fallback when DB is disconnected
+  const waRes = await notif.notifyBookingConfirmed({
+    bookingId: 'HM-TEST99',
+    sealNumber: '#HM-88888',
+    status: 'booked',
+    user: { phone: '9000000009' },
+    pickup: { name: 'Coimbatore Junction' },
+    drop: { name: 'RS Puram' },
+    vehicle: { code: 'HM-01' },
+    locker: { label: 'A2' },
+    price: { total: 165 }
+  }, '1234');
+  assert.ok(waRes.whatsappUrl.includes('wa.me/919000000009'));
+
+  const memRes = mockRes();
+  await adminCtrl.listLogs({ query: { category: 'whatsapp', bookingId: 'HM-TEST99' } }, memRes);
+  assert.equal(memRes.body.source, 'memory');
+  assert.ok(memRes.body.logs.some((l) => l.bookingId === 'HM-TEST99' && l.category === 'whatsapp' && l.message.includes('1234')));
+
+  // 2. MongoDB-backed admin.listLogs query
+  Object.defineProperty(mongoose.connection, 'readyState', { value: 1, configurable: true });
+  t.after(() => { delete mongoose.connection.readyState; });
+
+  const dbDocs = [
+    {
+      _id: '507f1f77bcf86cd799439055',
+      category: 'whatsapp',
+      level: 'info',
+      action: 'whatsapp_status_alert',
+      bookingId: 'HM-4821',
+      phone: '9000000009',
+      summary: 'WhatsApp status alert "arrived" logged for HM-4821',
+      message: 'Captain arrived',
+      createdAt: new Date()
+    }
+  ];
+  t.mock.method(ActivityLog, 'find', () => ({
+    sort() { return this; },
+    skip() { return this; },
+    limit() { return this; },
+    lean() { return Promise.resolve(dbDocs); }
+  }));
+  t.mock.method(ActivityLog, 'countDocuments', async () => 1);
+  t.mock.method(ActivityLog, 'aggregate', async () => [
+    { _id: 'whatsapp', n: 4 },
+    { _id: 'payment', n: 2 }
+  ]);
+
+  const dbRes = mockRes();
+  await adminCtrl.listLogs({ query: { category: 'whatsapp', q: 'HM-4821', page: 1, limit: 20 } }, dbRes);
+  assert.equal(dbRes.body.source, 'mongodb');
+  assert.equal(dbRes.body.total, 1);
+  assert.equal(dbRes.body.counts.whatsapp, 4);
+  assert.equal(dbRes.body.counts.all, 6);
+  assert.equal(dbRes.body.logs[0].bookingId, 'HM-4821');
+});
