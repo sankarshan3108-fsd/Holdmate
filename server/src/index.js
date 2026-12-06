@@ -46,7 +46,9 @@ app.use(
       }
     },
     crossOriginEmbedderPolicy: false,
-    crossOriginResourcePolicy: { policy: 'same-site' }
+    crossOriginResourcePolicy: { policy: 'same-site' },
+    // OpenStreetMap tile servers reject requests without a Referer header (the "Access blocked" tiles)
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
   })
 );
 
