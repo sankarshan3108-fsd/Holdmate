@@ -520,9 +520,10 @@
     const prog = $$('.bk-progress li', modal);
     const f = {
       from: $('#b-from'), to: $('#b-to'), time: $('#b-time'), service: $('#b-service'),
-      bags: $('#b-bags'), kg: $('#b-kg'), hours: $('#b-hours'), name: $('#b-name'), phone: $('#b-phone')
+      bags: $('#b-bags'), kg: $('#b-kg'), hours: $('#b-hours'), name: $('#b-name'), phone: $('#b-phone'),
+      coupon: $('#b-coupon')
     };
-  const state = { step: 1, from: null, to: null, booking: null, phone: null, channel: null, resendAt: 0, verifying: false };
+  const state = { step: 1, from: null, to: null, booking: null, phone: null, channel: null, resendAt: 0, verifying: false, collegeCode: null, couponCode: null, lastTotal: 0 };
   const otpUi = HM.otpBoxes($('#b-otp-boxes'), { onComplete: () => verifyBookingOtp() });
   const PHONE_RE = /^(?:\+?91|0)?[6-9]\d{9}$/;
   const cleanPhone = (v) => v.replace(/[\s\-()]/g, '').replace(/^(\+91|91|0)(?=\d{10}$)/, '');
@@ -583,6 +584,38 @@
     }
   });
 
+  function saveRecentPlaceLocal(place) {
+    if (!place || !place.name) return;
+    try {
+      const list = JSON.parse(localStorage.getItem('hm_recent_places') || '[]');
+      const filtered = list.filter((p) => String(p.name).toLowerCase() !== String(place.name).toLowerCase());
+      filtered.unshift({ name: place.name, lat: place.lat, lng: place.lng });
+      localStorage.setItem('hm_recent_places', JSON.stringify(filtered.slice(0, 6)));
+    } catch (e) {}
+  }
+
+  function renderRecentPlacesChips() {
+    const bar = $('#bk-recent');
+    if (!bar) return;
+    let items = [];
+    if (HM.auth.user && Array.isArray(HM.auth.user.savedLocations) && HM.auth.user.savedLocations.length) {
+      items = HM.auth.user.savedLocations;
+    } else {
+      try { items = JSON.parse(localStorage.getItem('hm_recent_places') || '[]'); } catch (e) {}
+    }
+    if (!items.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+    bar.hidden = false;
+    bar.innerHTML = `<span class="muted small" style="align-self:center;">Recent:</span>` + items.slice(0, 4).map((p, idx) =>
+      `<button type="button" class="chip" data-recent-idx="${idx}" style="font-size:0.74rem;padding:4px 10px;">🕒 ${esc(p.name)}</button>`
+    ).join('');
+    bar.querySelectorAll('[data-recent-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = items[Number(btn.dataset.recentIdx)];
+        if (p) setPlace(f.from, p);
+      });
+    });
+  }
+
   HM.booking = {
     async open(pre = {}) {
       form.reset();
@@ -591,6 +624,11 @@
       const now = new Date();
       f.time.value = localISO(new Date(now.getTime() + 60 * 60 * 1000));
       f.time.min = localISO(now);
+      state.collegeCode = pre.collegeCode || null;
+      state.couponCode = pre.couponCode || null;
+      if (f.coupon) f.coupon.value = pre.couponCode || '';
+      const cMsg = $('#b-coupon-msg');
+      if (cMsg) cMsg.textContent = pre.couponCode ? `Applied campus promo ${pre.couponCode}` : '';
       if (pre.from) setPlace(f.from, pre.from);
       if (pre.to) setPlace(f.to, pre.to);
       if (pre.service) f.service.value = pre.service;
@@ -598,32 +636,33 @@
       f.kg.value = pre.kg || (pre.service === 'events' ? 300 : 15);
       f.hours.value = pre.hours || 4;
       $('#bk-quote').innerHTML = '';
+      if ($('#b-slot-info')) $('#b-slot-info').textContent = '';
       goStep(1);
       HM.layer.open(modal);
       await HM.auth.ready;
       renderAccountLine();
+      renderRecentPlacesChips();
     },
     close() { HM.layer.close(modal); }
   };
 
-  /* Every [data-book] button: take registered users straight inside to dashboard booking,
-     and unregistered users to register/login first */
+  /* Every [data-book] button: 30-second fast booking modal on homepage for guests
+     (with seamless 6-box OTP confirmation inside step 2b) or /dashboard.html#book when signed in */
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-book]');
     if (!b) return;
     e.preventDefault();
 
-    const targetUrl = '/dashboard.html#book';
     const user = (window.HM && window.HM.auth && window.HM.auth.user) || (window.HM && window.HM.auth && (await window.HM.auth.refresh()));
-    if (user) {
-      window.location.href = targetUrl;
-    } else {
-      if (window.HM && window.HM.authModal && window.HM.authModal.open) {
-        window.HM.authModal.open('signup', targetUrl);
-      } else {
-        window.location.href = '/login.html?tab=signup&redirect=' + encodeURIComponent(targetUrl);
-      }
+    if (user && !window.location.pathname.endsWith('/index.html') && window.location.pathname !== '/') {
+      window.location.href = '/dashboard.html#book';
+      return;
     }
+    if (HM.booking && typeof HM.booking.open === 'function') {
+      HM.booking.open();
+      return;
+    }
+    window.location.href = user ? '/dashboard.html#book' : '/login.html?tab=signup&redirect=' + encodeURIComponent('/dashboard.html#book');
   });
   modal.addEventListener('click', (e) => { if (e.target.closest('[data-close-modal]')) HM.booking.close(); });
 
@@ -675,7 +714,7 @@
     };
   }
 
-  /* Live server quote on step 2 (debounced) */
+  /* Live server quote + slot locker capacity on step 2 (debounced) */
   let quoteTimer = null, quoteReq = 0;
   function liveQuote() {
     clearTimeout(quoteTimer);
@@ -684,12 +723,47 @@
       const id = ++quoteReq;
       const d = details();
       try {
-        const q = await HM.quote({ serviceType: d.serviceType, pickup: pt(state.from), drop: pt(state.to), hours: d.holdHours, bags: d.bags, weightKg: d.weightKg });
+        const [q, avail] = await Promise.all([
+          HM.quote({ serviceType: d.serviceType, pickup: pt(state.from), drop: pt(state.to), hours: d.holdHours, bags: d.bags, weightKg: d.weightKg }),
+          HM.api(`/availability?pickupTime=${encodeURIComponent(new Date(f.time.value).toISOString())}&holdHours=${d.holdHours}&serviceType=${d.serviceType}&bags=${d.bags}&weightKg=${d.weightKg}`, { silent: true }).catch(() => null)
+        ]);
         if (id !== quoteReq) return;
+        state.lastTotal = q.price.total;
+
+        let finalPrice = q.price.total;
+        let discountNote = '';
+        const enteredCode = (f.coupon && f.coupon.value.trim()) || state.couponCode;
+        if (enteredCode) {
+          try {
+            const cRes = await HM.api('/coupons/validate', {
+              method: 'POST',
+              silent: true,
+              body: { code: enteredCode, subtotal: q.price.total, collegeCode: state.collegeCode }
+            });
+            if (cRes && cRes.discount) {
+              state.couponCode = cRes.discount.couponCode;
+              finalPrice = cRes.discount.finalTotal;
+              if (cRes.discount.discountTotal > 0) discountNote = ` (Saved ${inr(cRes.discount.discountTotal)} via ${esc(cRes.discount.couponCode)})`;
+              if ($('#b-coupon-msg')) $('#b-coupon-msg').textContent = `✔ ${cRes.discount.couponCode} applied: −${inr(cRes.discount.discountTotal)}`;
+            }
+          } catch (ce) {
+            state.couponCode = null;
+            if ($('#b-coupon-msg')) $('#b-coupon-msg').textContent = ce.message || 'Invalid promo code';
+          }
+        }
+
+        const slotEl = $('#b-slot-info');
+        if (slotEl && avail && avail.availability) {
+          const av = avail.availability;
+          slotEl.innerHTML = av.available
+            ? `<span style="color:#10b981;font-weight:700;">✔ ${av.availableLockers} / ${av.totalSuitableLockers} lockers open</span> for ${av.immediate ? 'immediate pickup' : 'scheduled advance slot'}`
+            : `<span style="color:#ef4444;font-weight:700;">✖ No lockers open for this time window</span>`;
+        }
+
         $('#bk-quote').innerHTML = `
           <div><span>Vehicle</span><b>${esc(q.vehicle.name.replace('HoldMate ', ''))}</b></div>
           <div><span>Distance</span><b>≈ ${q.distanceKm.toFixed(1)} km</b></div>
-          <div class="bk-quote__total"><span>Estimated total</span><b>${inr(q.price.total)}</b></div>`;
+          <div class="bk-quote__total"><span>Estimated total${discountNote}</span><b>${inr(finalPrice)}</b></div>`;
       } catch (err) {
         if (id === quoteReq) $('#bk-quote').innerHTML = `<div class="bk-quote__total"><span>Price</span><b style="font-size:1rem">${esc(err.message)}</b></div>`;
       }
@@ -697,6 +771,8 @@
   }
   ['bags', 'kg', 'hours'].forEach((k) => f[k].addEventListener('input', liveQuote));
   f.service.addEventListener('change', () => { if (state.step === 2) liveQuote(); });
+  if ($('#b-apply-coupon')) $('#b-apply-coupon').addEventListener('click', liveQuote);
+  if (f.coupon) f.coupon.addEventListener('change', liveQuote);
 
   $('#bk-back2').addEventListener('click', () => goStep(1, true));
 
@@ -820,7 +896,9 @@
           pickupTime: new Date(f.time.value).toISOString(),
           holdHours: d.holdHours,
           bags: d.bags,
-          weightKg: d.weightKg
+          weightKg: d.weightKg,
+          ...(state.collegeCode ? { collegeCode: state.collegeCode } : {}),
+          ...(state.couponCode ? { couponCode: state.couponCode } : {})
         }
       });
     } catch (e) {
@@ -832,13 +910,15 @@
     busy(btn, false);
     const b = res.booking;
     state.booking = b;
+    saveRecentPlaceLocal(state.from);
+    saveRecentPlaceLocal(state.to);
     if (HM.saveSessionOtp) HM.saveSessionOtp(b.bookingId, res.handoverOtp);
     else HM.sessionOtps[b.bookingId] = res.handoverOtp; // kept in session storage / memory for this tab
     $('#bd-id').textContent = b.bookingId;
     $('#bd-otp').textContent = res.handoverOtp;
     $('#bd-vehicle').textContent = b.vehicle ? `${VEHICLE_NAMES[b.vehicle.type] || b.vehicle.type} ${b.vehicle.code} · ${b.locker}` : '—';
     $('#bd-total').textContent = inr(b.price.total);
-    $('#bd-qr').innerHTML = HM.qrSvg(`${b.bookingId}:${res.handoverOtp}`, 25);
+    $('#bd-qr').innerHTML = HM.qrSvg(`HOLDMATE|${b.bookingId}|${b.locker || 'B3'}|${res.handoverOtp}`, 2);
     goStep(3);
     HM.confetti();
     HM.toast(`Booking ${b.bookingId} confirmed.`, 'ok');

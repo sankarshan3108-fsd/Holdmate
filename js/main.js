@@ -1085,6 +1085,79 @@
     });
   })();
 
+  /* ---------- Live Trust Metrics, Verified Reviews & Partner Colleges ---------- */
+  (async function loadTrustAndColleges() {
+    if (!HM.api) return;
+    const escHtml = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    try {
+      const trust = await HM.api('/trust/summary', { silent: true });
+      if (trust && trust.stats) {
+        const st = trust.stats;
+        const cEl = $('#trust-completed'); if (cEl) cEl.textContent = Number(st.completedBookings || 0).toLocaleString('en-IN');
+        const uEl = $('#trust-customers'); if (uEl) uEl.textContent = Number(st.customersServed || 0).toLocaleString('en-IN');
+        const bEl = $('#trust-bags'); if (bEl) bEl.textContent = Number(st.totalBagsStored || 0).toLocaleString('en-IN');
+        const rEl = $('#trust-rating');
+        if (rEl) rEl.textContent = st.reviewCount > 0 ? `${st.avgRating} ★ (${st.reviewCount})` : 'Awaiting first verified rating';
+      }
+      if (trust && Array.isArray(trust.reviews) && trust.reviews.length > 0) {
+        const track = $('#t-track');
+        if (track) {
+          track.innerHTML = trust.reviews.map((rv) => `
+            <figure class="testi__slide">
+              <blockquote>“${escHtml(rv.comment || 'Smooth verified locker handover.')}”</blockquote>
+              ${rv.photoUrl ? `<img src="${escHtml(rv.photoUrl)}" alt="Verified customer luggage photo" style="width:100%;max-height:140px;object-fit:cover;border-radius:10px;margin:8px 0;" />` : ''}
+              <figcaption>
+                <span class="avatar-ph" style="display:grid;place-items:center;font-weight:800;font-size:.85rem;">${escHtml((rv.reviewerName || 'VT').slice(0, 2).toUpperCase())}</span>
+                <span><b>${escHtml(rv.reviewerName)} · ${'★'.repeat(rv.rating)}</b><small>Verified Booking ${escHtml(rv.bookingId)}</small></span>
+              </figcaption>
+            </figure>
+          `).join('');
+        }
+      }
+    } catch (e) {}
+
+    try {
+      const data = await HM.api('/colleges', { silent: true });
+      const chipsWrap = $('#home-college-chips');
+      const colleges = (data && data.colleges) || [];
+      if (chipsWrap && colleges.length) {
+        chipsWrap.innerHTML = colleges.map((c) => `
+          <button type="button" class="chip" data-college-quick="${escHtml(c.code)}" data-college-name="${escHtml(c.pickupSpots?.[0]?.name || c.name)}" data-college-lat="${c.lat}" data-college-lng="${c.lng}" data-college-coupon="${escHtml(c.defaultCouponCode || '')}" style="cursor:pointer;">
+            🎓 ${escHtml(c.shortName || c.code)}${c.defaultCouponCode ? ` · <b style="color:var(--sky);">${escHtml(c.defaultCouponCode)}</b>` : ''} (${Number(c.bookingCount || 0)} trips)
+          </button>
+        `).join('');
+
+        chipsWrap.addEventListener('click', (ev) => {
+          const btn = ev.target.closest('[data-college-quick]');
+          if (!btn || !HM.booking || typeof HM.booking.open !== 'function') return;
+          HM.booking.open({
+            from: { name: btn.dataset.collegeName, lat: Number(btn.dataset.collegeLat), lng: Number(btn.dataset.collegeLng) },
+            collegeCode: btn.dataset.collegeQuick,
+            couponCode: btn.dataset.collegeCoupon || ''
+          });
+        });
+      }
+
+      // Direct Campus QR URL support (?college=KARUNYA&coupon=KARUNYA10)
+      const params = new URLSearchParams(window.location.search);
+      const qCol = (params.get('college') || '').trim().toUpperCase();
+      const qCpn = (params.get('coupon') || '').trim().toUpperCase();
+      if (qCol && colleges.length && HM.booking && typeof HM.booking.open === 'function') {
+        const match = colleges.find((c) => c.code === qCol);
+        if (match) {
+          setTimeout(() => {
+            HM.booking.open({
+              from: { name: match.pickupSpots?.[0]?.name || match.name, lat: match.lat, lng: match.lng },
+              collegeCode: match.code,
+              couponCode: qCpn || match.defaultCouponCode || ''
+            });
+          }, 450);
+        }
+      }
+    } catch (e) {}
+  })();
+
   /* ---------- misc ---------- */
   const yr = $('#year'); if (yr) yr.textContent = new Date().getFullYear();
 

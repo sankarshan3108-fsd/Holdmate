@@ -19,6 +19,7 @@ const routes = require('./routes');
 const realtime = require('./services/realtime');
 const redisSvc = require('./services/redis');
 const { apiLimiter } = require('./middleware/rateLimit');
+const { requireAuth } = require('./middleware/auth');
 const auditRequest = require('./middleware/auditRequest');
 const { notFound, errorHandler } = require('./middleware/error');
 const audit = require('./services/audit.service');
@@ -76,7 +77,8 @@ const staticOpts = { maxAge: env.isProd ? '1d' : 0, index: false, dotfiles: 'ign
 app.use('/css', express.static(path.join(ROOT, 'css'), staticOpts));
 app.use('/js', express.static(path.join(ROOT, 'js'), staticOpts));
 app.use('/assets', express.static(path.join(ROOT, 'assets'), staticOpts));
-app.use('/uploads', express.static(path.join(ROOT, 'uploads'), staticOpts));
+app.use('/uploads/seals', requireAuth, express.static(path.resolve(__dirname, '..', 'uploads', 'seals'), staticOpts));
+app.use('/uploads', requireAuth, express.static(path.join(ROOT, 'uploads'), staticOpts));
 app.get(['/', '/index.html'], (req, res) => res.sendFile(path.join(ROOT, 'index.html')));
 app.get(['/login', '/login.html'], (req, res) => res.sendFile(path.join(ROOT, 'login.html')));
 app.get(['/dashboard', '/dashboard.html'], (req, res) => res.sendFile(path.join(ROOT, 'dashboard.html')));
@@ -84,8 +86,24 @@ app.get(['/captain', '/captain.html'], (req, res) => res.sendFile(path.join(ROOT
 app.get(['/admin', '/admin.html'], (req, res) => res.sendFile(path.join(ROOT, 'admin.html')));
 app.get(['/legal', '/legal.html'], (req, res) => res.sendFile(path.join(ROOT, 'legal.html')));
 app.get(['/contact', '/contact.html'], (req, res) => res.sendFile(path.join(ROOT, 'contact.html')));
-app.get('/robots.txt', (req, res) => res.sendFile(path.join(ROOT, 'robots.txt')));
-app.get('/sitemap.xml', (req, res) => res.sendFile(path.join(ROOT, 'sitemap.xml')));
+app.get(['/college', '/college.html'], (req, res) => res.sendFile(path.join(ROOT, 'college.html')));
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain').send([
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /api/',
+    'Disallow: /admin',
+    'Disallow: /captain',
+    '',
+    `Sitemap: ${env.PUBLIC_BASE_URL}/sitemap.xml`
+  ].join('\n'));
+});
+app.get('/sitemap.xml', (req, res) => {
+  const urls = ['/', '/college.html', '/contact.html', '/legal.html']
+    .map((p) => `  <url><loc>${env.PUBLIC_BASE_URL}${p}</loc></url>`)
+    .join('\n');
+  res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
+});
 app.get('/favicon.ico', (req, res) => res.status(204).end());
 
 // Friendly 404 for unmatched non-API routes

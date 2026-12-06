@@ -3,6 +3,12 @@
  * WARNING: clears the existing HoldMate collections first. Run with:  npm run seed
  */
 const bcrypt = require('bcryptjs');
+const { seedBlockedReason } = require('./utils/guards');
+const blocked = seedBlockedReason(process.env.NODE_ENV, process.argv.slice(2));
+if (blocked) {
+  console.error(`[seed] ${blocked}`);
+  process.exit(1);
+}
 const env = require('./config/env');
 env.assertRequired();
 

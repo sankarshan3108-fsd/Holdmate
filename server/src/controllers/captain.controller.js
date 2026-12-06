@@ -9,8 +9,10 @@ const { istDayRange } = require('../utils/time');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const notif = require('../services/notification.service');
+const notify = require('../services/notify.service');
 const { saveSealPhoto } = require('../services/upload.service');
 const audit = require('../services/audit.service');
+const growth = require('../services/growth.service');
 
 const MAX_HANDOVER_ATTEMPTS = 5;
 
@@ -131,6 +133,7 @@ exports.updateStatus = async (req, res) => {
     }
   });
   notif.notifyStatusUpdate(booking, status).catch(() => {});
+  notify.customer(booking, status).catch(() => {});
   audit.recordFromReq(req, {
     category: 'captain',
     action: 'captain.status_updated',
@@ -144,7 +147,7 @@ exports.updateStatus = async (req, res) => {
   res.json({ booking: { ...svc.staffView(booking), nextStatus: svc.NEXT_STATUS[booking.status] || null } });
 };
 
-// POST /api/captain/bookings/:id/handover { otp }
+// POST /api/captain/bookings/:id/handover { otp?, qrToken? }
 exports.handover = async (req, res) => {
   const booking = await loadOwnBooking(req, '+otpHash +handoverAttempts');
   if (booking.status === 'delivered') throw new AppError(409, 'This booking is already delivered.', 'ALREADY_DELIVERED');
@@ -152,7 +155,16 @@ exports.handover = async (req, res) => {
   if (booking.handoverAttempts >= MAX_HANDOVER_ATTEMPTS) {
     throw new AppError(423, 'Too many wrong OTPs for this booking. Contact the HoldMate admin to unlock it.', 'HANDOVER_LOCKED');
   }
-  const ok = await bcrypt.compare(req.body.otp, booking.otpHash);
+  let candidateOtp = String(req.body.otp || '').trim();
+  const qrToken = String(req.body.qrToken || '').trim();
+  if (!candidateOtp && qrToken) {
+    const parts = qrToken.split('|');
+    if (parts[0] !== 'HOLDMATE' || String(parts[1] || '').toUpperCase() !== booking.bookingId || !/^\d{4}$/.test(parts[3] || '')) {
+      throw new AppError(400, 'QR pass does not match this booking ID or OTP.', 'INVALID_QR_PASS');
+    }
+    candidateOtp = parts[3];
+  }
+  const ok = await bcrypt.compare(candidateOtp, booking.otpHash);
   if (!ok) {
     booking.handoverAttempts += 1;
     await booking.save();
@@ -183,7 +195,12 @@ exports.handover = async (req, res) => {
     });
     throw new AppError(400, `Incorrect OTP. Do not hand over the bags. ${left} attempt${left === 1 ? '' : 's'} left.`, 'OTP_INVALID');
   }
-  svc.pushStatus(booking, 'delivered', req.user._id, { actorName: req.user.name, actorRole: req.user.role || 'captain', note: 'OTP verified handover' });
+  svc.pushStatus(booking, 'delivered', req.user._id, {
+    actorName: req.user.name,
+    actorRole: req.user.role || 'captain',
+    note: req.body.qrToken ? 'QR + OTP verified handover' : 'OTP verified handover'
+  });
+  await growth.creditCompletedBooking(booking);
   await booking.save();
   if (isDbConnected()) await svc.releaseLocker(booking.locker, booking._id);
   broadcastStatus(booking, {
@@ -194,6 +211,7 @@ exports.handover = async (req, res) => {
     }
   });
   notif.notifyStatusUpdate(booking, 'delivered').catch(() => {});
+  notify.customer(booking, 'delivered').catch(() => {});
   audit.recordFromReq(req, {
     category: 'captain',
     action: 'captain.handover_success',

@@ -304,6 +304,8 @@
         if (tab === 'logs') loadLogs();
         if (tab === 'customers') loadCustomers();
         if (tab === 'partners') loadPartners();
+        if (tab === 'bi') loadBIAnalytics();
+        if (tab === 'growth') loadGrowthManagement();
       });
     });
 
@@ -315,6 +317,23 @@
     if (btnClearAlerts) btnClearAlerts.addEventListener('click', () => { liveAlerts = []; renderLiveAlerts(); });
     const btnRefreshPartners = $('#btn-refresh-partners');
     if (btnRefreshPartners) btnRefreshPartners.addEventListener('click', loadPartners);
+
+    const btnRefreshBi = $('#btn-refresh-bi');
+    if (btnRefreshBi) btnRefreshBi.addEventListener('click', loadBIAnalytics);
+    const btnExportBi = $('#btn-export-bi-csv');
+    if (btnExportBi) btnExportBi.addEventListener('click', exportBIReport);
+
+    const revFilter = $('#admin-reviews-filter');
+    if (revFilter) revFilter.addEventListener('change', loadAdminReviews);
+    const btnRefreshReviews = $('#btn-refresh-reviews');
+    if (btnRefreshReviews) btnRefreshReviews.addEventListener('click', loadAdminReviews);
+
+    const formCollege = $('#form-add-college');
+    if (formCollege) formCollege.addEventListener('submit', submitAdminCollege);
+    const formCoupon = $('#form-create-coupon');
+    if (formCoupon) formCoupon.addEventListener('submit', submitAdminCoupon);
+    const formBulk = $('#form-bulk-coupons');
+    if (formBulk) formBulk.addEventListener('submit', submitBulkCoupons);
 
     // Bookings filters & pagination
     let bkSearchTimer = null;
@@ -529,6 +548,10 @@
       return `<span class="badge" style="background:rgba(34,197,94,0.15);color:#22c55e;border:1px solid rgba(34,197,94,0.3);">PAID (${esc((p.method || 'UPI').toUpperCase())})</span>` +
         (p.ref ? `<div class="muted small mono" style="font-size:0.72rem;margin-top:2px;">${esc(p.ref)}</div>` : '');
     }
+    if (st === 'pending_verification') {
+      return `<span class="badge" style="background:rgba(245,158,11,0.2);color:#f59e0b;border:1px solid rgba(245,158,11,0.45);">VERIFY UTR</span>` +
+        (p.ref ? `<div class="muted small mono" style="font-size:0.72rem;margin-top:2px;">${esc(p.ref)}</div>` : '');
+    }
     if (st === 'refunded' || st === 'refund_pending') {
       return `<span class="badge" style="background:rgba(56,189,248,0.15);color:#38bdf8;border:1px solid rgba(56,189,248,0.3);">${esc(st.toUpperCase())}</span>`;
     }
@@ -594,6 +617,7 @@
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <button type="button" class="btn btn--light btn--sm" data-action="view-ticket" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;" title="Full Ticket & Audit Timeline">👁️ Audit</button>
               <button type="button" class="btn btn--light btn--sm" data-action="override" data-id="${esc(b.bookingId)}" data-status="${esc(b.status)}" style="padding:4px 8px;font-size:0.75rem;" title="Override Booking Status">⚡ Status</button>
+              ${b.payment && b.payment.status === 'pending_verification' ? `<button type="button" class="btn btn--primary btn--sm" data-action="verify-upi" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;" title="Confirm bank UTR receipt">✓ Verify UPI</button>` : ''}
               <button type="button" class="btn btn--light btn--sm" data-action="reassign" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;">Reassign</button>
               <button type="button" class="btn btn--sm" data-action="whatsapp" data-id="${esc(b.bookingId)}" style="background:#22c55e;color:#fff;border-radius:6px;padding:4px 8px;border:none;font-weight:700;font-size:0.75rem;cursor:pointer;" title="Send WhatsApp alert to customer">📲</button>
             </div>
@@ -619,6 +643,23 @@
 
     tbody.querySelectorAll('[data-action="whatsapp"]').forEach((btn) => {
       btn.addEventListener('click', () => triggerWhatsApp(btn.getAttribute('data-id')));
+    });
+
+    tbody.querySelectorAll('[data-action="verify-upi"]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        try {
+          await HM.api(`/admin/bookings/${encodeURIComponent(id)}/verify-upi`, {
+            method: 'POST',
+            body: { approve: true, note: 'Verified by Admin' }
+          });
+          showToast(`UPI UTR approved and marked Paid for ${id}`);
+          loadBookings();
+          loadStats();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      });
     });
   }
 
@@ -1480,6 +1521,289 @@
       showToast(`Exported audit logs as ${format.toUpperCase()}`);
     } catch (e) {
       showToast('Failed to export logs: ' + e.message, true);
+    }
+  }
+
+  /* ==================== BI ANALYTICS & GROWTH MANAGEMENT ==================== */
+  async function loadBIAnalytics() {
+    const kpiEl = $('#bi-kpi-grid');
+    if (!kpiEl) return;
+    try {
+      const res = await HM.api('/admin/analytics');
+      const bi = (res && res.analytics) || {};
+      const w = bi.windows || {};
+      const cust = bi.customers || {};
+      const fin = bi.financials || {};
+      const rat = bi.ratings || {};
+
+      const cards = [
+        { k: 'Daily / Weekly / 30d', v: `${w.daily || 0} / ${w.weekly || 0} / ${w.monthly || 0}`, sub: `Total all-time: ${w.total || 0}` },
+        { k: 'Repeat Customer Rate', v: `${cust.repeatBookingPct || 0}%`, sub: `${cust.returningCustomers || 0} returning · ${cust.newCustomers || 0} new` },
+        { k: 'Avg Order Value', v: `₹${fin.avgOrderValue || 0}`, sub: `Gross: ₹${Number(fin.grossRevenue || 0).toLocaleString('en-IN')}` },
+        { k: 'Paid Settlement (Net)', v: `₹${Number(fin.netSettlementInr || 0).toLocaleString('en-IN')}`, sub: `Paid ₹${Number(fin.paidRevenue || 0).toLocaleString('en-IN')} − ₹${fin.gatewayFeesInr || 0} fees` },
+        { k: 'Cancellation Rate', v: `${fin.cancellationPct || 0}%`, sub: `${fin.cancelledCount || 0} cancelled bookings` },
+        { k: 'Customer Rating', v: rat.average ? `${rat.average} ★` : 'No reviews', sub: `${rat.approvedCount || 0} approved · ${rat.pendingModerationCount || 0} pending` }
+      ];
+      kpiEl.innerHTML = cards.map((c) => `
+        <div style="background:var(--bg-surface-elevated);border:1px solid var(--line);border-radius:12px;padding:14px;">
+          <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;">${esc(c.k)}</div>
+          <div style="font-size:1.3rem;font-weight:800;color:var(--sky);margin:4px 0;">${esc(c.v)}</div>
+          <div class="muted small" style="font-size:0.76rem;">${esc(c.sub)}</div>
+        </div>
+      `).join('');
+
+      const hrEl = $('#bi-hour-chart');
+      const hours = bi.demandByHour || [];
+      const maxH = Math.max(1, ...hours.map((h) => h.count || 0));
+      if (hrEl) {
+        hrEl.innerHTML = hours.map((h) => {
+          const pct = Math.max(6, Math.round(((h.count || 0) / maxH) * 100));
+          return `<div title="${String(h.hour).padStart(2, '0')}:00 — ${h.count} bookings" style="flex:1;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;">
+            <div style="width:100%;min-width:5px;height:${h.count ? pct : 4}%;background:${h.count ? 'var(--sky)' : 'var(--line)'};border-radius:4px 4px 0 0;"></div>
+            ${h.hour % 4 === 0 ? `<span class="muted" style="font-size:0.62rem;margin-top:4px;">${h.hour}h</span>` : '<span style="font-size:0.62rem;margin-top:4px;">&nbsp;</span>'}
+          </div>`;
+        }).join('');
+      }
+
+      const dayEl = $('#bi-day-chart');
+      const days = bi.demandByDay || [];
+      const maxD = Math.max(1, ...days.map((d) => d.count || 0));
+      if (dayEl) {
+        dayEl.innerHTML = days.map((d) => {
+          const pct = Math.max(6, Math.round(((d.count || 0) / maxD) * 100));
+          return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;">
+            <span class="small mono" style="font-size:0.7rem;margin-bottom:3px;">${d.count || 0}</span>
+            <div style="width:100%;max-width:34px;height:${d.count ? pct : 6}%;background:${d.count ? '#10B981' : 'var(--line)'};border-radius:6px 6px 0 0;"></div>
+            <span class="muted" style="font-size:0.72rem;margin-top:4px;">${esc(d.day)}</span>
+          </div>`;
+        }).join('');
+      }
+
+      const pkEl = $('#bi-pickup-list');
+      const picks = bi.topPickups || [];
+      if (pkEl) {
+        pkEl.innerHTML = picks.length
+          ? picks.map((p) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);"><span>${esc(p.name)}</span><b class="mono">${p.count}</b></div>`).join('')
+          : '<p class="muted">No booking locations recorded yet.</p>';
+      }
+
+      const colEl = $('#bi-college-chart');
+      const cols = bi.colleges || [];
+      if (colEl) {
+        colEl.innerHTML = cols.length
+          ? cols.map((c) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);"><span>🎓 ${esc(c.name)} <small class="muted">(${esc(c.code)})</small></span><span class="mono"><b>${c.bookings}</b> · ₹${Number(c.revenue || 0).toLocaleString('en-IN')}</span></div>`).join('')
+          : '<p class="muted">No partner college traffic yet.</p>';
+      }
+    } catch (e) {
+      showToast('Failed to load BI analytics: ' + e.message, true);
+    }
+  }
+
+  async function exportBIReport() {
+    try {
+      const headers = {};
+      const bearer = sessionStorage.getItem('hm_bearer') || '';
+      if (bearer) headers.Authorization = `Bearer ${bearer}`;
+      const base = typeof HM.API_BASE === 'string' ? HM.API_BASE : '';
+      const res = await fetch(`${base}/api/admin/analytics/export?format=csv`, { credentials: 'include', headers });
+      if (!res.ok) throw new Error(`Export failed (${res.status})`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `holdmate-bi-report-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('BI Report exported as CSV!');
+    } catch (e) {
+      showToast('Export failed: ' + e.message, true);
+    }
+  }
+
+  async function loadGrowthManagement() {
+    await Promise.all([loadAdminReviews(), loadAdminColleges(), loadAdminCoupons()]);
+  }
+
+  async function loadAdminReviews() {
+    const tbody = $('#admin-reviews-tbody');
+    if (!tbody) return;
+    try {
+      const status = $('#admin-reviews-filter')?.value || '';
+      const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+      const res = await HM.api('/admin/reviews' + qs);
+      const rows = (res && res.reviews) || [];
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted">No customer reviews match this filter.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map((r) => `
+        <tr>
+          <td class="mono">${esc(r.bookingId)}</td>
+          <td>${esc(r.reviewerName || 'Verified Traveller')}</td>
+          <td style="max-width:280px;"><b>${'★'.repeat(r.rating || 5)}</b><div class="small muted">${esc(r.comment || 'No written comment')}</div></td>
+          <td>${r.photoUrl ? `<a href="${esc(r.photoUrl)}" target="_blank" rel="noopener">View Photo</a>` : '<span class="muted">None</span>'}<div class="small muted">${r.consentToPublish ? 'Consent: Yes' : 'Consent: No'}</div></td>
+          <td><span class="badge">${esc(r.status)}</span></td>
+          <td style="white-space:nowrap;">
+            ${r.status !== 'approved' ? `<button type="button" class="btn btn--primary btn--sm" data-rev-id="${esc(r._id || r.bookingId)}" data-rev-status="approved" style="padding:4px 8px;font-size:0.74rem;">Approve</button>` : ''}
+            ${r.status !== 'rejected' ? `<button type="button" class="btn btn--ghost btn--sm" data-rev-id="${esc(r._id || r.bookingId)}" data-rev-status="rejected" style="padding:4px 8px;font-size:0.74rem;margin-left:4px;">Reject</button>` : ''}
+          </td>
+        </tr>
+      `).join('');
+      tbody.querySelectorAll('[data-rev-id]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-rev-id');
+          const st = btn.getAttribute('data-rev-status');
+          try {
+            await HM.api(`/admin/reviews/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: st } });
+            showToast(`Review ${id} marked ${st}.`);
+            loadAdminReviews();
+          } catch (e) {
+            showToast(e.message, true);
+          }
+        });
+      });
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="6" style="color:#ef4444;">${esc(e.message)}</td></tr>`;
+    }
+  }
+
+  async function loadAdminColleges() {
+    const tbody = $('#admin-colleges-tbody');
+    if (!tbody) return;
+    try {
+      const res = await HM.api('/colleges');
+      const cols = (res && res.colleges) || [];
+      tbody.innerHTML = cols.length ? cols.map((c) => `
+        <tr>
+          <td class="mono"><b>${esc(c.code)}</b></td>
+          <td>${esc(c.shortName || c.name)}<div class="muted small">Coupon: ${esc(c.defaultCouponCode || '—')}</div></td>
+          <td>${c.bookingCount || 0}</td>
+          <td>
+            <a href="/college.html?college=${encodeURIComponent(c.code)}" target="_blank" rel="noopener" class="btn btn--light btn--sm" style="padding:3px 7px;font-size:0.72rem;">QR Hub</a>
+            <button type="button" class="btn btn--ghost btn--sm" data-del-college="${esc(c.code)}" style="padding:3px 7px;font-size:0.72rem;margin-left:4px;">Remove</button>
+          </td>
+        </tr>
+      `).join('') : '<tr><td colspan="4" class="muted">No partner colleges configured.</td></tr>';
+      tbody.querySelectorAll('[data-del-college]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const code = btn.getAttribute('data-del-college');
+          try {
+            await HM.api(`/admin/colleges/${encodeURIComponent(code)}`, { method: 'DELETE' });
+            showToast(`Removed college ${code}`);
+            loadAdminColleges();
+          } catch (e) {
+            showToast(e.message, true);
+          }
+        });
+      });
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="4" style="color:#ef4444;">${esc(e.message)}</td></tr>`;
+    }
+  }
+
+  async function submitAdminCollege(e) {
+    e.preventDefault();
+    const code = ($('#adm-col-code').value || '').trim().toUpperCase();
+    const name = ($('#adm-col-name').value || '').trim();
+    const shortName = ($('#adm-col-short').value || '').trim() || name.slice(0, 24);
+    const lat = parseFloat($('#adm-col-lat').value);
+    const lng = parseFloat($('#adm-col-lng').value);
+    const defaultCouponCode = ($('#adm-col-coupon').value || '').trim().toUpperCase() || null;
+    const eventPricingNote = ($('#adm-col-note').value || '').trim() || undefined;
+    try {
+      await HM.api('/admin/colleges', {
+        method: 'POST',
+        body: { code, name, shortName, lat, lng, defaultCouponCode, eventPricingNote }
+      });
+      showToast(`Partner college ${code} added!`);
+      e.target.reset();
+      loadAdminColleges();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  async function loadAdminCoupons() {
+    const tbody = $('#admin-coupons-tbody');
+    if (!tbody) return;
+    try {
+      const res = await HM.api('/admin/coupons');
+      const cps = (res && res.coupons) || [];
+      tbody.innerHTML = cps.length ? cps.map((c) => {
+        const offer = c.discountType === 'percent' ? `${c.discountValue}%` : `₹${c.discountValue}`;
+        return `
+          <tr>
+            <td class="mono"><b>${esc(c.code)}</b>${c.collegeCode ? `<div class="muted small">🎓 ${esc(c.collegeCode)}</div>` : ''}</td>
+            <td>${esc(offer)}</td>
+            <td>${c.usedCount || 0}${c.maxUses ? '/' + c.maxUses : ''}</td>
+            <td>${c.active ? '<span class="badge" style="color:#10b981;">Active</span>' : '<span class="badge">Paused</span>'}</td>
+            <td>
+              <button type="button" class="btn btn--light btn--sm" data-toggle-coupon="${esc(c.code)}" data-next-active="${!c.active}" style="padding:3px 8px;font-size:0.72rem;">${c.active ? 'Pause' : 'Activate'}</button>
+            </td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="5" class="muted">No coupons created yet.</td></tr>';
+      tbody.querySelectorAll('[data-toggle-coupon]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const code = btn.getAttribute('data-toggle-coupon');
+          const active = btn.getAttribute('data-next-active') === 'true';
+          try {
+            await HM.api(`/admin/coupons/${encodeURIComponent(code)}`, { method: 'PATCH', body: { active } });
+            showToast(`Coupon ${code} ${active ? 'activated' : 'paused'}.`);
+            loadAdminCoupons();
+          } catch (err) {
+            showToast(err.message, true);
+          }
+        });
+      });
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="5" style="color:#ef4444;">${esc(e.message)}</td></tr>`;
+    }
+  }
+
+  async function submitAdminCoupon(e) {
+    e.preventDefault();
+    const code = ($('#adm-cp-code').value || '').trim().toUpperCase();
+    const collegeCode = ($('#adm-cp-college').value || '').trim().toUpperCase() || null;
+    const discountType = $('#adm-cp-type').value;
+    const discountValue = parseFloat($('#adm-cp-val').value);
+    const maxUsesRaw = parseInt($('#adm-cp-max').value, 10);
+    const body = { code, collegeCode, discountType, discountValue, active: true };
+    if (!Number.isNaN(maxUsesRaw) && maxUsesRaw > 0) body.maxUses = maxUsesRaw;
+    try {
+      await HM.api('/admin/coupons', { method: 'POST', body });
+      showToast(`Coupon ${code} created!`);
+      e.target.reset();
+      loadAdminCoupons();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  async function submitBulkCoupons(e) {
+    e.preventDefault();
+    const prefix = ($('#bulk-prefix').value || '').trim().toUpperCase();
+    const count = parseInt($('#bulk-count').value, 10) || 5;
+    const discountValue = parseFloat($('#bulk-val').value) || 15;
+    const collegeCode = ($('#bulk-college').value || '').trim().toUpperCase() || null;
+    const ambassadorCode = ($('#bulk-amb').value || '').trim().toUpperCase() || null;
+    try {
+      const res = await HM.api('/admin/coupons/bulk', {
+        method: 'POST',
+        body: { prefix, count, discountType: 'percent', discountValue, collegeCode, ambassadorCode }
+      });
+      const codes = (res && res.coupons ? res.coupons : []).map((c) => c.code);
+      const out = $('#bulk-coupons-out');
+      if (out) {
+        out.style.display = 'block';
+        out.textContent = `Generated (${res.batchTag || ''}): ${codes.join(', ')}`;
+      }
+      showToast(`Generated ${codes.length} unique student codes!`);
+      loadAdminCoupons();
+    } catch (err) {
+      showToast(err.message, true);
     }
   }
 

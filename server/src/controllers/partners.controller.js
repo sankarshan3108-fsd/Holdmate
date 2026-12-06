@@ -5,6 +5,7 @@ const { PartnerEnquiry } = require('../models');
 const AppError = require('../utils/AppError');
 const audit = require('../services/audit.service');
 const realtime = require('../services/realtime');
+const notify = require('../services/notify.service');
 
 const view = (e) => ({
   id: e._id,
@@ -21,6 +22,7 @@ exports.submit = async (req, res) => {
   const { name, organisation, email } = req.body;
   const enquiry = await PartnerEnquiry.create({ name, organisation, email });
   console.log(`[partner] new enquiry from ${enquiry.organisation} <${enquiry.email}>`);
+  notify.adminPartnerEnquiry(enquiry).catch(() => {});
   audit.recordFromReq(req, {
     category: 'partner',
     action: 'partner.enquiry_submitted',

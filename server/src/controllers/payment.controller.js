@@ -11,7 +11,9 @@ const AppError = require('../utils/AppError');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const razorpay = require('../services/razorpay.service');
+const payProvider = require('../services/payments/provider');
 const audit = require('../services/audit.service');
+const notify = require('../services/notify.service');
 
 const populate = (q) => q.populate('vehicle', 'code type captain').populate('locker', 'label');
 
@@ -38,18 +40,35 @@ async function loadBookingForUser(bookingId, user) {
 }
 
 function applyPaidState(booking, { orderId, paymentId, method, amountPaise, provider }) {
+  const prov = provider || 'razorpay';
+  const m = method || (booking.payment && booking.payment.method) || 'upi';
+  const fees = payProvider.calculateGatewayFee({ provider: prov, method: m, amountPaise });
   booking.payment = {
     status: 'paid',
-    provider: provider || 'razorpay',
-    method: method || (booking.payment && booking.payment.method) || null,
+    provider: prov,
+    method: m,
     ref: paymentId,
     orderId: orderId || null,
     refundId: (booking.payment && booking.payment.refundId) || null,
     paidAt: (booking.payment && booking.payment.paidAt) || new Date(),
     refundedAt: null,
-    amountPaise
+    amountPaise,
+    gatewayFeePaise: fees.totalFeePaise,
+    netSettlementPaise: fees.netSettlementPaise,
+    receiptNumber: (booking.payment && booking.payment.receiptNumber) || payProvider.generateReceiptNumber(booking.bookingId)
   };
 }
+
+// GET /api/payments/providers
+exports.providers = (req, res) => {
+  res.json(payProvider.listProviderComparison());
+};
+
+// GET /api/bookings/:id/receipt
+exports.receipt = async (req, res) => {
+  const { booking } = await loadBookingForUser(req.params.id, req.user);
+  res.json({ receipt: payProvider.buildReceipt(booking) });
+};
 
 // GET /api/payments/config
 exports.config = (req, res) => {
@@ -76,13 +95,22 @@ exports.createOrder = async (req, res) => {
   const amountPaise = expectedPaise(booking);
   if (!(amountPaise >= 100)) throw new AppError(400, 'Booking total must be at least ₹1.', 'BAD_AMOUNT');
 
-  const liveConfigured = razorpay.isConfigured();
-  if (!liveConfigured && env.isProd) {
+  const requestedProvider = (req.body && req.body.provider) || 'razorpay';
+  const liveConfigured = requestedProvider === 'upi_direct' ? false : razorpay.isConfigured();
+  if (!liveConfigured && requestedProvider !== 'upi_direct' && env.isProd) {
     throw new AppError(503, 'Online payments are not configured.', 'PAYMENTS_NOT_CONFIGURED');
   }
 
   let order;
-  if (liveConfigured) {
+  let upiUri = null;
+  if (requestedProvider === 'upi_direct') {
+    order = {
+      id: `upi_dir_${booking.bookingId}_${Date.now().toString(36).toUpperCase()}`,
+      amount: amountPaise,
+      currency: 'INR'
+    };
+    upiUri = payProvider.buildDirectUpiUri({ bookingId: booking.bookingId, amountInr: amountPaise / 100 });
+  } else if (liveConfigured) {
     order = await razorpay.createOrder({
       amountPaise,
       receipt: booking.bookingId,
@@ -100,10 +128,11 @@ exports.createOrder = async (req, res) => {
     };
   }
 
+  const resolvedProvider = requestedProvider === 'upi_direct' ? 'upi_direct' : (liveConfigured ? 'razorpay' : 'simulated');
   booking.payment = {
     ...(booking.payment && booking.payment.toObject ? booking.payment.toObject() : booking.payment || {}),
     status: 'pending',
-    provider: liveConfigured ? 'razorpay' : 'simulated',
+    provider: resolvedProvider,
     orderId: order.id,
     amountPaise
   };
@@ -114,8 +143,8 @@ exports.createOrder = async (req, res) => {
     action: 'payment.order_created',
     bookingId: booking.bookingId,
     target: { type: 'payment', id: order.id, label: booking.bookingId },
-    message: `Payment order ${order.id} created for ${booking.bookingId} (₹${(amountPaise / 100).toFixed(2)}, ${liveConfigured ? 'razorpay' : 'simulated'})`,
-    metadata: { orderId: order.id, amountPaise, currency: order.currency || 'INR', provider: liveConfigured ? 'razorpay' : 'simulated' }
+    message: `Payment order ${order.id} created for ${booking.bookingId} (₹${(amountPaise / 100).toFixed(2)}, ${resolvedProvider})`,
+    metadata: { orderId: order.id, amountPaise, currency: order.currency || 'INR', provider: resolvedProvider }
   });
 
   res.json({
@@ -124,9 +153,12 @@ exports.createOrder = async (req, res) => {
     order: { id: order.id, amount: order.amount, currency: order.currency || 'INR' },
     amount: order.amount,
     currency: order.currency || 'INR',
+    provider: resolvedProvider,
+    upiUri,
+    feeEstimate: payProvider.calculateGatewayFee({ provider: resolvedProvider, method: requestedProvider === 'upi_direct' ? 'upi' : 'upi', amountPaise }),
     keyId: liveConfigured ? env.RAZORPAY_KEY_ID : null,
     bookingId: booking.bookingId,
-    isTest: !liveConfigured,
+    isTest: !liveConfigured && requestedProvider !== 'upi_direct',
     prefill: {
       name: req.user.name && req.user.name !== 'HoldMate customer' ? req.user.name : '',
       email: req.user.email || '',
@@ -150,16 +182,61 @@ exports.verifyPayment = async (req, res) => {
     throw new AppError(409, 'This booking was cancelled.', 'BOOKING_CANCELLED');
   }
 
-  const liveConfigured = razorpay.isConfigured();
-  if (!liveConfigured && env.isProd) {
+  const isUpiDirectOrder = booking.payment && booking.payment.provider === 'upi_direct';
+  const liveConfigured = !isUpiDirectOrder && razorpay.isConfigured();
+  if (!liveConfigured && !isUpiDirectOrder && env.isProd) {
     throw new AppError(503, 'Online payments are not configured.', 'PAYMENTS_NOT_CONFIGURED');
   }
 
   let verifiedMethod = method || 'upi';
   let verifiedAmount = expectedPaise(booking);
-  const resolvedPaymentId = paymentId || `pay_sim_${Date.now()}`;
+  const resolvedPaymentId = paymentId || `${isUpiDirectOrder ? 'utr' : 'pay_sim'}_${Date.now()}`;
 
-  if (liveConfigured) {
+  if (isUpiDirectOrder) {
+    if (!resolvedPaymentId || String(resolvedPaymentId).trim().length < 6) {
+      throw new AppError(400, 'Enter a valid 6+ character UPI UTR / transaction reference.', 'INVALID_UTR');
+    }
+    const fees = payProvider.calculateGatewayFee({ provider: 'upi_direct', method: 'upi', amountPaise: verifiedAmount });
+    booking.payment = {
+      ...(booking.payment && booking.payment.toObject ? booking.payment.toObject() : booking.payment || {}),
+      status: 'pending_verification',
+      provider: 'upi_direct',
+      method: 'upi',
+      ref: String(resolvedPaymentId).trim(),
+      orderId: orderId || (booking.payment && booking.payment.orderId) || null,
+      amountPaise: verifiedAmount,
+      gatewayFeePaise: fees.totalFeePaise,
+      netSettlementPaise: fees.netSettlementPaise,
+      receiptNumber: (booking.payment && booking.payment.receiptNumber) || payProvider.generateReceiptNumber(booking.bookingId)
+    };
+    if (!isMem && typeof booking.save === 'function') await booking.save();
+
+    const paymentView = svc.customerView(booking).payment;
+    audit.recordFromReq(req, {
+      category: 'payment',
+      action: 'payment.upi_utr_submitted',
+      bookingId: booking.bookingId,
+      target: { type: 'payment', id: booking.payment.ref, label: booking.bookingId },
+      message: `Customer submitted UPI UTR ${booking.payment.ref} for ${booking.bookingId} (₹${(verifiedAmount / 100).toFixed(2)}) — awaiting verification`,
+      changes: { after: paymentView }
+    });
+    realtime.emitToBooking(booking.bookingId, 'booking:payment', { bookingId: booking.bookingId, payment: paymentView });
+    realtime.emitSync({
+      event: 'sync:payment',
+      bookingId: booking.bookingId,
+      customerId: String((booking.user && booking.user._id) || booking.user || ''),
+      vehicleCode: booking.vehicle && booking.vehicle.code,
+      payload: { payment: paymentView },
+      adminAlert: { category: 'payment', severity: 'warn', title: 'Verify UPI UTR', message: `${booking.bookingId} UTR ${booking.payment.ref} awaiting bank confirmation.` }
+    });
+    return res.json({
+      ok: true,
+      pendingVerification: true,
+      message: 'UPI UTR submitted. Operations will verify and mark Paid shortly.',
+      payment: paymentView,
+      booking: svc.customerView(booking)
+    });
+  } else if (liveConfigured) {
     if (!orderId || !paymentId || !signature) {
       throw new AppError(400, 'razorpay_order_id, razorpay_payment_id and razorpay_signature are required.', 'MISSING_PAYMENT_PROOF');
     }
@@ -189,9 +266,10 @@ exports.verifyPayment = async (req, res) => {
     paymentId: resolvedPaymentId,
     method: verifiedMethod,
     amountPaise: verifiedAmount,
-    provider: liveConfigured ? 'razorpay' : 'simulated'
+    provider: isUpiDirectOrder ? 'upi_direct' : (liveConfigured ? 'razorpay' : 'simulated')
   });
   if (!isMem && typeof booking.save === 'function') await booking.save();
+  notify.customer(booking, 'paid').catch(() => {});
 
   const paymentView = svc.customerView(booking).payment;
   audit.recordFromReq(req, {
@@ -250,6 +328,7 @@ exports.webhook = async (req, res) => {
           provider: 'razorpay'
         });
         await booking.save();
+        notify.customer(booking, 'paid').catch(() => {});
         audit.recordFromReq(req, {
           source: 'webhook',
           category: 'payment',
@@ -303,6 +382,7 @@ exports.webhook = async (req, res) => {
         booking.payment.refundId = entity.id || booking.payment.refundId;
         booking.payment.refundedAt = new Date();
         await booking.save();
+        notify.customer(booking, 'refunded').catch(() => {});
         audit.recordFromReq(req, {
           source: 'webhook',
           category: 'payment',

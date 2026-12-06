@@ -21,14 +21,18 @@ function formatWhatsAppDeliveryMessage(booking, rawOtp) {
   const lat = booking.drop?.lat || 11.0300;
   const lng = booking.drop?.lng || 77.0434;
 
+  const cap = booking.vehicle && booking.vehicle.captain;
+  const capName = (cap && cap.name) || 'Assigned HoldMate Captain';
+  const capPhone = (cap && cap.phone) ? ` · +91 ${cap.phone}` : '';
+
   return `🧳 *HoldMate Smart Mobile Cloakroom*
 ━━━━━━━━━━━━━━━━━━━━
 📦 *Booking ID:* ${booking.bookingId}
 🏷️ *Electronic E-Tag:* ${seal} (Tamper Intact)
-👤 *Delivery Person:* Captain R. Kumar (Verified · +91 9000000002)
+👤 *Delivery Person:* ${capName} (Verified${capPhone})
 🔒 *Assigned Locker:* Compartment ${locker} (${vehicle})
 🔑 *Secret Handover OTP:* *${otp}*
-💰 *Amount:* ₹${total} (${booking.payment?.status === 'paid' ? '✔ Paid via Razorpay' : 'Pending'})
+💰 *Amount:* ₹${total} (${booking.payment?.status === 'paid' ? '✔ Paid' : (booking.payment?.status === 'pending_verification' ? 'Pending UTR Verification' : 'Pending')})
 
 📍 *Route & Delivery Spot:*
 • Pickup: ${pickup}
@@ -36,7 +40,7 @@ function formatWhatsAppDeliveryMessage(booking, rawOtp) {
 • GPS Coordinates: ${Number(lat).toFixed(4)}° N, ${Number(lng).toFixed(4)}° E
 
 🛰️ *HoldMate Live Fleet Radar:*
-http://localhost:5000/dashboard.html
+${env.PUBLIC_BASE_URL}/dashboard.html
 
 🛡️ *Luggage Protection:* ₹10,000 Verified Cover
 📞 *Customer Care:* +91 93619 85853
@@ -87,15 +91,19 @@ async function notifyStatusUpdate(booking, status) {
   const lat = booking.drop?.lat || 11.0300;
   const lng = booking.drop?.lng || 77.0434;
 
+  const cap = booking.vehicle && booking.vehicle.captain;
+  const capName = (cap && cap.name) || 'Assigned HoldMate Captain';
+  const capPhone = (cap && cap.phone) ? ` (+91 ${cap.phone})` : '';
+
   const msg = `🔔 *HoldMate Delivery Alert: ${statusText}*
 ━━━━━━━━━━━━━━━━━━━━
 📦 Booking: *${booking.bookingId}*
 🏷️ E-Tag: *${booking.sealNumber || '#HM-20417'}*
-👤 Person / Captain: Captain R. Kumar (+91 9000000002)
+👤 Person / Captain: ${capName}${capPhone}
 🔒 Mobile Locker: *${booking.locker?.label || 'B3'}* on *${booking.vehicle?.code || 'HM-01'}*
 📍 Delivery Spot: ${booking.drop?.name || 'Coimbatore'}
 🌐 Coordinates: ${Number(lat).toFixed(4)}° N, ${Number(lng).toFixed(4)}° E
-🛰️ Live Radar: http://localhost:5000/dashboard.html`;
+🛰️ Live Radar: ${env.PUBLIC_BASE_URL}/dashboard.html`;
 
   await sendNotification(phone, msg, 'whatsapp');
   return {

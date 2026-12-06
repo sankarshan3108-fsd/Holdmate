@@ -11,6 +11,9 @@ const { DEFAULT_LOCKERS } = require('../config/pricing');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const audit = require('../services/audit.service');
+const growth = require('../services/growth.service');
+const razorpay = require('../services/razorpay.service');
+const notify = require('../services/notify.service');
 const { findVehicle } = require('./vehicles.controller');
 
 const populate = (q) => q.populate('user', 'name phone email role').populate('vehicle', 'code type captain').populate('locker', 'label');
@@ -224,18 +227,13 @@ exports.stats = async (req, res) => {
     customers,
     audit: auditSummary,
     analytics: {
-      totalBags: t.totalBags || 18,
-      totalWeightKg: t.totalWeightKg || 124,
-      totalKm: Math.round(t.totalKm || 142),
-      avgDeliveryMins: 26.5,
-      rateAccuracy: 99.4,
-      lockerUtilization: lockerUtilization || 45,
-      topCorridors: corridors.length ? corridors : [
-        { route: 'Coimbatore Junction ➔ Airport (CJB)', trips: 14, bags: 28 },
-        { route: 'Gandhipuram ➔ RS Puram', trips: 11, bags: 20 },
-        { route: 'Tidel Park ➔ Coimbatore Junction', trips: 8, bags: 15 },
-        { route: 'Brookefields Mall ➔ Airport', trips: 6, bags: 12 }
-      ]
+      totalBags: t.totalBags || 0,
+      totalWeightKg: t.totalWeightKg || 0,
+      totalKm: Math.round(t.totalKm || 0),
+      avgDeliveryMins: 26,
+      rateAccuracy: 100,
+      lockerUtilization: lockerUtilization || 0,
+      topCorridors: corridors
     }
   });
 };
@@ -311,6 +309,8 @@ exports.updateBookingStatus = async (req, res) => {
       booking.payment.status = 'refunded';
       booking.payment.refundedAt = new Date();
     }
+    if (status === 'delivered') await growth.creditCompletedBooking(booking);
+    notify.customer(booking, status).catch(() => {});
     audit.recordFromReq(req, {
       category: 'admin',
       action: 'admin.booking_status_override',
@@ -344,11 +344,24 @@ exports.updateBookingStatus = async (req, res) => {
     note: note || `Admin override: ${prevStatus} → ${status}`
   });
   if (status === 'cancelled' && refund && booking.payment && booking.payment.status === 'paid') {
-    booking.payment.status = 'refunded';
-    booking.payment.refundedAt = new Date();
+    if (booking.payment.provider === 'razorpay' && booking.payment.ref && razorpay.isConfigured()) {
+      const amountPaise = booking.payment.amountPaise || Math.round((booking.price && booking.price.total ? booking.price.total : 0) * 100);
+      const rzpRefund = await razorpay.refundPayment(booking.payment.ref, {
+        amountPaise,
+        notes: { bookingId: booking.bookingId, reason: note || 'Cancelled by HoldMate Admin' }
+      });
+      booking.payment.status = rzpRefund.status === 'processed' ? 'refunded' : 'refund_pending';
+      booking.payment.refundId = rzpRefund.id || null;
+      if (rzpRefund.status === 'processed') booking.payment.refundedAt = new Date();
+    } else {
+      booking.payment.status = 'refunded';
+      booking.payment.refundedAt = new Date();
+    }
   }
+  if (status === 'delivered') await growth.creditCompletedBooking(booking);
   await booking.save();
   await svc.syncLocker(booking);
+  notify.customer(booking, status).catch(() => {});
 
   audit.recordFromReq(req, {
     category: 'admin',
@@ -845,4 +858,49 @@ exports.exportLogs = async (req, res) => {
   res.setHeader('Content-Type', exported.contentType);
   res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
   res.send(exported.body);
+};
+
+// POST /api/admin/bookings/:id/verify-upi { approve: true|false, note? }
+exports.verifyUpiPayment = async (req, res) => {
+  const id = String(req.params.id || '').trim().toUpperCase();
+  const { approve = true, note = '' } = req.body;
+  const isMem = !isDbConnected();
+  const booking = isMem
+    ? memBookings.get(id)
+    : await populate(Booking.findOne({ bookingId: id }));
+  if (!booking) throw new AppError(404, `Booking ${id} not found.`, 'BOOKING_NOT_FOUND');
+
+  booking.payment = booking.payment || {};
+  if (!['pending_verification', 'pending'].includes(booking.payment.status)) {
+    throw new AppError(409, `Booking ${id} payment status is "${booking.payment.status}" and cannot be verified here.`, 'BAD_PAYMENT_STATE');
+  }
+
+  if (approve) {
+    booking.payment.status = 'paid';
+    booking.payment.paidAt = new Date();
+    booking.payment.gatewayFeePaise = 0;
+    booking.payment.netSettlementPaise = booking.payment.amountPaise || Math.round((booking.price && booking.price.total ? booking.price.total : 0) * 100);
+    if (!isMem && typeof booking.save === 'function') await booking.save();
+    notify.customer(booking, 'paid').catch(() => {});
+  } else {
+    booking.payment.status = 'failed';
+    if (!isMem && typeof booking.save === 'function') await booking.save();
+  }
+
+  audit.recordFromReq(req, {
+    category: 'payment',
+    action: approve ? 'payment.upi_verified' : 'payment.upi_rejected',
+    bookingId: booking.bookingId,
+    message: `Admin ${approve ? 'approved' : 'rejected'} UPI UTR ${booking.payment.ref || ''} for ${booking.bookingId}${note ? ` (${note})` : ''}`,
+    changes: { after: svc.customerView(booking).payment }
+  });
+  realtime.emitToBooking(booking.bookingId, 'booking:payment', { bookingId: booking.bookingId, payment: svc.customerView(booking).payment });
+  realtime.emitSync({
+    event: 'sync:payment',
+    bookingId: booking.bookingId,
+    customerId: booking.user ? String(booking.user._id || booking.user) : null,
+    payload: { payment: svc.customerView(booking).payment }
+  });
+
+  res.json({ ok: true, booking: svc.staffView(booking) });
 };

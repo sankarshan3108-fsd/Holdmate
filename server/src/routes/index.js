@@ -5,7 +5,7 @@ const express = require('express');
 const a = require('../utils/asyncHandler');
 const validate = require('../middleware/validate');
 const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth');
-const { otpRequestPerIp, otpRequestPerPhone, otpVerifyPerIp, otpVerifyPerPhone, handoverLimiter, partnerLimiter, telemetryLimiter } = require('../middleware/rateLimit');
+const { otpRequestPerIp, otpRequestPerPhone, otpVerifyPerIp, otpVerifyPerPhone, authLoginPerIp, authSignupPerIp, handoverLimiter, partnerLimiter, telemetryLimiter } = require('../middleware/rateLimit');
 const s = require('../utils/schemas');
 const { BOOKING_ID_RE } = require('../utils/ids');
 const { z } = s;
@@ -20,6 +20,7 @@ const upload = require('../controllers/upload.controller');
 const payment = require('../controllers/payment.controller');
 const partners = require('../controllers/partners.controller');
 const telemetry = require('../controllers/telemetry.controller');
+const growthCtrl = require('../controllers/growth.controller');
 
 const router = express.Router();
 const empty = z.object({}).strict();
@@ -47,6 +48,7 @@ router.get('/health', validate({ query: z.object({}).passthrough() }), (req, res
 /* ---------- Auth ---------- */
 router.post(
   '/auth/signup',
+  authSignupPerIp,
   validate({
     body: z.object({
       name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80).optional(),
@@ -60,6 +62,7 @@ router.post(
 );
 router.post(
   '/auth/login',
+  authLoginPerIp,
   validate({
     body: z.object({
       identifier: z.string().trim().min(1, 'Email or phone is required').optional(),
@@ -114,21 +117,60 @@ const createBooking = z.object({
   pickupTime: z.coerce.date({ errorMap: () => ({ message: 'Pickup time must be a valid date/time' }) }),
   holdHours: s.hours,
   bags: s.bags,
-  weightKg: s.weightKg
+  weightKg: s.weightKg,
+  collegeCode: z.string().trim().toUpperCase().max(24).optional().nullable(),
+  couponCode: z.string().trim().toUpperCase().max(32).optional().nullable(),
+  redeemPoints: z.coerce.number().int().min(0).max(5000).optional(),
+  groupSize: z.coerce.number().int().min(1).max(50).optional(),
+  notes: z.string().trim().max(300).optional(),
+  contactEmail: z.string().trim().email().max(160).optional().nullable(),
+  reminderRequested: z.boolean().optional()
 }).strict();
 
+const modifyBookingBody = z.object({
+  pickupTime: z.coerce.date().optional(),
+  holdHours: s.hours.optional(),
+  drop: s.place.optional(),
+  notes: z.string().trim().max(300).optional(),
+  reminderRequested: z.boolean().optional()
+}).strict().refine((b) => Object.keys(b).length > 0, { message: 'Nothing to modify' });
+
+const groupBookingBody = z.object({
+  serviceType: s.serviceType.default('standard'),
+  pickup: s.place,
+  drop: s.place.optional(),
+  pickupTime: z.coerce.date({ errorMap: () => ({ message: 'Pickup time must be a valid date/time' }) }),
+  holdHours: s.hours.default(4),
+  bags: s.bags.default(2),
+  weightKg: s.weightKg.default(15),
+  collegeCode: z.string().trim().toUpperCase().max(24).optional().nullable(),
+  couponCode: z.string().trim().toUpperCase().max(32).optional().nullable(),
+  members: z.array(z.object({
+    label: z.string().trim().min(1).max(80),
+    bags: s.bags,
+    weightKg: s.weightKg
+  }).strict()).min(2).max(20).optional()
+}).strict();
+
+router.get('/availability', validate({ query: z.object({}).passthrough() }), a(bookings.availability));
 router.post('/bookings', requireAuth, validate({ body: createBooking }), a(bookings.create));
 router.get('/bookings', requireAuth, validate({ query: z.object({}).passthrough() }), a(bookings.listMine));
+router.get('/bookings/me/insights', requireAuth, validate({ query: empty }), a(bookings.myInsights));
+router.post('/bookings/group', requireAuth, validate({ body: groupBookingBody }), a(bookings.createGroupBooking));
+router.get('/bookings/group/:groupId', requireAuth, validate({ params: z.object({ groupId: z.string().trim().min(4).max(32) }) }), a(bookings.getGroupBooking));
 router.get('/bookings/:id', requireAuth, validate({ params: s.bookingIdParam }), a(bookings.getMine));
-router.get('/bookings/:id/whatsapp', validate({ params: s.bookingIdParam }), a(bookings.getWhatsApp));
+router.patch('/bookings/:id', requireAuth, validate({ params: s.bookingIdParam, body: modifyBookingBody }), a(bookings.modifyMine));
+router.get('/bookings/:id/receipt', requireAuth, validate({ params: s.bookingIdParam }), a(payment.receipt));
+router.get('/bookings/:id/whatsapp', requireAuth, validate({ params: s.bookingIdParam }), a(bookings.getWhatsApp));
 router.patch('/bookings/:id/cancel', requireAuth, validate({ params: s.bookingIdParam, body: z.object({}).passthrough() }), a(bookings.cancelMine));
 
 /* ---------- Photo Uploads (Seal & Luggage Photos) ---------- */
 router.post('/upload', requireAuth, a(upload.uploadPhoto));
 
-/* ---------- Razorpay Payments ---------- */
+/* ---------- Payments (Modular: Razorpay + Direct Merchant UPI) ---------- */
 const bookingIdBody = z.object({
-  bookingId: z.string().trim().toUpperCase().regex(BOOKING_ID_RE, 'Invalid booking ID format')
+  bookingId: z.string().trim().toUpperCase().regex(BOOKING_ID_RE, 'Invalid booking ID format'),
+  provider: z.enum(['razorpay', 'upi_direct']).optional()
 }).strict();
 const verifyRazorpayBody = z.object({
   bookingId: z.string().trim().toUpperCase().regex(BOOKING_ID_RE, 'Invalid booking ID format'),
@@ -139,6 +181,7 @@ const verifyRazorpayBody = z.object({
 }).passthrough();
 
 router.get('/payments/config', validate({ query: empty }), payment.config);
+router.get('/payments/providers', validate({ query: empty }), payment.providers);
 router.post('/payments/create-order', requireAuth, validate({ body: bookingIdBody }), a(payment.createOrder));
 router.post('/payments/razorpay/order', requireAuth, validate({ body: bookingIdBody }), a(payment.createOrder));
 router.post('/payments/verify', requireAuth, validate({ body: verifyRazorpayBody }), a(payment.verifyPayment));
@@ -197,7 +240,13 @@ router.post(
   '/captain/bookings/:id/handover',
   ...captainOnly,
   handoverLimiter,
-  validate({ params: s.bookingIdParam, body: z.object({ otp: z.string().trim().regex(/^\d{4}$/, 'Handover OTP must be 4 digits') }).strict() }),
+  validate({
+    params: s.bookingIdParam,
+    body: z.object({
+      otp: z.string().trim().regex(/^\d{4}$/, 'Handover OTP must be 4 digits').optional(),
+      qrToken: z.string().trim().min(10).max(80).optional()
+    }).strict().refine((b) => b.otp || b.qrToken, { message: 'Either handover OTP or scanned QR pass token is required' })
+  }),
   a(captain.handover)
 );
 
@@ -264,6 +313,18 @@ router.post(
   ...adminOnly,
   validate({ params: s.bookingIdParam, body: z.object({ regenerateOtp: z.boolean().optional() }).strict() }),
   a(admin.unlockHandover)
+);
+router.post(
+  '/admin/bookings/:id/verify-upi',
+  ...adminOnly,
+  validate({
+    params: s.bookingIdParam,
+    body: z.object({
+      approve: z.boolean().default(true),
+      note: z.string().trim().max(300).optional()
+    }).strict()
+  }),
+  a(admin.verifyUpiPayment)
 );
 
 const vehicleType = z.enum(['bike', 'auto', 'van', 'truck']);
@@ -390,5 +451,162 @@ router.patch(
   }),
   a(partners.updateAdmin)
 );
+
+/* ---------- Trust, Reviews, Colleges, Coupons, Communities & Admin BI ---------- */
+router.get('/trust/summary', validate({ query: empty }), a(growthCtrl.getTrustSummary));
+router.post(
+  '/reviews',
+  requireAuth,
+  validate({
+    body: z.object({
+      bookingId: z.string().trim().toUpperCase().regex(BOOKING_ID_RE, 'Invalid booking ID'),
+      rating: z.coerce.number().int().min(1).max(5),
+      comment: z.string().trim().max(800).optional(),
+      photoUrl: z.string().trim().max(500).optional().nullable(),
+      consentToPublish: z.boolean().optional()
+    }).strict()
+  }),
+  a(growthCtrl.submitReview)
+);
+router.get('/admin/reviews', ...adminOnly, validate({ query: z.object({ status: z.enum(['pending', 'approved', 'rejected']).optional() }).strict() }), a(growthCtrl.adminListReviews));
+router.patch(
+  '/admin/reviews/:id',
+  ...adminOnly,
+  validate({
+    params: z.object({ id: z.string().trim().min(1).max(80) }),
+    body: z.object({
+      status: z.enum(['pending', 'approved', 'rejected']),
+      moderationNote: z.string().trim().max(300).optional()
+    }).strict()
+  }),
+  a(growthCtrl.adminModerateReview)
+);
+
+router.get('/colleges', validate({ query: empty }), a(growthCtrl.listColleges));
+router.get('/colleges/:code/dashboard', optionalAuth, validate({ params: z.object({ code: z.string().trim().min(2).max(24) }) }), a(growthCtrl.getCollegeDashboard));
+router.post(
+  '/admin/colleges',
+  ...adminOnly,
+  validate({
+    body: z.object({
+      code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{2,24}$/),
+      name: z.string().trim().min(2).max(160),
+      shortName: z.string().trim().min(2).max(60),
+      address: z.string().trim().max(240).optional(),
+      lat: s.lat,
+      lng: s.lng,
+      pickupSpots: z.array(s.place).max(10).optional(),
+      storageCapacity: z.coerce.number().int().min(1).max(500).optional(),
+      defaultCouponCode: z.string().trim().toUpperCase().max(32).optional().nullable(),
+      ambassadorCode: z.string().trim().toUpperCase().max(32).optional().nullable(),
+      eventPricingNote: z.string().trim().max(240).optional()
+    }).strict()
+  }),
+  a(growthCtrl.adminCreateCollege)
+);
+router.patch(
+  '/admin/colleges/:code',
+  ...adminOnly,
+  validate({
+    params: z.object({ code: z.string().trim().min(2).max(24) }),
+    body: z.object({
+      name: z.string().trim().min(2).max(160).optional(),
+      shortName: z.string().trim().min(2).max(60).optional(),
+      address: z.string().trim().max(240).optional(),
+      lat: s.lat.optional(),
+      lng: s.lng.optional(),
+      storageCapacity: z.coerce.number().int().min(1).max(500).optional(),
+      defaultCouponCode: z.string().trim().toUpperCase().max(32).optional().nullable(),
+      ambassadorCode: z.string().trim().toUpperCase().max(32).optional().nullable(),
+      eventPricingNote: z.string().trim().max(240).optional(),
+      active: z.boolean().optional()
+    }).strict().refine((b) => Object.keys(b).length > 0, { message: 'Nothing to update' })
+  }),
+  a(growthCtrl.adminUpdateCollege)
+);
+router.delete('/admin/colleges/:code', ...adminOnly, validate({ params: z.object({ code: z.string().trim().min(2).max(24) }) }), a(growthCtrl.adminDeleteCollege));
+
+router.post(
+  '/coupons/validate',
+  optionalAuth,
+  validate({
+    body: z.object({
+      code: z.string().trim().min(3).max(32).optional().nullable(),
+      subtotal: z.coerce.number().min(1).max(500000).optional(),
+      collegeCode: z.string().trim().toUpperCase().max(24).optional().nullable(),
+      redeemPoints: z.coerce.number().int().min(0).max(5000).optional(),
+      groupSize: z.coerce.number().int().min(1).max(50).optional()
+    }).strict()
+  }),
+  a(growthCtrl.validateCoupon)
+);
+router.get('/admin/coupons', ...adminOnly, validate({ query: empty }), a(growthCtrl.adminListCoupons));
+router.post(
+  '/admin/coupons',
+  ...adminOnly,
+  validate({
+    body: z.object({
+      code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,32}$/),
+      title: z.string().trim().max(120).optional(),
+      collegeCode: z.string().trim().toUpperCase().max(24).optional().nullable(),
+      discountType: z.enum(['percent', 'flat']),
+      discountValue: z.coerce.number().min(1).max(5000),
+      maxDiscount: z.coerce.number().min(1).optional().nullable(),
+      minOrderTotal: z.coerce.number().min(0).optional(),
+      firstBookingOnly: z.boolean().optional(),
+      ambassadorCode: z.string().trim().toUpperCase().max(32).optional().nullable(),
+      maxUses: z.coerce.number().int().min(1).optional().nullable(),
+      expiresAt: z.coerce.date().optional().nullable(),
+      active: z.boolean().optional()
+    }).strict()
+  }),
+  a(growthCtrl.adminCreateCoupon)
+);
+router.post(
+  '/admin/coupons/bulk',
+  ...adminOnly,
+  validate({
+    body: z.object({
+      prefix: z.string().trim().toUpperCase().min(2).max(10),
+      count: z.coerce.number().int().min(1).max(100),
+      collegeCode: z.string().trim().toUpperCase().max(24).optional().nullable(),
+      discountType: z.enum(['percent', 'flat']).default('percent'),
+      discountValue: z.coerce.number().min(1).max(5000),
+      maxDiscount: z.coerce.number().min(1).optional().nullable(),
+      ambassadorCode: z.string().trim().toUpperCase().max(32).optional().nullable(),
+      batchTag: z.string().trim().max(64).optional()
+    }).strict()
+  }),
+  a(growthCtrl.adminCreateBulkCoupons)
+);
+router.patch(
+  '/admin/coupons/:code',
+  ...adminOnly,
+  validate({
+    params: z.object({ code: z.string().trim().min(3).max(32) }),
+    body: z.object({
+      title: z.string().trim().max(120).optional(),
+      discountValue: z.coerce.number().min(1).max(5000).optional(),
+      maxDiscount: z.coerce.number().min(1).optional().nullable(),
+      maxUses: z.coerce.number().int().min(1).optional().nullable(),
+      active: z.boolean().optional()
+    }).strict().refine((b) => Object.keys(b).length > 0, { message: 'Nothing to update' })
+  }),
+  a(growthCtrl.adminUpdateCoupon)
+);
+
+router.get('/communities', optionalAuth, validate({ query: empty }), a(growthCtrl.listCommunities));
+router.post(
+  '/communities/:slug/join',
+  requireAuth,
+  validate({
+    params: z.object({ slug: z.string().trim().min(3).max(40) }),
+    body: z.object({ action: z.enum(['join', 'leave']).optional() }).passthrough()
+  }),
+  a(growthCtrl.joinCommunity)
+);
+
+router.get('/admin/analytics', ...adminOnly, validate({ query: empty }), a(growthCtrl.adminBIAnalytics));
+router.get('/admin/analytics/export', ...adminOnly, validate({ query: z.object({ format: z.enum(['csv']).optional() }).strict() }), a(growthCtrl.exportAdminBI));
 
 module.exports = router;

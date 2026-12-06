@@ -60,6 +60,10 @@ module.exports = {
   otpVerifyPerPhone: make({ windowMinutes: 15, limit: 10, prefix: 'hm:rl:otp-ver-phone:', keyGenerator: byPhone, message: 'Too many login attempts for this number. Please try again in {minutes}.' }),
   otpVerifyPerIp: make({ windowMinutes: 15, limit: 40, prefix: 'hm:rl:otp-ver-ip:', message: 'Too many login attempts. Please try again in {minutes}.' }),
 
+  // Email/password brute-force & spam protection
+  authLoginPerIp: make({ windowMinutes: 15, limit: 20, prefix: 'hm:rl:login-ip:', skipFailedRequests: false, message: 'Too many login attempts from this network. Please try again in {minutes}.' }),
+  authSignupPerIp: make({ windowMinutes: 60, limit: 12, prefix: 'hm:rl:signup-ip:', message: 'Too many accounts created from this network. Please try again in {minutes}.' }),
+
   handoverLimiter: make({ windowMinutes: 15, limit: 20, prefix: 'hm:rl:handover:', message: 'Too many handover attempts. Please wait and try again.' }),
 
   partnerLimiter: make({ windowMinutes: 60, limit: 10, prefix: 'hm:rl:partner:', message: 'Too many partnership requests. Please try again in {minutes}.' })

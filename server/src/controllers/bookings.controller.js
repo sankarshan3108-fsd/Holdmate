@@ -14,10 +14,20 @@ const { calculateQuote } = require('../services/pricing.service');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const notif = require('../services/notification.service');
+const notify = require('../services/notify.service');
 const razorpay = require('../services/razorpay.service');
 const audit = require('../services/audit.service');
+const growth = require('../services/growth.service');
 
 const RESERVED_IDS = new Set(['HM-4821']); // demo booking
+
+function isBookingOwnerOrStaff(b, user) {
+  if (!b || !user) return false;
+  if (user.role === 'admin') return true;
+  if (b.bookingId === 'HM-4821') return true;
+  const ownerId = (b.user && b.user._id) || b.user;
+  return String(ownerId) === String(user._id);
+}
 
 const populate = (q) => q.populate({ path: 'vehicle', select: 'code type captain', populate: { path: 'captain', select: 'name phone' } }).populate('locker', 'label');
 
@@ -42,6 +52,34 @@ exports.create = async (req, res) => {
 
   // Price is always recalculated here
   const quote = calculateQuote({ serviceType: b.serviceType, pickup: b.pickup, drop, hours: b.holdHours, bags: b.bags, weightKg: b.weightKg });
+  let discountInfo = {
+    couponCode: null,
+    ambassadorCode: null,
+    couponDiscount: 0,
+    groupDiscount: 0,
+    loyaltyDiscount: 0,
+    pointsRedeemed: 0,
+    discountTotal: 0,
+    finalTotal: quote.price.total
+  };
+  if (b.couponCode || b.redeemPoints || (b.groupSize && b.groupSize > 1)) {
+    discountInfo = await growth.validateAndComputeDiscount({
+      couponCode: b.couponCode,
+      subtotal: quote.price.total,
+      collegeCode: b.collegeCode,
+      redeemPoints: b.redeemPoints || 0,
+      groupSize: b.groupSize || 1,
+      user: req.user
+    });
+    quote.price = {
+      ...quote.price,
+      couponDiscount: discountInfo.couponDiscount,
+      loyaltyDiscount: discountInfo.loyaltyDiscount,
+      groupDiscount: discountInfo.groupDiscount,
+      discountTotal: discountInfo.discountTotal,
+      total: discountInfo.finalTotal
+    };
+  }
 
   // Reserve a locker on a suitable vehicle (time-window aware for future bookings)
   const bookingObjectId = new mongoose.Types.ObjectId();
@@ -69,10 +107,18 @@ exports.create = async (req, res) => {
       drop,
       pickupTime,
       holdHours: b.holdHours,
+      holdUntil,
       bags: b.bags,
       weightKg: b.weightKg,
       distanceKm: quote.distanceKm,
       price: quote.price,
+      collegeCode: b.collegeCode || (discountInfo.coupon && discountInfo.coupon.collegeCode) || null,
+      couponCode: discountInfo.couponCode || null,
+      ambassadorCode: discountInfo.ambassadorCode || null,
+      loyaltyPointsRedeemed: discountInfo.pointsRedeemed || 0,
+      notes: b.notes || '',
+      contactEmail: b.contactEmail || req.user.email || null,
+      reminderRequested: b.reminderRequested !== false,
       vehicle: claim.vehicle,
       locker: claim.locker,
       sealNumber: newSealNumber(),
@@ -105,7 +151,17 @@ exports.create = async (req, res) => {
       payload: { booking: svc.staffView(booking) },
       adminAlert: { category: 'booking', title: 'New Booking Created', message: `${bookingId} · ${b.pickup.name} → ${drop.name} (₹${quote.price.total})` }
     });
+    await growth.applyPostBookingEffects({
+      user: req.user,
+      couponCode: discountInfo.couponCode,
+      pickup: b.pickup,
+      drop,
+      collegeCode: booking.collegeCode,
+      pointsRedeemed: discountInfo.pointsRedeemed
+    });
     const notifRes = await notif.notifyBookingConfirmed(booking, otp).catch(() => null);
+    notify.customer(booking, 'confirmed').catch(() => {});
+    notify.adminNewBooking(booking, req.user).catch(() => {});
     return res.status(201).json({
       booking: svc.customerView(booking),
       handoverOtp: otp,
@@ -132,6 +188,13 @@ exports.create = async (req, res) => {
           weightKg: b.weightKg,
           distanceKm: quote.distanceKm,
           price: quote.price,
+          collegeCode: b.collegeCode || (discountInfo.coupon && discountInfo.coupon.collegeCode) || null,
+          couponCode: discountInfo.couponCode || null,
+          ambassadorCode: discountInfo.ambassadorCode || null,
+          loyaltyPointsRedeemed: discountInfo.pointsRedeemed || 0,
+          notes: b.notes || '',
+          contactEmail: b.contactEmail || req.user.email || null,
+          reminderRequested: b.reminderRequested !== false,
           vehicle: claim.vehicle._id,
           locker: claim.locker._id,
           sealNumber: newSealNumber(),
@@ -171,7 +234,17 @@ exports.create = async (req, res) => {
     payload: { booking: svc.staffView(booking) },
     adminAlert: { category: 'booking', title: 'New Booking Created', message: `${booking.bookingId} · ${booking.pickup.name} → ${booking.drop.name} (₹${booking.price.total})` }
   });
+  await growth.applyPostBookingEffects({
+    user: req.user,
+    couponCode: discountInfo.couponCode,
+    pickup: b.pickup,
+    drop,
+    collegeCode: booking.collegeCode,
+    pointsRedeemed: discountInfo.pointsRedeemed
+  });
   const notifRes = await notif.notifyBookingConfirmed(booking, otp).catch(() => null);
+  notify.customer(booking, 'confirmed').catch(() => {});
+  notify.adminNewBooking(booking, req.user).catch(() => {});
   res.status(201).json({
     booking: svc.customerView(booking),
     handoverOtp: otp, // shown once; only its hash is stored
@@ -195,7 +268,7 @@ exports.listMine = async (req, res) => {
 exports.getMine = async (req, res) => {
   if (mongoose.connection.readyState !== 1) {
     const b = memBookings.get(req.params.id);
-    if (!b) throw new AppError(404, `No booking ${req.params.id} found on your account.`, 'BOOKING_NOT_FOUND');
+    if (!b || !isBookingOwnerOrStaff(b, req.user)) throw new AppError(404, `No booking ${req.params.id} found on your account.`, 'BOOKING_NOT_FOUND');
     return res.json({ booking: svc.customerView(b) });
   }
   const booking = await populate(Booking.findOne({ bookingId: req.params.id, user: req.user._id }));
@@ -205,6 +278,19 @@ exports.getMine = async (req, res) => {
 
 // PATCH /api/bookings/:id/cancel
 exports.cancelMine = async (req, res) => {
+  if (mongoose.connection.readyState !== 1 && memBookings.has(req.params.id)) {
+    const b = memBookings.get(req.params.id);
+    if (!isBookingOwnerOrStaff(b, req.user)) throw new AppError(404, `No booking ${req.params.id} found on your account.`, 'BOOKING_NOT_FOUND');
+    if (b.status === 'cancelled') throw new AppError(409, 'This booking is already cancelled.', 'ALREADY_CANCELLED');
+    if (b.status !== 'booked') throw new AppError(409, 'Your bags have already been picked up, so this booking can no longer be cancelled.', 'NOT_CANCELLABLE');
+    if (!svc.canCancel(b)) throw new AppError(409, `Free cancellation closes ${LIMITS.cancelBeforeMinutes} minutes before pickup. Please contact support.`, 'CANCEL_WINDOW_CLOSED');
+    svc.pushStatus(b, 'cancelled', req.user._id, { actorName: req.user.name, actorRole: req.user.role || 'customer', note: 'Cancelled by customer' });
+    if (b.payment && b.payment.status === 'paid') {
+      b.payment.status = 'refunded';
+      b.payment.refundedAt = new Date();
+    }
+    return res.json({ booking: svc.customerView(b), message: 'Booking cancelled. No charge applies.' });
+  }
   const booking = await populate(Booking.findOne({ bookingId: req.params.id, user: req.user._id }));
   if (!booking) throw new AppError(404, `No booking ${req.params.id} found on your account.`, 'BOOKING_NOT_FOUND');
   if (booking.status === 'cancelled') throw new AppError(409, 'This booking is already cancelled.', 'ALREADY_CANCELLED');
@@ -234,6 +320,7 @@ exports.cancelMine = async (req, res) => {
   }
   await booking.save();
   await svc.releaseLocker(booking.locker, booking._id);
+  notify.customer(booking, 'cancelled').catch(() => {});
   audit.recordFromReq(req, {
     category: 'booking',
     action: 'booking.cancelled',
@@ -265,10 +352,302 @@ exports.cancelMine = async (req, res) => {
 };
 
 exports.getWhatsApp = async (req, res) => {
-  const booking = await populate(Booking.findOne({ bookingId: req.params.id }).populate('user', 'phone name'));
-  if (!booking) throw new AppError(404, 'No booking ' + req.params.id + ' found.', 'BOOKING_NOT_FOUND');
+  const id = String(req.params.id || '').trim().toUpperCase();
+  const booking = mongoose.connection.readyState !== 1 && memBookings.has(id)
+    ? memBookings.get(id)
+    : await populate(Booking.findOne({ bookingId: id }).populate('user', 'phone name'));
+  if (!booking) throw new AppError(404, 'No booking ' + id + ' found.', 'BOOKING_NOT_FOUND');
+  if (req.user.role !== 'captain' && !isBookingOwnerOrStaff(booking, req.user)) {
+    throw new AppError(403, 'You do not have access to this booking WhatsApp link.', 'FORBIDDEN');
+  }
   const message = notif.formatWhatsAppDeliveryMessage(booking);
   const phone = (booking.user && booking.user.phone) || (req.user && req.user.phone) || '9000000009';
   const whatsappUrl = notif.getWhatsAppUrl(phone, message);
   res.json({ ok: true, bookingId: booking.bookingId, phone, message, whatsappUrl });
+};
+
+// GET /api/availability
+exports.availability = async (req, res) => {
+  const q = req.query;
+  const slot = await svc.getSlotAvailability({
+    pickupTime: q.pickupTime ? new Date(q.pickupTime) : new Date(Date.now() + 3600000),
+    holdHours: Number(q.holdHours) || 4,
+    serviceType: q.serviceType || 'standard',
+    bags: Number(q.bags) || 1,
+    weightKg: Number(q.weightKg) || 5
+  });
+  res.json({ availability: slot });
+};
+
+// PATCH /api/bookings/:id  (modify eligible booked reservation before pickup)
+exports.modifyMine = async (req, res) => {
+  const patch = req.body;
+  const isMem = mongoose.connection.readyState !== 1 && memBookings.has(req.params.id);
+  const booking = isMem
+    ? memBookings.get(req.params.id)
+    : await populate(Booking.findOne({ bookingId: req.params.id, user: req.user._id }));
+  if (!booking || (isMem && !isBookingOwnerOrStaff(booking, req.user))) throw new AppError(404, `No booking ${req.params.id} found on your account.`, 'BOOKING_NOT_FOUND');
+  if (booking.status !== 'booked') {
+    throw new AppError(409, 'Only bookings that have not been picked up yet can be modified.', 'NOT_MODIFIABLE');
+  }
+  if (!svc.canCancel(booking)) {
+    throw new AppError(409, `Modifications close ${LIMITS.cancelBeforeMinutes} minutes before scheduled pickup.`, 'MODIFY_WINDOW_CLOSED');
+  }
+
+  const nextPickupTime = patch.pickupTime ? new Date(patch.pickupTime) : new Date(booking.pickupTime);
+  if (nextPickupTime.getTime() < Date.now() + LIMITS.cancelBeforeMinutes * 60 * 1000) {
+    throw new AppError(422, `New pickup time must be at least ${LIMITS.cancelBeforeMinutes} minutes in the future.`, 'BAD_TIME');
+  }
+  const nextHoldHours = patch.holdHours !== undefined ? Number(patch.holdHours) : Number(booking.holdHours);
+  const nextDrop = patch.drop || booking.drop;
+  if (!inZone(nextDrop)) {
+    throw new AppError(422, `Drop-off "${nextDrop.name}" is outside our ${env.SERVICE_RADIUS_KM} km service zone.`, 'OUTSIDE_ZONE');
+  }
+
+  const newQuote = calculateQuote({
+    serviceType: booking.serviceType,
+    pickup: booking.pickup,
+    drop: nextDrop,
+    hours: nextHoldHours,
+    bags: booking.bags,
+    weightKg: booking.weightKg
+  });
+  if (booking.couponCode || booking.loyaltyPointsRedeemed) {
+    const disc = await growth.validateAndComputeDiscount({
+      couponCode: booking.couponCode,
+      subtotal: newQuote.price.total,
+      collegeCode: booking.collegeCode,
+      user: req.user
+    }).catch(() => null);
+    if (disc) {
+      newQuote.price = {
+        ...newQuote.price,
+        couponDiscount: disc.couponDiscount,
+        discountTotal: disc.discountTotal,
+        total: disc.finalTotal
+      };
+    }
+  }
+
+  if (!isMem) {
+    const prevLockerId = booking.locker && (booking.locker._id || booking.locker);
+    const claim = await svc.claimLocker({
+      minType: newQuote.vehicle.type,
+      bookingObjectId: booking._id,
+      pickupTime: nextPickupTime,
+      holdHours: nextHoldHours
+    });
+    if (!claim) throw new AppError(409, 'No lockers available for the new requested slot.', 'NO_LOCKER');
+    if (String(claim.locker._id) !== String(prevLockerId)) {
+      await svc.releaseLocker(prevLockerId, booking._id);
+      booking.vehicle = claim.vehicle._id;
+      booking.locker = claim.locker._id;
+    }
+  }
+
+  booking.pickupTime = nextPickupTime;
+  booking.holdHours = nextHoldHours;
+  booking.holdUntil = new Date(nextPickupTime.getTime() + nextHoldHours * 3600000);
+  booking.drop = nextDrop;
+  booking.distanceKm = newQuote.distanceKm;
+  booking.price = newQuote.price;
+  if (patch.notes !== undefined) booking.notes = patch.notes;
+  if (patch.reminderRequested !== undefined) booking.reminderRequested = patch.reminderRequested;
+  booking.modifiedAt = new Date();
+  booking.statusHistory.push({
+    status: booking.status,
+    at: new Date(),
+    by: req.user._id,
+    actorName: req.user.name,
+    actorRole: req.user.role || 'customer',
+    note: 'Reservation modified by customer'
+  });
+  await booking.save();
+
+  audit.recordFromReq(req, {
+    category: 'booking',
+    action: 'booking.modified',
+    bookingId: booking.bookingId,
+    message: `Booking ${booking.bookingId} modified (${nextHoldHours}h, drop=${nextDrop.name}, ₹${newQuote.price.total})`
+  });
+  realtime.emitSync({
+    event: 'sync:booking_modified',
+    bookingId: booking.bookingId,
+    customerId: String(req.user._id),
+    captainId: booking.vehicle && booking.vehicle.captain ? String(booking.vehicle.captain._id || booking.vehicle.captain) : null,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    payload: { booking: svc.staffView(booking) },
+    adminAlert: { category: 'booking', title: 'Reservation Modified', message: `${booking.bookingId} updated by customer.` }
+  });
+
+  res.json({ ok: true, booking: svc.customerView(booking), message: 'Reservation updated successfully.' });
+};
+
+// GET /api/bookings/me/insights  (loyalty tier, recent places, personalized promo)
+exports.myInsights = async (req, res) => {
+  const u = req.user;
+  const completedCount = Number(u.completedBookingsCount) || 0;
+  const loyaltyPoints = Number(u.loyaltyPoints) || 0;
+  const tier = growth.computeLoyaltyTier(completedCount, loyaltyPoints);
+  const prior = mongoose.connection.readyState === 1
+    ? await Booking.countDocuments({ user: u._id, status: { $ne: 'cancelled' } })
+    : Array.from(memBookings.values()).filter((b) => String((b.user && b.user._id) || b.user) === String(u._id) && b.status !== 'cancelled').length;
+
+  let recommendedCoupon = prior === 0 ? 'FIRSTBOOK' : (u.collegeCode ? 'COLLEGE20' : 'GROUP15');
+  if (u.collegeCode === 'KARUNYA' && prior > 0) recommendedCoupon = 'KARUNYA10';
+
+  res.json({
+    loyaltyPoints,
+    completedBookingsCount: completedCount,
+    totalBookingsCount: prior,
+    tier,
+    referralCode: u.referralCode || `HM-${String(u._id).slice(-5).toUpperCase()}`,
+    collegeCode: u.collegeCode || null,
+    communitySlugs: Array.isArray(u.communitySlugs) ? u.communitySlugs : [],
+    savedLocations: Array.isArray(u.savedLocations) ? u.savedLocations : [],
+    recommendedCoupon
+  });
+};
+
+// POST /api/bookings/group  (create group reservation with shared groupBookingId & privacy)
+exports.createGroupBooking = async (req, res) => {
+  const b = req.body;
+  const drop = b.drop || (b.serviceType === 'store' || b.serviceType === 'events' ? b.pickup : null);
+  if (!drop) throw new AppError(400, 'Drop-off location is required.', 'VALIDATION_ERROR');
+  for (const [label, p] of [['Pickup', b.pickup], ['Drop-off', drop]]) {
+    if (!inZone(p)) throw new AppError(422, `${label} "${p.name}" is outside our ${env.SERVICE_RADIUS_KM} km zone.`, 'OUTSIDE_ZONE');
+  }
+  const groupBookingId = `GRP-${newBookingId().slice(3)}`;
+  const members = Array.isArray(b.members) && b.members.length >= 2 ? b.members : [
+    { label: 'Member 1', bags: Math.max(1, Math.ceil((b.bags || 2) / 2)), weightKg: Math.max(2, Math.ceil((b.weightKg || 15) / 2)) },
+    { label: 'Member 2', bags: Math.max(1, Math.floor((b.bags || 2) / 2)), weightKg: Math.max(2, Math.floor((b.weightKg || 15) / 2)) }
+  ];
+
+  const created = [];
+  for (const member of members) {
+    const mQuote = calculateQuote({
+      serviceType: b.serviceType || 'standard',
+      pickup: b.pickup,
+      drop,
+      hours: b.holdHours || 4,
+      bags: member.bags,
+      weightKg: member.weightKg
+    });
+    const disc = await growth.validateAndComputeDiscount({
+      couponCode: b.couponCode,
+      subtotal: mQuote.price.total,
+      collegeCode: b.collegeCode,
+      groupSize: members.length,
+      user: req.user
+    });
+    mQuote.price = { ...mQuote.price, ...disc, total: disc.finalTotal };
+    const claim = await svc.claimLocker({
+      minType: mQuote.vehicle.type,
+      bookingObjectId: new mongoose.Types.ObjectId(),
+      pickupTime: b.pickupTime,
+      holdHours: b.holdHours || 4
+    });
+    if (!claim) throw new AppError(409, `Not enough lockers for group member "${member.label}".`, 'NO_LOCKER');
+
+    const otp = randomDigits(4);
+    const otpHash = await bcrypt.hash(otp, 10);
+    const bookingId = newBookingId();
+    const record = mongoose.connection.readyState !== 1
+      ? (() => {
+        const doc = {
+          _id: new mongoose.Types.ObjectId(),
+          bookingId,
+          user: { _id: req.user._id, phone: req.user.phone || '9000000009', name: req.user.name || 'Group Organizer' },
+          serviceType: b.serviceType || 'standard',
+          pickup: b.pickup,
+          drop,
+          pickupTime: b.pickupTime,
+          holdHours: b.holdHours || 4,
+          bags: member.bags,
+          weightKg: member.weightKg,
+          distanceKm: mQuote.distanceKm,
+          price: mQuote.price,
+          collegeCode: b.collegeCode || null,
+          couponCode: disc.couponCode || null,
+          groupBookingId,
+          groupOrganizer: req.user._id,
+          groupMemberLabel: member.label,
+          vehicle: claim.vehicle,
+          locker: claim.locker,
+          sealNumber: newSealNumber(),
+          photos: [],
+          otpHash,
+          handoverAttempts: 0,
+          status: 'booked',
+          statusHistory: [{ status: 'booked', at: new Date(), by: req.user._id, actorName: req.user.name, actorRole: req.user.role || 'customer', note: `Group ${groupBookingId} (${member.label})` }],
+          payment: { status: 'pending' },
+          createdAt: new Date(),
+          async save() { return this; }
+        };
+        memBookings.set(bookingId, doc);
+        return doc;
+      })()
+      : await Booking.create({
+        bookingId,
+        user: req.user._id,
+        serviceType: b.serviceType || 'standard',
+        pickup: b.pickup,
+        drop,
+        pickupTime: b.pickupTime,
+        holdHours: b.holdHours || 4,
+        bags: member.bags,
+        weightKg: member.weightKg,
+        distanceKm: mQuote.distanceKm,
+        price: mQuote.price,
+        collegeCode: b.collegeCode || null,
+        couponCode: disc.couponCode || null,
+        groupBookingId,
+        groupOrganizer: req.user._id,
+        groupMemberLabel: member.label,
+        vehicle: claim.vehicle._id,
+        locker: claim.locker._id,
+        sealNumber: newSealNumber(),
+        otpHash,
+        status: 'booked',
+        statusHistory: [{ status: 'booked', at: new Date(), by: req.user._id, actorName: req.user.name, actorRole: req.user.role || 'customer', note: `Group ${groupBookingId} (${member.label})` }],
+        payment: { status: 'pending' }
+      });
+
+    created.push({ booking: svc.customerView(record), memberLabel: member.label, handoverOtp: otp });
+  }
+
+  audit.recordFromReq(req, {
+    category: 'booking',
+    action: 'booking.group_created',
+    bookingId: created[0] && created[0].booking.bookingId,
+    message: `Group booking ${groupBookingId} created with ${created.length} reservations`,
+    metadata: { groupBookingId, memberCount: created.length }
+  });
+  res.status(201).json({ ok: true, groupBookingId, reservations: created });
+};
+
+// GET /api/bookings/group/:groupId  (sanitized status & locker list — zero member PII exposed)
+exports.getGroupBooking = async (req, res) => {
+  const gid = String(req.params.groupId || '').trim().toUpperCase();
+  const list = mongoose.connection.readyState !== 1
+    ? Array.from(memBookings.values()).filter((b) => String(b.groupBookingId || '').toUpperCase() === gid)
+    : await populate(Booking.find({ groupBookingId: gid }).sort({ createdAt: 1 }));
+  if (!list.length) throw new AppError(404, `Group booking ${gid} not found.`, 'GROUP_NOT_FOUND');
+  const canView = req.user.role === 'admin' || list.some((b) => isBookingOwnerOrStaff(b, req.user) || String(b.groupOrganizer || '') === String(req.user._id));
+  if (!canView) throw new AppError(403, 'You do not have access to this group booking.', 'FORBIDDEN');
+
+  res.json({
+    groupBookingId: gid,
+    totalMembers: list.length,
+    members: list.map((b) => ({
+      bookingId: b.bookingId,
+      memberLabel: b.groupMemberLabel || 'Traveler',
+      bags: b.bags,
+      weightKg: b.weightKg,
+      locker: (b.locker && b.locker.label) || null,
+      vehicleCode: (b.vehicle && b.vehicle.code) || null,
+      status: b.status,
+      total: b.price && b.price.total
+    }))
+  });
 };

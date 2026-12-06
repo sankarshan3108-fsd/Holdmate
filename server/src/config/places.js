@@ -16,6 +16,10 @@ module.exports = [
   { name: 'Vadavalli', lat: 11.025, lng: 76.905 },
   { name: 'Avinashi Road (Lakshmi Mills)', lat: 11.013, lng: 76.985 },
   { name: 'PSG Tech', lat: 11.0247, lng: 77.0028 },
+  { name: 'CIT Airport Road Gate', lat: 11.0285, lng: 77.0273 },
+  { name: 'Kumaraguru College (KCT)', lat: 11.0777, lng: 76.9892 },
+  { name: 'SKCET Kuniamuthur', lat: 10.9383, lng: 76.9587 },
+  { name: 'Karunya Shuttle Gate (Kovaipudur)', lat: 10.945, lng: 76.935 },
   { name: 'Ganapathy', lat: 11.04, lng: 76.975 },
   { name: 'Kovaipudur', lat: 10.945, lng: 76.935 },
   { name: 'Ramanathapuram', lat: 10.996, lng: 76.997 }

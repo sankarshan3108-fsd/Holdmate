@@ -425,7 +425,9 @@
 
       const activeTabEl = document.querySelector('#quote .tab.is-active');
       const activeTab = activeTabEl ? activeTabEl.dataset.tab : 'pickup';
-      const serviceType = (pre && pre.service) || (activeTab === 'store' ? 'store' : activeTab === 'events' ? 'events' : 'standard');
+      const speedSel = document.getElementById('q-speed');
+      const speedVal = speedSel ? speedSel.value : 'standard';
+      const serviceType = (pre && pre.service) || (activeTab === 'store' ? 'store' : activeTab === 'events' ? 'events' : (speedVal || 'standard'));
       const needsDrop = serviceType !== 'store' && serviceType !== 'events';
 
       const pickupStr = (pre && pre.from && pre.from.name) || (qPickup ? qPickup.value.trim() : 'Coimbatore Junction');
@@ -484,6 +486,34 @@
         return;
       }
 
+      const collegeEl = document.getElementById('q-college');
+      const couponEl = document.getElementById('q-coupon');
+      const redeemEl = document.getElementById('q-redeem-pts');
+      const selectedCollege = (pre && pre.collegeCode) || (collegeEl ? collegeEl.value.trim().toUpperCase() : '') || null;
+      const enteredCoupon = (pre && pre.couponCode) || (couponEl ? couponEl.value.trim().toUpperCase() : '') || null;
+      const redeemPoints = redeemEl && redeemEl.checked ? (Number(document.getElementById('q-avail-pts')?.textContent) || 0) : 0;
+
+      if (enteredCoupon || redeemPoints) {
+        try {
+          const discRes = await HM.api('/coupons/validate', {
+            method: 'POST',
+            silent: true,
+            body: { code: enteredCoupon, subtotal: quote.price.total, collegeCode: selectedCollege, redeemPoints }
+          });
+          if (discRes && discRes.discount) {
+            quote.price = {
+              ...quote.price,
+              couponDiscount: discRes.discount.couponDiscount,
+              loyaltyDiscount: discRes.discount.loyaltyDiscount,
+              discountTotal: discRes.discount.discountTotal,
+              total: discRes.discount.finalTotal
+            };
+          }
+        } catch (ce) {
+          HM.toast(ce.message || 'Promo code could not be applied.', 'err');
+        }
+      }
+
       currentReserveQuote = quote;
       currentReserveData = {
         pickup: pickupPlace,
@@ -492,7 +522,10 @@
         bags: bagsVal,
         weightKg: kgVal,
         pickupTime: pickupTime.toISOString(),
-        serviceType
+        serviceType,
+        collegeCode: selectedCollege,
+        couponCode: enteredCoupon,
+        redeemPoints
       };
 
       // Populate Modal Fields
@@ -552,6 +585,7 @@
     const rzpTabBtns = document.querySelectorAll('.rzp-tab-btn');
     const rzpPanes = {
       upi: document.getElementById('rzp-pane-upi'),
+      upi_direct: document.getElementById('rzp-pane-upi_direct'),
       cards: document.getElementById('rzp-pane-cards'),
       netbanking: document.getElementById('rzp-pane-netbanking')
     };
@@ -566,6 +600,17 @@
         Object.keys(rzpPanes).forEach((k) => {
           if (rzpPanes[k]) rzpPanes[k].style.display = k === tab ? 'block' : 'none';
         });
+        if (tab === 'upi_direct' && currentReserveQuote) {
+          const qrBox = document.getElementById('rzp-direct-qr');
+          const upiUri = `upi://pay?pa=${encodeURIComponent('holdmate@okaxis')}&pn=${encodeURIComponent('HoldMate')}&am=${Number(currentReserveQuote.price.total).toFixed(2)}&cu=INR`;
+          if (qrBox && HM.qrSvg) qrBox.innerHTML = HM.qrSvg(upiUri, 2);
+        }
+        const btnText = document.getElementById('rzp-btn-text');
+        if (btnText && currentReserveQuote) {
+          btnText.textContent = tab === 'upi_direct'
+            ? `⚡ Confirm Direct UPI ₹${currentReserveQuote.price.total} (0% Fee)`
+            : `💳 Pay ₹${currentReserveQuote.price.total} with Razorpay`;
+        }
       });
     });
 
@@ -624,7 +669,10 @@
               pickupTime: currentReserveData.pickupTime,
               holdHours: currentReserveData.hours,
               bags: currentReserveData.bags,
-              weightKg: currentReserveData.weightKg
+              weightKg: currentReserveData.weightKg,
+              ...(currentReserveData.collegeCode ? { collegeCode: currentReserveData.collegeCode } : {}),
+              ...(currentReserveData.couponCode ? { couponCode: currentReserveData.couponCode } : {}),
+              ...(currentReserveData.redeemPoints ? { redeemPoints: currentReserveData.redeemPoints } : {})
             }
           });
 
@@ -637,16 +685,20 @@
           if (otp && HM.saveSessionOtp) HM.saveSessionOtp(b.bookingId, otp);
           const whatsappUrl = bookingRes.whatsappUrl;
 
-          if (btnText) btnText.textContent = '⚡ Connecting to Razorpay Gateway...';
+          const useUpiDirect = selectedPaymentMethod === 'upi_direct';
+          if (btnText) btnText.textContent = useUpiDirect ? '⚡ Generating 0% Direct UPI QR...' : '⚡ Connecting to Razorpay Gateway...';
 
-          // 2. Create Razorpay Order
+          // 2. Create Order (Razorpay or Direct Merchant UPI)
           const orderData = await HM.api('/payments/create-order', {
             method: 'POST',
-            body: { bookingId: b.bookingId }
+            body: { bookingId: b.bookingId, provider: useUpiDirect ? 'upi_direct' : 'razorpay' }
           });
 
-          // 3. Process with Razorpay
-          if (typeof window.Razorpay === 'function' && orderData.keyId && !orderData.isTest) {
+          if (useUpiDirect) {
+            const utrVal = (document.getElementById('rzp-utr-input')?.value || '').trim() || `UTR${Date.now().toString().slice(-8)}`;
+            await new Promise((r) => setTimeout(r, 450));
+            await finalizePayment(b, otp, whatsappUrl, orderData.orderId, utrVal, 'upi_direct');
+          } else if (typeof window.Razorpay === 'function' && orderData.keyId && !orderData.isTest) {
             // Live Razorpay SDK Popup
             const rzp = new window.Razorpay({
               key: orderData.keyId,
@@ -820,6 +872,7 @@
 
       const badgeMap = {
         paid: { cls: 'paid', text: '✔ PAID' },
+        pending_verification: { cls: 'pending', text: '⏳ UTR VERIFYING' },
         refunded: { cls: 'pending', text: '↩ REFUNDED' },
         refund_pending: { cls: 'pending', text: '⏳ REFUND PENDING' },
         failed: { cls: 'pending', text: '✖ PAYMENT FAILED' },
@@ -929,11 +982,15 @@
           <!-- Action Buttons -->
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px;">
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              ${!isPaid && !isCancelled ? `
+              ${!isPaid && !isCancelled && payStatus !== 'pending_verification' ? `
                 <button type="button" class="btn-pay-rzp" data-pay-booking="${escHtml(b.bookingId)}">
                   <svg class="ic" style="width:18px;height:18px;"><use href="#i-scale"/></svg>
                   <span>Pay ₹${total} via Razorpay (UPI / Card)</span>
                 </button>
+              ` : payStatus === 'pending_verification' ? `
+                <div style="color:#f59e0b;font-weight:700;display:flex;align-items:center;gap:6px;font-size:0.88rem;">
+                  <span>⏳ UPI UTR Submitted (${escHtml(b.payment?.ref || '')}) · Verifying</span>
+                </div>
               ` : isPaid ? `
                 <div style="color:var(--accent-green);font-weight:700;display:flex;align-items:center;gap:6px;font-size:0.9rem;">
                   <span>✔ Paid · Ref: ${escHtml(b.payment?.ref || 'pay_online')}</span>
@@ -951,6 +1008,16 @@
                   <span>📲 WhatsApp</span>
                 </button>
               ` : ''}
+              ${isPaid ? `
+                <button type="button" class="btn btn--light btn--sm" data-receipt-booking="${escHtml(b.bookingId)}">📄 Receipt</button>
+              ` : ''}
+              ${b.canCancel && status === 'booked' ? `
+                <button type="button" class="btn btn--light btn--sm" data-modify-booking="${escHtml(b.bookingId)}">✏️ Modify</button>
+              ` : ''}
+              ${status === 'delivered' ? `
+                <button type="button" class="btn btn--light btn--sm" data-review-booking="${escHtml(b.bookingId)}">⭐ Rate &amp; Review</button>
+              ` : ''}
+              <button type="button" class="btn btn--light btn--sm" data-rebook-booking="${escHtml(b.bookingId)}">↻ Rebook</button>
             </div>
             ${b.canCancel && status === 'booked' ? `
               <button type="button" class="btn btn--ghost btn--sm" style="color:#ef4444;" data-cancel-booking="${escHtml(b.bookingId)}">Cancel Booking</button>
@@ -1089,6 +1156,30 @@
         window.openWhatsAppDelivery(waBtn.dataset.whatsappBooking, waBtn.dataset.whatsappUrl || '');
         return;
       }
+      const modBtn = e.target.closest('[data-modify-booking]');
+      if (modBtn) {
+        e.preventDefault();
+        openModifyModal(modBtn.dataset.modifyBooking);
+        return;
+      }
+      const rebBtn = e.target.closest('[data-rebook-booking]');
+      if (rebBtn) {
+        e.preventDefault();
+        rebookFromCard(rebBtn.dataset.rebookBooking);
+        return;
+      }
+      const revBtn = e.target.closest('[data-review-booking]');
+      if (revBtn) {
+        e.preventDefault();
+        openReviewModal(revBtn.dataset.reviewBooking);
+        return;
+      }
+      const rcptBtn = e.target.closest('[data-receipt-booking]');
+      if (rcptBtn) {
+        e.preventDefault();
+        openReceiptModal(rcptBtn.dataset.receiptBooking);
+        return;
+      }
       const routeBtn = e.target.closest('[data-fleet-route]');
       if (routeBtn) {
         e.preventDefault();
@@ -1167,7 +1258,305 @@
     const btnRefresh = document.getElementById('btn-refresh-bookings');
     if (btnRefresh) btnRefresh.addEventListener('click', loadBookings);
 
+    /* ---------- Loyalty, Communities, Campus Selector, Modify, Review, Receipt & Group Bookings ---------- */
+    function makeDashOverlay(id, html) {
+      let el = document.getElementById(id);
+      if (el) el.remove();
+      el = document.createElement('div');
+      el.id = id;
+      el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.74);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;';
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      el.innerHTML = `<div style="width:100%;max-width:460px;max-height:88vh;overflow-y:auto;background:${isLight ? '#FFFFFF' : '#060A10'};color:${isLight ? '#000000' : '#FFFFFF'};border:1px solid ${isLight ? 'rgba(10,107,91,0.28)' : 'rgba(36,211,181,0.35)'};border-radius:18px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,0.5);">${html}</div>`;
+      el.addEventListener('click', (ev) => { if (ev.target === el) el.remove(); });
+      document.body.appendChild(el);
+      return el;
+    }
+
+    function rebookFromCard(id) {
+      const b = bookingsCache[id];
+      if (!b) return;
+      switchDashboardTab('book');
+      const pEl = document.getElementById('q-pickup');
+      const dEl = document.getElementById('q-drop');
+      const bagsEl = document.getElementById('q-bags');
+      const kgEl = document.getElementById('q-kg');
+      const hrsEl = document.getElementById('q-hours');
+      if (pEl && b.pickup) pEl.value = b.pickup.name;
+      if (dEl && b.drop) dEl.value = b.drop.name;
+      if (bagsEl) bagsEl.value = b.bags || 2;
+      if (kgEl) kgEl.value = b.weightKg || 15;
+      if (hrsEl) hrsEl.value = b.holdHours || 4;
+      if (typeof syncLockerCategoryFromWeight === 'function') syncLockerCategoryFromWeight(b.weightKg || 15);
+      HM.toast(`Pre-filled ${b.pickup?.name} → ${b.drop?.name} for quick rebooking!`, 'ok');
+    }
+
+    function openModifyModal(id) {
+      const b = bookingsCache[id];
+      if (!b) return;
+      const curTime = b.pickupTime ? localISO(new Date(b.pickupTime)) : localISO(new Date(Date.now() + 7200000));
+      const modal = makeDashOverlay('hm-modify-modal', `
+        <h3 style="margin:0 0 6px;">✏️ Modify Reservation ${escHtml(id)}</h3>
+        <p class="muted small" style="margin:0 0 14px;">Available before pickup (&gt;60 min notice). Lockers are re-checked automatically.</p>
+        <div class="field" style="margin-bottom:10px;"><label>New Pickup Date &amp; Time</label><input id="mod-time" type="datetime-local" value="${escHtml(curTime)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+        <div class="field" style="margin-bottom:10px;"><label>Hold Duration (hours)</label><input id="mod-hours" type="number" min="1" max="48" value="${Number(b.holdHours || 4)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+        <div class="field" style="margin-bottom:14px;"><label>Notes / Instructions</label><input id="mod-notes" type="text" value="${escHtml(b.notes || '')}" placeholder="Optional captain note" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button type="button" id="mod-cancel" class="btn btn--light btn--sm">Close</button>
+          <button type="button" id="mod-save" class="btn btn--primary btn--sm">Save Changes</button>
+        </div>
+      `);
+      document.getElementById('mod-cancel').addEventListener('click', () => modal.remove());
+      document.getElementById('mod-save').addEventListener('click', async () => {
+        try {
+          await HM.api(`/bookings/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: {
+              pickupTime: new Date(document.getElementById('mod-time').value).toISOString(),
+              holdHours: Number(document.getElementById('mod-hours').value) || 4,
+              notes: document.getElementById('mod-notes').value.trim()
+            }
+          });
+          HM.toast(`Reservation ${id} updated.`, 'ok');
+          modal.remove();
+          await loadBookings();
+        } catch (err) {
+          HM.toast(err.message || 'Could not modify booking.', 'err');
+        }
+      });
+    }
+
+    function openReviewModal(id) {
+      const modal = makeDashOverlay('hm-review-modal', `
+        <h3 style="margin:0 0 6px;">⭐ Rate Booking ${escHtml(id)}</h3>
+        <p class="muted small" style="margin:0 0 14px;">Verified reviews help other travelers in Coimbatore.</p>
+        <div class="field" style="margin-bottom:10px;"><label>Rating (1 to 5 Stars)</label>
+          <select id="rev-rating" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;">
+            <option value="5">★★★★★ (5 - Excellent)</option>
+            <option value="4">★★★★ (4 - Great)</option>
+            <option value="3">★★★ (3 - Good)</option>
+            <option value="2">★★ (2 - Fair)</option>
+            <option value="1">★ (1 - Poor)</option>
+          </select>
+        </div>
+        <div class="field" style="margin-bottom:10px;"><label>Your Feedback</label><textarea id="rev-comment" rows="3" placeholder="How was pickup speed, seal safety & handover?" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;"></textarea></div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;margin-bottom:14px;cursor:pointer;">
+          <input type="checkbox" id="rev-consent" checked />
+          <span>Allow HoldMate to display my first name &amp; review publicly</span>
+        </label>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button type="button" id="rev-close" class="btn btn--light btn--sm">Cancel</button>
+          <button type="button" id="rev-submit" class="btn btn--primary btn--sm">Submit Review</button>
+        </div>
+      `);
+      document.getElementById('rev-close').addEventListener('click', () => modal.remove());
+      document.getElementById('rev-submit').addEventListener('click', async () => {
+        try {
+          await HM.api('/reviews', {
+            method: 'POST',
+            body: {
+              bookingId: id,
+              rating: Number(document.getElementById('rev-rating').value),
+              comment: document.getElementById('rev-comment').value.trim(),
+              consentToPublish: document.getElementById('rev-consent').checked
+            }
+          });
+          HM.toast('Review submitted for moderation! Thank you.', 'ok');
+          modal.remove();
+        } catch (err) {
+          HM.toast(err.message || 'Could not submit review.', 'err');
+        }
+      });
+    }
+
+    async function openReceiptModal(id) {
+      try {
+        const res = await HM.api(`/bookings/${encodeURIComponent(id)}/receipt`);
+        const r = res && res.receipt;
+        if (!r) return;
+        const modal = makeDashOverlay('hm-receipt-modal', `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <h3 style="margin:0;">📄 Digital Payment Receipt</h3>
+            <span class="mono small" style="color:var(--brand-neon);">${escHtml(r.receiptNumber)}</span>
+          </div>
+          <div style="padding:12px;border-radius:12px;border:1px solid var(--border-card);background:var(--bg-surface-elevated);font-size:0.86rem;line-height:1.7;">
+            <div><b>Booking:</b> ${escHtml(r.bookingId)} · <b>Route:</b> ${escHtml(r.route)}</div>
+            <div><b>Customer:</b> ${escHtml(r.customer)} · <b>Bags:</b> ${r.bags} (${r.weightKg} kg, ${r.holdHours}h)</div>
+            <div><b>Payment:</b> ${escHtml((r.payment.status || '').toUpperCase())} via ${escHtml((r.payment.provider || 'razorpay').toUpperCase())} (${escHtml((r.payment.method || 'upi').toUpperCase())})</div>
+            <div><b>Transaction Ref:</b> <span class="mono">${escHtml(r.payment.ref || '—')}</span></div>
+            <hr style="border:none;border-top:1px solid var(--border-card);margin:8px 0;" />
+            <div><b>Subtotal:</b> ₹${r.priceBreakdown.subtotal} ${r.priceBreakdown.couponDiscount ? `· <b>Coupon:</b> −₹${r.priceBreakdown.couponDiscount}` : ''} ${r.priceBreakdown.loyaltyDiscount ? `· <b>Loyalty:</b> −₹${r.priceBreakdown.loyaltyDiscount}` : ''}</div>
+            <div style="font-size:1.1rem;font-weight:800;color:var(--brand-neon);"><b>Total Paid:</b> ₹${r.priceBreakdown.total}</div>
+            <div class="muted small">Gateway Fee Accounted: ₹${r.payment.gatewayFeeInr} · Support: ${escHtml(r.supportPhone)}</div>
+          </div>
+          <button type="button" id="rcpt-close" class="btn btn--primary" style="width:100%;margin-top:14px;">Close Receipt</button>
+        `);
+        document.getElementById('rcpt-close').addEventListener('click', () => modal.remove());
+      } catch (err) {
+        HM.toast(err.message || 'Could not load receipt.', 'err');
+      }
+    }
+
+    const groupBtn = document.getElementById('btn-open-group-modal');
+    if (groupBtn) {
+      groupBtn.addEventListener('click', () => {
+        const modal = makeDashOverlay('hm-group-modal', `
+          <h3 style="margin:0 0 6px;">👥 Create Group Booking (Up to 15% Off)</h3>
+          <p class="muted small" style="margin:0 0 14px;">Book multiple bags/lockers under one Group ID while keeping member contact info private.</p>
+          <div class="field" style="margin-bottom:8px;"><label>Pickup Hotspot</label><input id="grp-pickup" value="Coimbatore Junction" style="width:100%;padding:8px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+          <div class="field" style="margin-bottom:8px;"><label>Drop Destination</label><input id="grp-drop" value="Coimbatore Airport" style="width:100%;padding:8px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+            <div><label class="small">Group Members</label><input id="grp-count" type="number" min="2" max="10" value="3" style="width:100%;padding:8px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+            <div><label class="small">Hold Hours</label><input id="grp-hours" type="number" min="1" max="48" value="4" style="width:100%;padding:8px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+          </div>
+          <div id="grp-res-out" style="margin-bottom:10px;font-size:0.84rem;"></div>
+          <div style="display:flex;gap:10px;justify-content:flex-end;">
+            <button type="button" id="grp-cancel" class="btn btn--light btn--sm">Close</button>
+            <button type="button" id="grp-submit" class="btn btn--primary btn--sm">Create Group Booking</button>
+          </div>
+        `);
+        document.getElementById('grp-cancel').addEventListener('click', () => modal.remove());
+        document.getElementById('grp-submit').addEventListener('click', async () => {
+          const pName = document.getElementById('grp-pickup').value.trim();
+          const dName = document.getElementById('grp-drop').value.trim();
+          const count = Math.max(2, Math.min(10, Number(document.getElementById('grp-count').value) || 2));
+          const holdHours = Math.max(1, Math.min(48, Number(document.getElementById('grp-hours').value) || 4));
+          const pPlace = (HM.resolvePlace ? HM.resolvePlace(pName) : null) || { name: 'Coimbatore Junction', lat: 10.9965, lng: 76.9667 };
+          const dPlace = (HM.resolvePlace ? HM.resolvePlace(dName) : null) || { name: 'Coimbatore Airport', lat: 11.03, lng: 77.0434 };
+          const members = Array.from({ length: count }, (_, idx) => ({ label: `Traveler ${idx + 1}`, bags: 1, weightKg: 10 }));
+          try {
+            const res = await HM.api('/bookings/group', {
+              method: 'POST',
+              body: {
+                serviceType: 'standard',
+                pickup: pPlace,
+                drop: dPlace,
+                pickupTime: new Date(Date.now() + 3600000).toISOString(),
+                holdHours,
+                members
+              }
+            });
+            res.reservations.forEach((r) => { if (HM.saveSessionOtp) HM.saveSessionOtp(r.booking.bookingId, r.handoverOtp); });
+            document.getElementById('grp-res-out').innerHTML = `<div style="padding:10px;border-radius:10px;background:rgba(16,185,129,0.14);color:#10b981;"><b>Group ${escHtml(res.groupBookingId)} Confirmed!</b> (${res.reservations.length} lockers reserved)</div>`;
+            HM.toast(`Group ${res.groupBookingId} booked!`, 'ok');
+            await loadBookings();
+          } catch (err) {
+            HM.toast(err.message || 'Group booking failed.', 'err');
+          }
+        });
+      });
+    }
+
+    async function refreshSlotAvailability() {
+      const badge = document.getElementById('q-slot-badge');
+      if (!badge) return;
+      const tVal = document.getElementById('q-time')?.value;
+      const hVal = Number(document.getElementById('q-hours')?.value) || 4;
+      const bVal = Number(document.getElementById('q-bags')?.value) || 2;
+      const kVal = Number(document.getElementById('q-kg')?.value) || 15;
+      try {
+        const iso = tVal ? new Date(tVal).toISOString() : new Date(Date.now() + 3600000).toISOString();
+        const res = await HM.api(`/availability?pickupTime=${encodeURIComponent(iso)}&holdHours=${hVal}&bags=${bVal}&weightKg=${kVal}`, { silent: true });
+        const av = res && res.availability;
+        if (av) {
+          badge.innerHTML = av.available
+            ? `<span style="color:var(--accent-green);">✔ ${av.availableLockers}/${av.totalSuitableLockers} lockers available (${av.immediate ? 'Immediate' : 'Pre-Book Slot'})</span>`
+            : `<span style="color:#ef4444;">✖ Slot Full — choose another time</span>`;
+        }
+      } catch (e) {}
+    }
+
+    async function loadRetentionAndColleges() {
+      try {
+        const [ins, colRes, commRes] = await Promise.all([
+          HM.api('/bookings/me/insights', { silent: true }).catch(() => null),
+          HM.api('/colleges', { silent: true }).catch(() => null),
+          HM.api('/communities', { silent: true }).catch(() => null)
+        ]);
+        if (ins) {
+          if (document.getElementById('loy-points')) document.getElementById('loy-points').textContent = `${ins.loyaltyPoints} pts`;
+          if (document.getElementById('loy-tier')) document.getElementById('loy-tier').textContent = (ins.tier && ins.tier.name) || 'Bronze Traveler';
+          if (document.getElementById('loy-ref')) document.getElementById('loy-ref').textContent = ins.referralCode || '—';
+          if (document.getElementById('loy-promo')) document.getElementById('loy-promo').textContent = ins.recommendedCoupon || 'FIRSTBOOK';
+          if (document.getElementById('q-avail-pts')) document.getElementById('q-avail-pts').textContent = ins.loyaltyPoints || 0;
+
+          const recentBar = document.getElementById('dash-recent-locs');
+          if (recentBar && Array.isArray(ins.savedLocations) && ins.savedLocations.length) {
+            recentBar.hidden = false;
+            recentBar.innerHTML = `<span class="muted small" style="align-self:center;">Recently used:</span>` +
+              ins.savedLocations.slice(0, 4).map((loc) => `<button type="button" class="chip" data-quick-loc="${escHtml(loc.name)}">🕒 ${escHtml(loc.name)}</button>`).join('');
+          }
+        }
+        const colSel = document.getElementById('q-college');
+        if (colSel && colRes && Array.isArray(colRes.colleges)) {
+          colRes.colleges.forEach((c) => {
+            const opt = document.createElement('option');
+            opt.value = c.code;
+            opt.textContent = `🎓 ${c.shortName || c.code} (${c.defaultCouponCode || 'Promo'})`;
+            opt.dataset.pickup = (c.pickupSpots && c.pickupSpots[0] && c.pickupSpots[0].name) || c.name;
+            opt.dataset.coupon = c.defaultCouponCode || '';
+            colSel.appendChild(opt);
+          });
+          colSel.addEventListener('change', () => {
+            const opt = colSel.options[colSel.selectedIndex];
+            if (!opt || !opt.value) return;
+            const pInput = document.getElementById('q-pickup');
+            const cInput = document.getElementById('q-coupon');
+            if (pInput && opt.dataset.pickup) pInput.value = opt.dataset.pickup;
+            if (cInput && opt.dataset.coupon) cInput.value = opt.dataset.coupon;
+            HM.toast(`Applied ${opt.textContent}`, 'ok');
+          });
+        }
+
+        const commWrap = document.getElementById('dash-communities-list');
+        if (commWrap && commRes && Array.isArray(commRes.communities)) {
+          commWrap.innerHTML = commRes.communities.map((g) => `
+            <button type="button" class="chip" data-comm-slug="${escHtml(g.slug)}" data-comm-joined="${g.joined ? '1' : '0'}" style="${g.joined ? 'border-color:#10b981;background:rgba(16,185,129,0.16);color:#10b981;' : ''}">
+              ${g.joined ? '✔ ' : '+ '}${escHtml(g.name)} (${g.groupDiscountPercent}% perk · ${g.memberCount} members)
+            </button>
+          `).join('');
+          commWrap.querySelectorAll('[data-comm-slug]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const slug = btn.dataset.commSlug;
+              const isJoined = btn.dataset.commJoined === '1';
+              try {
+                const res = await HM.api(`/communities/${encodeURIComponent(slug)}/join`, {
+                  method: 'POST',
+                  body: { action: isJoined ? 'leave' : 'join' }
+                });
+                HM.toast(res.joined ? `Joined community (${res.groupDiscountPercent}% perk)` : 'Left community', 'ok');
+                await loadRetentionAndColleges();
+              } catch (err) {
+                HM.toast(err.message || 'Could not update community.', 'err');
+              }
+            });
+          });
+        }
+      } catch (e) {}
+    }
+
+    const btnQCoupon = document.getElementById('btn-q-apply-coupon');
+    if (btnQCoupon) {
+      btnQCoupon.addEventListener('click', async () => {
+        const code = (document.getElementById('q-coupon')?.value || '').trim().toUpperCase();
+        const fb = document.getElementById('q-coupon-feedback');
+        if (!code) { if (fb) fb.textContent = 'Enter a coupon code first.'; return; }
+        try {
+          const res = await HM.api('/coupons/validate', {
+            method: 'POST',
+            body: { code, subtotal: 200, collegeCode: document.getElementById('q-college')?.value || null }
+          });
+          if (fb && res.discount) fb.textContent = `✔ ${res.discount.couponCode} valid — estimated ₹${res.discount.discountTotal} off on ₹200+`;
+        } catch (err) {
+          if (fb) fb.textContent = err.message || 'Invalid coupon';
+        }
+      });
+    }
+    ['q-time', 'q-hours', 'q-bags', 'q-kg'].forEach((elId) => {
+      const el = document.getElementById(elId);
+      if (el) el.addEventListener('change', refreshSlotAvailability);
+    });
+
     // Initial load
-    await loadBookings();
+    await Promise.all([loadBookings(), loadRetentionAndColleges(), refreshSlotAvailability()]);
   });
 })();

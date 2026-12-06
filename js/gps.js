@@ -128,47 +128,54 @@
 
     // Landmarks as small stops
     
-    // Active Fleet E-Tags across Coimbatore
-    const FLEET_ETAGS = [
-      { code: 'HM-01', type: 'van', name: 'Smart Mobile Van', captain: 'Capt. R. Kumar', phone: '9000000002', lat: 11.0183, lng: 76.9658, lockers: '18 / 20 Free' },
-      { code: 'HM-A2', type: 'auto', name: 'Eco Cloak Auto', captain: 'Capt. S. Priya', phone: '9000000003', lat: 11.0090, lng: 76.9530, lockers: '6 / 8 Free' },
-      { code: 'HM-B4', type: 'bike', name: 'Rapid Express Bike', captain: 'Courier Escort', phone: '9000000003', lat: 11.0250, lng: 76.9950, lockers: '2 / 2 Free' }
-    ];
-    FLEET_ETAGS.forEach((v) => {
-      const fleetHtml = `
-        <div class="mk-etag-wrap">
-          <div class="mk-van" style="width:34px;height:34px;">${icon('i-van')}</div>
-          <div class="etag-badge etag--person" style="padding:4px 9px;font-size:10px;">
-            <span class="etag-pulse-dot etag-dot--blue"></span>
-            <span>🏷️ <b>${v.code}</b> · ${v.captain}</span>
-          </div>
-        </div>
-      `;
-      const m = L.marker([v.lat, v.lng], {
-        icon: L.divIcon({ className: '', html: fleetHtml, iconSize: [160, 56], iconAnchor: [80, 17] }),
-        zIndexOffset: 450
-      }).addTo(map);
-      m.bindPopup(`
-        <div class="etag-popup-card">
-          <div class="etag-popup-head">
-            <div>
-              <span class="tag-id">🏷️ Fleet E-Tag ${v.code}</span>
-              <div style="font-size:10px;color:#5EC8FF;">${v.name}</div>
+    const escHtml = (str) => String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+    // Hydrate active fleet markers dynamically from GET /api/vehicles (never hardcode personal driver numbers)
+    if (HM.api) {
+      HM.api('/vehicles', { silent: true }).then((vRes) => {
+        const list = (vRes && vRes.vehicles) || [];
+        list.forEach((v, idx) => {
+          const fallbackLat = 11.005 + idx * 0.008;
+          const fallbackLng = 76.955 + idx * 0.012;
+          const lat = (v.location && typeof v.location.lat === 'number') ? v.location.lat : fallbackLat;
+          const lng = (v.location && typeof v.location.lng === 'number') ? v.location.lng : fallbackLng;
+          const fleetHtml = `
+            <div class="mk-etag-wrap">
+              <div class="mk-van" style="width:34px;height:34px;">${icon('i-van')}</div>
+              <div class="etag-badge etag--person" style="padding:4px 9px;font-size:10px;">
+                <span class="etag-pulse-dot etag-dot--blue"></span>
+                <span>🏷️ <b>${escHtml(v.code)}</b> · ${escHtml(v.status === 'active' ? 'Live' : 'Ready')}</span>
+              </div>
             </div>
-            <span class="tag-pill">● PATROL ACTIVE</span>
-          </div>
-          <div class="etag-popup-grid">
-            <div><span class="k">Officer / Escort</span><span class="v">${v.captain}</span></div>
-            <div><span class="k">Lockers Free</span><span class="v" style="color:#22c55e;">${v.lockers}</span></div>
-            <div><span class="k">Contact</span><span class="v">+91 ${v.phone}</span></div>
-            <div><span class="k">Status</span><span class="v">Ready for Pickup</span></div>
-          </div>
-          <a href="https://wa.me/91${v.phone}?text=${encodeURIComponent('Hi ' + v.captain + ', checking luggage availability on vehicle ' + v.code)}" target="_blank" class="etag-wa-btn">
-            <span>📲 WhatsApp Captain Directly</span>
-          </a>
-        </div>
-      `, { className: 'etag-popup-shell', maxWidth: 280 });
-    });
+          `;
+          const m = L.marker([lat, lng], {
+            icon: L.divIcon({ className: '', html: fleetHtml, iconSize: [160, 56], iconAnchor: [80, 17] }),
+            zIndexOffset: 450
+          }).addTo(map);
+          m.bindPopup(`
+            <div class="etag-popup-card">
+              <div class="etag-popup-head">
+                <div>
+                  <span class="tag-id">🏷️ Fleet ${escHtml(v.code)}</span>
+                  <div style="font-size:10px;color:#5EC8FF;">${escHtml((v.type || 'van').toUpperCase())} Cloakroom Unit</div>
+                </div>
+                <span class="tag-pill">● ${escHtml((v.status || 'active').toUpperCase())}</span>
+              </div>
+              <div class="etag-popup-grid">
+                <div><span class="k">Captain</span><span class="v">${escHtml(v.captainName || 'Verified Escort')}</span></div>
+                <div><span class="k">Lockers Free</span><span class="v" style="color:#22c55e;">${v.freeLockers ?? 0} / ${v.totalLockers ?? v.lockerCount ?? 0}</span></div>
+                <div><span class="k">Support</span><span class="v">+91 93619 85853</span></div>
+                <div><span class="k">Status</span><span class="v">${escHtml(v.status || 'Ready')}</span></div>
+              </div>
+            </div>
+          `, { className: 'etag-popup-shell', maxWidth: 280 });
+        });
+      }).catch(() => {});
+    }
 
     CFG.PLACES.filter((p) => p.name !== HUB.name).forEach((p) => {
       L.marker([p.lat, p.lng], {
@@ -176,6 +183,33 @@
         keyboard: false
       }).addTo(map).bindTooltip(p.name, { className: 'hm-tip', direction: 'top', offset: [0, -6] });
     });
+
+    // Plot partnered campus hubs dynamically from GET /api/colleges
+    if (HM.api) {
+      HM.api('/colleges', { silent: true }).then((res) => {
+        const list = (res && res.colleges) || [];
+        list.forEach((c) => {
+          const m = L.marker([c.lat, c.lng], {
+            icon: L.divIcon({
+              className: '',
+              html: `<div style="background:#060A10;border:2px solid #24D3B5;color:#24D3B5;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,0.4);">🎓 ${escHtml(c.shortName || c.code)}</div>`,
+              iconSize: [120, 26],
+              iconAnchor: [60, 13]
+            }),
+            zIndexOffset: 420
+          }).addTo(map);
+          m.bindPopup(`
+            <div style="min-width:210px;font-family:'Plus Jakarta Sans',sans-serif;">
+              <b style="font-size:14px;">🎓 ${escHtml(c.name)}</b>
+              <div style="font-size:12px;color:#475569;margin:4px 0;">${escHtml(c.address || 'Coimbatore')}</div>
+              <div style="font-size:12px;margin:6px 0;">Capacity: <b>${Number(c.storageCapacity) || 24} lockers</b> · Promo: <b style="color:#0A6B5B;">${escHtml(c.defaultCouponCode || 'COLLEGE20')}</b></div>
+              <a href="${escHtml(c.qrBookingUrl || ('/index.html?college=' + encodeURIComponent(c.code) + '#booking'))}" style="display:inline-block;margin-top:4px;padding:6px 12px;border-radius:8px;background:#10B981;color:#fff;font-weight:700;font-size:12px;text-decoration:none;">Book from this Campus →</a>
+            </div>
+          `);
+        });
+      }).catch(() => {});
+    }
+
     map.fitBounds(zoneCircle.getBounds(), { padding: [10, 10] });
 
     // Scroll-zoom / drag only after the map is clicked (so Lenis & page scroll aren't hijacked)

@@ -6,9 +6,11 @@
 const { User, Vehicle, Locker } = require('../models');
 const { isDbConnected } = require('../models/memStore');
 const { lockerLabels } = require('../utils/ids');
+const growth = require('../services/growth.service');
 
 async function ensureDemoBootstrap() {
   if (!isDbConnected()) return false;
+  await growth.ensureEcosystemSeeded();
   const [userCount, vehicleCount] = await Promise.all([User.countDocuments(), Vehicle.countDocuments()]);
   if (userCount > 0 || vehicleCount > 0) return false;
 

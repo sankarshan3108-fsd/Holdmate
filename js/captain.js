@@ -554,9 +554,11 @@
   });
 
   $('#btn-confirm-handover').addEventListener('click', async () => {
-    const otp = $('#handover-otp-input').value.trim();
-    if (!otp || otp.length !== 4) {
-      $('#handover-err').textContent = 'Please enter 4-digit handover OTP.';
+    const raw = $('#handover-otp-input').value.trim();
+    const isQr = raw.toUpperCase().startsWith('HOLDMATE|');
+    const isOtp = /^\d{4}$/.test(raw);
+    if (!raw || (!isQr && !isOtp)) {
+      $('#handover-err').textContent = 'Please enter a 4-digit OTP or scan/paste HOLDMATE|... QR payload.';
       $('#handover-err').hidden = false;
       return;
     }
@@ -564,7 +566,7 @@
     try {
       await HM.api(`/captain/bookings/${activeHandoverBookingId}/handover`, {
         method: 'POST',
-        body: { otp }
+        body: isQr ? { qrToken: raw } : { otp: raw }
       });
       $('#modal-handover').hidden = true;
       showToast(`Handover verified for ${activeHandoverBookingId}! Luggage released.`);

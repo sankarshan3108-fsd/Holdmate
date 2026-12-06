@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" class="theme-dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HoldMate Campus Hubs — Partnered Colleges &amp; Student Discounts</title>
+  <meta name="description" content="Partnered Coimbatore college luggage hubs, student discount coupons, QR booking posters, and live campus partner dashboards." />
+  <meta name="theme-color" content="#12A58C" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 44'%3E%3Cpath d='M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z' fill='%230E826F'/%3E%3Cpath d='M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z' fill='%2316B599'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="js/theme.js"></script>
+  <style>
+    body { background: var(--bg-canvas); color: var(--text); line-height: 1.65; }
+    .campus-header { background: var(--bg-surface); border-bottom: 1px solid var(--line); padding: 18px 20px 36px; }
+    .campus-topbar { max-width: 1120px; margin: 0 auto 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .campus-nav { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .campus-nav a { padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-surface-elevated); color: var(--text); text-decoration: none; font-size: 0.85rem; font-weight: 700; }
+    .campus-nav a:hover { border-color: var(--sky); color: var(--sky); }
+    .campus-wrap { max-width: 1120px; margin: -20px auto 60px; padding: 0 20px; display: grid; gap: 20px; }
+    .campus-card { background: var(--bg-surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px; box-shadow: var(--shadow-sm); }
+    .campus-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .campus-chip { padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-surface-elevated); color: var(--text); font-weight: 700; font-size: 0.86rem; cursor: pointer; transition: all 0.2s ease; }
+    .campus-chip.active, .campus-chip:hover { background: var(--sky); color: #052e27; border-color: var(--sky); }
+    .campus-grid-2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px; }
+    @media (max-width: 900px) { .campus-grid-2 { grid-template-columns: 1fr; } }
+    #college-map { height: 340px; width: 100%; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-surface-elevated); z-index: 1; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+    .kpi-box { background: var(--bg-surface-elevated); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+    .kpi-box .k { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 700; }
+    .kpi-box .v { font-size: 1.35rem; font-weight: 800; color: var(--sky); margin-top: 4px; }
+    .qr-preview { width: 164px; height: 164px; background: #fff; padding: 8px; border-radius: 12px; border: 1px solid var(--line); flex-shrink: 0; }
+    .qr-preview svg { width: 100%; height: 100%; display: block; }
+    .spot-pill { display: inline-block; padding: 5px 10px; border-radius: 8px; background: rgba(36, 211, 181, 0.12); border: 1px solid rgba(36, 211, 181, 0.28); font-size: 0.8rem; font-weight: 600; margin: 4px 6px 0 0; }
+    .campus-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.88rem; }
+    .campus-table th, .campus-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+    .campus-table th { color: var(--text-muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.06em; }
+  </style>
+</head>
+<body class="theme-dark" data-theme="dark">
+  <header class="campus-header">
+    <div class="campus-topbar">
+      <a href="/" style="display:inline-flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;">
+        <svg viewBox="0 0 54 44" fill="none" aria-hidden="true" style="width:36px;height:30px;">
+          <path d="M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z" fill="#10B981"/>
+          <path d="M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z" fill="#24D3B5"/>
+        </svg>
+        <span style="font-size:1.35rem;font-weight:800;">Hold<b style="color:var(--sky);">Mate</b> <small style="font-weight:600;font-size:0.78rem;color:var(--text-muted);">Campus Network</small></span>
+      </a>
+      <div class="campus-nav">
+        <a href="/">Home</a>
+        <a href="/dashboard.html">My Bookings</a>
+        <a href="/contact.html">Support</a>
+        <button type="button" class="theme-toggle-btn" id="theme-toggle" data-theme-toggle aria-label="Switch color mode">
+          <span class="theme-toggle-icon">🌙</span>
+          <span class="theme-toggle-text">Dark Mode</span>
+        </button>
+      </div>
+    </div>
+    <div style="max-width:1120px;margin:0 auto;">
+      <h1 class="h2" style="color:var(--heading-color);">Partnered College Hubs &amp; Student QR Passes</h1>
+      <p style="color:var(--text-muted);max-width:740px;margin-top:6px;">
+        Direct hostel-gate pickup, festival &amp; semester break storage, campus ambassador tracking, and instant student discounts inside Coimbatore.
+      </p>
+      <div class="campus-chips" id="college-chips">
+        <span class="muted small">Loading partnered campuses...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="campus-wrap">
+    <section class="campus-grid-2">
+      <div class="campus-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+          <div>
+            <h2 class="h3" style="margin:0;">Coimbatore Campus Coverage Map</h2>
+            <p class="muted small" style="margin:2px 0 0;">Click any campus pin to inspect hostel pickup gates &amp; student discount codes.</p>
+          </div>
+          <span class="badge" style="background:rgba(36,211,181,0.14);color:var(--sky);border:1px solid rgba(36,211,181,0.35);">15 km Dispatch Zone</span>
+        </div>
+        <div id="college-map" aria-label="Partnered Coimbatore college map"></div>
+      </div>
+
+      <div class="campus-card" id="selected-campus-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+          <div>
+            <span class="badge" id="sc-code" style="background:rgba(36,211,181,0.14);color:var(--sky);">—</span>
+            <h2 class="h3" id="sc-name" style="margin:8px 0 4px;">Select a Campus</h2>
+            <p class="muted small" id="sc-address" style="margin:0;">—</p>
+          </div>
+        </div>
+        <div style="margin-top:14px;">
+          <div class="small muted" style="font-weight:700;">Approved Hostel &amp; Gate Pickup Spots</div>
+          <div id="sc-spots" style="margin-top:4px;">—</div>
+        </div>
+        <div style="margin-top:14px;padding:12px;border-radius:12px;background:var(--bg-surface-elevated);border:1px solid var(--line);">
+          <div class="small muted" style="font-weight:700;">Festival / Exam Break Offer</div>
+          <div id="sc-event-note" class="small" style="margin-top:4px;">—</div>
+        </div>
+        <div style="margin-top:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
+          <div class="qr-preview" id="sc-qr-box"></div>
+          <div style="flex:1;min-width:190px;">
+            <div class="small muted">Scan or share QR for instant discount:</div>
+            <div style="font-weight:800;font-size:1.05rem;color:var(--sky);margin:4px 0;" id="sc-coupon-label">—</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+              <a href="/#booking" class="btn btn--primary btn--sm" id="sc-book-link">Book From Campus</a>
+              <button type="button" class="btn btn--ghost btn--sm" id="sc-copy-qr-link">Copy Referral URL</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="campus-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+          <h2 class="h3" style="margin:0;">College Partner Dashboard</h2>
+          <p class="muted small" id="pd-subtitle" style="margin:2px 0 0;">Live student registrations, bookings, coupon redemptions, and ambassador metrics.</p>
+        </div>
+        <button type="button" class="btn btn--light btn--sm" id="btn-refresh-college-dash">↻ Refresh Stats</button>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-box"><div class="k">Student Registrations</div><div class="v" id="pd-students">0</div></div>
+        <div class="kpi-box"><div class="k">Total Bookings</div><div class="v" id="pd-bookings">0</div></div>
+        <div class="kpi-box"><div class="k">Active / Completed</div><div class="v" id="pd-active">0</div></div>
+        <div class="kpi-box"><div class="k">Coupon Uses</div><div class="v" id="pd-coupons">0</div></div>
+        <div class="kpi-box"><div class="k">Revenue Generated</div><div class="v" id="pd-revenue">₹0</div></div>
+      </div>
+
+      <div class="campus-grid-2" style="margin-top:20px;">
+        <div>
+          <h3 class="h4" style="margin-bottom:8px;">Campus Ambassador Referrals</h3>
+          <table class="campus-table">
+            <thead>
+              <tr><th>Ambassador Code</th><th>Bookings</th><th>Revenue</th></tr>
+            </thead>
+            <tbody id="pd-amb-body">
+              <tr><td colspan="3" class="muted">No ambassador bookings yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <h3 class="h4" style="margin-bottom:8px;">Active College Coupons</h3>
+          <table class="campus-table">
+            <thead>
+              <tr><th>Code</th><th>Discount</th><th>Uses</th><th>Status</th></tr>
+            </thead>
+            <tbody id="pd-coupon-body">
+              <tr><td colspan="4" class="muted">No campus-specific coupons configured.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="js/api.js"></script>
+  <script src="js/telemetry.js"></script>
+  <script src="js/qr.js"></script>
+  <script src="js/college.js"></script>
+</body>
+</html>

@@ -1,15 +1,31 @@
 /**
  * MongoDB (Atlas) connection via Mongoose.
  */
+const dns = require('dns');
 const mongoose = require('mongoose');
 const env = require('./env');
 
 mongoose.set('strictQuery', true);
 mongoose.set('bufferCommands', false); // Never freeze/buffer queries for 10s when DB is offline
 
+const PUBLIC_DNS = ['8.8.8.8', '1.1.1.1'];
+
+/** Retry SRV lookup via public DNS when local router/Windows DNS blocks querySrv. */
+async function connectWithDnsFallback() {
+  const opts = { serverSelectionTimeoutMS: 8000 };
+  try {
+    return await mongoose.connect(env.MONGODB_URI, opts);
+  } catch (err) {
+    if (!/querySrv (ECONNREFUSED|ETIMEOUT|ESERVFAIL)/.test(err.message)) throw err;
+    console.warn(`[db] SRV lookup failed (${err.message}) — retrying once with ${PUBLIC_DNS.join(', ')}`);
+    dns.setServers(PUBLIC_DNS);
+    return mongoose.connect(env.MONGODB_URI, opts);
+  }
+}
+
 async function connectDB() {
   try {
-    const conn = await mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 8000 });
+    const conn = await connectWithDnsFallback();
     console.log(`\n✔ [db] connected to MongoDB (${conn.connection.host}/${conn.connection.name})\n`);
     return conn;
   } catch (err) {

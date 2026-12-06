@@ -3,7 +3,9 @@
  */
 const mongoose = require('mongoose');
 const { Vehicle, Locker, Booking } = require('../models');
-const { VEHICLE_TYPES, AVG_SPEED_KMH, LIMITS } = require('../config/pricing');
+const { memBookings } = require('../models/memStore');
+const { VEHICLE_TYPES, VEHICLE_NAMES, DEFAULT_LOCKERS, AVG_SPEED_KMH, LIMITS } = require('../config/pricing');
+const { suggestVehicle } = require('./pricing.service');
 const { roadKm, fromPoint, round1 } = require('../utils/geo');
 const { byLabel } = require('../utils/ids');
 const notif = require('./notification.service');
@@ -97,6 +99,80 @@ async function releaseLocker(lockerId, bookingObjectId) {
   const filter = { _id: lockerId._id || lockerId };
   if (bookingObjectId) filter.$or = [{ booking: bookingObjectId }, { booking: null }];
   await Locker.updateOne(filter, { $set: { status: 'free', booking: null } });
+}
+
+/** Check real locker availability across suitable vehicles for an advance or immediate time slot. */
+async function getSlotAvailability({ pickupTime, holdHours = 4, serviceType = 'standard', bags = 1, weightKg = 5 }) {
+  const minType = suggestVehicle({ serviceType, bags: Number(bags) || 1, weightKg: Number(weightKg) || 5 });
+  const allowed = VEHICLE_TYPES.slice(Math.max(0, VEHICLE_TYPES.indexOf(minType)));
+  const start = pickupTime ? new Date(pickupTime) : new Date();
+  const end = new Date(start.getTime() + (Number(holdHours) || 4) * 3600000);
+  const immediate = isImmediatePickup(start);
+
+  if (mongoose.connection.readyState !== 1) {
+    const fleet = [
+      { code: 'HM-B4', type: 'bike', total: DEFAULT_LOCKERS.bike },
+      { code: 'HM-A2', type: 'auto', total: DEFAULT_LOCKERS.auto },
+      { code: 'HM-01', type: 'van', total: DEFAULT_LOCKERS.van },
+      { code: 'HM-T1', type: 'truck', total: DEFAULT_LOCKERS.truck }
+    ].filter((v) => allowed.includes(v.type));
+
+    const overlapping = Array.from(memBookings.values()).filter((b) => {
+      if (!ACTIVE.includes(b.status)) return false;
+      const bStart = new Date(b.pickupTime || 0);
+      const bEnd = new Date(b.holdUntil || bStart.getTime() + (b.holdHours || 4) * 3600000);
+      return bStart < end && bEnd > start;
+    });
+    const totalSuitableLockers = fleet.reduce((s, v) => s + v.total, 0);
+    const availableLockers = Math.max(0, totalSuitableLockers - overlapping.length);
+    return {
+      available: availableLockers > 0,
+      immediate,
+      pickupTime: start.toISOString(),
+      holdUntil: end.toISOString(),
+      recommendedVehicle: { type: minType, name: VEHICLE_NAMES[minType] },
+      suitableVehicles: fleet.map((v) => v.code),
+      totalSuitableLockers,
+      overlappingBookings: overlapping.length,
+      availableLockers
+    };
+  }
+
+  const vehicles = await Vehicle.find({ type: { $in: allowed }, status: { $ne: 'offline' } }).lean();
+  let totalSuitableLockers = 0;
+  let availableLockers = 0;
+  let overlappingBookings = 0;
+  const suitableVehicles = [];
+
+  for (const v of vehicles) {
+    const [candidates, overlapping] = await Promise.all([
+      Locker.find(immediate ? { vehicle: v._id, status: 'free' } : { vehicle: v._id }).select('_id').lean(),
+      Booking.find({
+        vehicle: v._id,
+        status: { $in: ACTIVE },
+        pickupTime: { $lt: end },
+        $or: [{ holdUntil: { $gt: start } }, { holdUntil: null }]
+      }).select('locker').lean()
+    ]);
+    const takenIds = new Set(overlapping.map((x) => String(x.locker)));
+    const freeInSlot = candidates.filter((c) => !takenIds.has(String(c._id))).length;
+    totalSuitableLockers += candidates.length;
+    availableLockers += freeInSlot;
+    overlappingBookings += overlapping.length;
+    if (freeInSlot > 0) suitableVehicles.push(v.code);
+  }
+
+  return {
+    available: availableLockers > 0,
+    immediate,
+    pickupTime: start.toISOString(),
+    holdUntil: end.toISOString(),
+    recommendedVehicle: { type: minType, name: VEHICLE_NAMES[minType] },
+    suitableVehicles,
+    totalSuitableLockers,
+    overlappingBookings,
+    availableLockers
+  };
 }
 
 /** Keep the physical locker status in step with the booking status. */
@@ -216,8 +292,18 @@ function customerView(b) {
       ref: b.payment && b.payment.ref,
       orderId: b.payment && b.payment.orderId,
       refundId: b.payment && b.payment.refundId,
-      paidAt: b.payment && b.payment.paidAt
+      paidAt: b.payment && b.payment.paidAt,
+      ...(b.payment && b.payment.receiptNumber ? { receiptNumber: b.payment.receiptNumber } : {}),
+      ...(b.payment && b.payment.gatewayFeePaise != null ? { gatewayFeePaise: b.payment.gatewayFeePaise } : {}),
+      ...(b.payment && b.payment.netSettlementPaise != null ? { netSettlementPaise: b.payment.netSettlementPaise } : {})
     },
+    ...(b.collegeCode ? { collegeCode: b.collegeCode } : {}),
+    ...(b.couponCode ? { couponCode: b.couponCode } : {}),
+    ...(b.groupBookingId ? { groupBookingId: b.groupBookingId } : {}),
+    ...(b.loyaltyPointsEarned ? { loyaltyPointsEarned: b.loyaltyPointsEarned } : {}),
+    ...(b.loyaltyPointsRedeemed ? { loyaltyPointsRedeemed: b.loyaltyPointsRedeemed } : {}),
+    ...(b.notes ? { notes: b.notes } : {}),
+    ...(b.reminderRequested !== undefined ? { reminderRequested: b.reminderRequested } : {}),
     canCancel: canCancel(b),
     createdAt: b.createdAt,
     whatsappUrl: notif.getWhatsAppUrl((b.user && b.user.phone) || '9000000009', notif.formatWhatsAppDeliveryMessage(b))
@@ -252,6 +338,6 @@ function pushStatus(booking, status, byUserId, extra = {}) {
 
 module.exports = {
   ACTIVE, NEXT_STATUS, LIVE_WINDOW_MS, IMMEDIATE_WINDOW_MS, isImmediatePickup,
-  lockerStatusFor, claimLocker, releaseLocker, syncLocker, canCancel, isLive,
+  lockerStatusFor, claimLocker, releaseLocker, syncLocker, getSlotAvailability, canCancel, isLive,
   eta, vehicleLocation, publicView, customerView, staffView, pushStatus
 };

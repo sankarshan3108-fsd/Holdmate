@@ -567,9 +567,9 @@
   <div class="c-modal" id="modal-handover" hidden>
     <div class="c-modal-panel">
       <span style="font-size:2.4rem;display:block;margin-bottom:8px;">🔑</span>
-      <h3 class="h3" style="margin-bottom:6px;">Step 5: Verify Handover OTP</h3>
-      <p class="muted small">Ask the customer for their 4-digit handover OTP from their ticket or WhatsApp dispatch to release the luggage.</p>
-      <input type="text" inputmode="numeric" maxlength="4" placeholder="0000" id="handover-otp-input" class="otp-input" />
+      <h3 class="h3" style="margin-bottom:6px;">Step 5: Verify Handover OTP or QR</h3>
+      <p class="muted small">Enter the customer's 4-digit handover OTP or paste/scan their QR Pass payload (<code>HOLDMATE|...</code>).</p>
+      <input type="text" maxlength="64" placeholder="0000 or HOLDMATE|..." id="handover-otp-input" class="otp-input" style="font-size:1.2rem;letter-spacing:0.12em;" />
       <p id="handover-err" style="color:#ef4444;font-size:0.85rem;margin-bottom:16px;" hidden></p>
       <div style="display:flex;gap:10px;justify-content:center;">
         <button type="button" class="btn btn--ghost btn--sm" id="btn-cancel-handover">Cancel</button>

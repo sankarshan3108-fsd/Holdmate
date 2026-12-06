@@ -6,5 +6,9 @@ module.exports = {
   Booking: require('./Booking'),
   LocationPing: require('./LocationPing'),
   PartnerEnquiry: require('./PartnerEnquiry'),
-  AuditLog: require('./AuditLog')
+  AuditLog: require('./AuditLog'),
+  Review: require('./Review'),
+  College: require('./College'),
+  Coupon: require('./Coupon'),
+  CommunityGroup: require('./CommunityGroup')
 };

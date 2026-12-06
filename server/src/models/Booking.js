@@ -33,8 +33,23 @@ const bookingSchema = new Schema(
       bagCharge: Number,   // events only (₹20 per bag)
       multiplier: Number,
       subtotal: Number,
+      discountTotal: { type: Number, default: 0 },
+      couponDiscount: { type: Number, default: 0 },
+      loyaltyDiscount: { type: Number, default: 0 },
+      groupDiscount: { type: Number, default: 0 },
       total: { type: Number, required: true }
     },
+    collegeCode: { type: String, uppercase: true, trim: true, default: null, index: true },
+    couponCode: { type: String, uppercase: true, trim: true, default: null, index: true },
+    ambassadorCode: { type: String, uppercase: true, trim: true, default: null, index: true },
+    groupBookingId: { type: String, uppercase: true, trim: true, default: null, index: true },
+    groupOrganizer: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    groupMemberLabel: { type: String, trim: true, maxlength: 80, default: null },
+    loyaltyPointsEarned: { type: Number, default: 0 },
+    loyaltyPointsRedeemed: { type: Number, default: 0 },
+    reminderRequested: { type: Boolean, default: true },
+    notes: { type: String, trim: true, maxlength: 300, default: '' },
+    contactEmail: { type: String, trim: true, lowercase: true, maxlength: 160, default: null },
     vehicle: { type: Schema.Types.ObjectId, ref: 'Vehicle', index: true },
     locker: { type: Schema.Types.ObjectId, ref: 'Locker' },
     sealNumber: { type: String },
@@ -54,7 +69,7 @@ const bookingSchema = new Schema(
       }
     ],
     payment: {
-      status: { type: String, enum: ['pending', 'paid', 'refund_pending', 'refunded', 'failed'], default: 'pending' },
+      status: { type: String, enum: ['pending', 'pending_verification', 'paid', 'refund_pending', 'refunded', 'failed'], default: 'pending' },
       provider: { type: String, default: null },
       method: { type: String, default: null },
       ref: { type: String, default: null },
@@ -62,7 +77,10 @@ const bookingSchema = new Schema(
       refundId: { type: String, default: null },
       paidAt: { type: Date, default: null },
       refundedAt: { type: Date, default: null },
-      amountPaise: { type: Number, default: null }
+      amountPaise: { type: Number, default: null },
+      gatewayFeePaise: { type: Number, default: 0 },
+      netSettlementPaise: { type: Number, default: null },
+      receiptNumber: { type: String, default: null }
     }
   },
   { timestamps: true }
