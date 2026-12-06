@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>HoldMate Member Portal — Travel Light. Explore More.</title>
-  <meta name="theme-color" content="#12A58C" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 44'%3E%3Cpath d='M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z' fill='%230E826F'/%3E%3Cpath d='M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z' fill='%2316B599'/%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#017869" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 48'%3E%3Cpath d='M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z' fill='%23017869'/%3E%3Cpath d='M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z' fill='%231DB9A0'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" />
@@ -29,10 +29,10 @@
       --border-card-hover: rgba(56, 231, 200, 0.6);
       --border-glow: 0 0 24px rgba(36, 211, 181, 0.35);
       
-      --heading-color: #24D3B5;
-      --brand-primary: #10B981;
-      --brand-vibrant: #16B599;
-      --brand-neon: #24D3B5;
+      --heading-color: #1DB9A0;
+      --brand-primary: #017869;
+      --brand-vibrant: #1DB9A0;
+      --brand-neon: #1DB9A0;
       --brand-light: rgba(36, 211, 181, 0.16);
       --brand-dark: #0A5C4E;
 
@@ -62,10 +62,10 @@
       --border-card-hover: rgba(13, 122, 104, 0.45);
       --border-glow: 0 0 20px rgba(13, 122, 104, 0.2);
       
-      --heading-color: #0A6B5B;
-      --brand-primary: #0A6B5B;
-      --brand-vibrant: #0D7A68;
-      --brand-neon: #0A6B5B;
+      --heading-color: #017869;
+      --brand-primary: #017869;
+      --brand-vibrant: #1DB9A0;
+      --brand-neon: #017869;
       --brand-light: #E6F7F4;
       --brand-dark: #07473C;
 
@@ -240,10 +240,10 @@
       font-weight: 800;
       letter-spacing: -0.02em;
       line-height: 1.1;
-      color: var(--text-main);
+      color: #017869;
     }
     .dash-brand-title b {
-      color: var(--brand-neon);
+      color: #1DB9A0;
     }
     .dash-brand-slogan {
       font-size: 0.62rem;
@@ -290,19 +290,19 @@
       color: #FFFFFF !important;
     }
     [data-theme="dark"] .dash-nav-link:hover {
-      background: rgba(36, 211, 181, 0.15);
-      border-color: #24D3B5;
-      color: #24D3B5 !important;
+      background: rgba(29, 185, 160, 0.15);
+      border-color: #1DB9A0;
+      color: #1DB9A0 !important;
     }
     [data-theme="light"] .dash-nav-link {
       background: #F8FAFC;
-      border: 1.5px solid rgba(10, 107, 91, 0.28);
+      border: 1.5px solid rgba(1, 120, 105, 0.28);
       color: #0F172A !important;
     }
     [data-theme="light"] .dash-nav-link:hover {
       background: #E6F4F1;
-      border-color: #0A6B5B;
-      color: #0A6B5B !important;
+      border-color: #017869;
+      color: #017869 !important;
     }
 
     .nav-logout-btn {
@@ -871,15 +871,15 @@
       box-shadow: 4px 8px 20px rgba(10, 107, 91, 0.15);
     }
     .dash-hover-sidebar:hover .sidebar-edge-tab {
-      border-color: var(--brand-vibrant, #24D3B5);
-      box-shadow: 4px 10px 30px rgba(36, 211, 181, 0.3);
+      border-color: var(--brand-vibrant, #1DB9A0);
+      box-shadow: 4px 10px 30px rgba(29, 185, 160, 0.3);
     }
     .edge-dot {
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: var(--brand-vibrant, #24D3B5);
-      box-shadow: 0 0 8px var(--brand-vibrant, #24D3B5);
+      background: var(--brand-vibrant, #1DB9A0);
+      box-shadow: 0 0 8px var(--brand-vibrant, #1DB9A0);
       animation: pulseGlow 2s infinite;
     }
     .edge-text {
@@ -892,11 +892,11 @@
       color: var(--text-main, #FFFFFF);
     }
     [data-theme="light"] .edge-text {
-      color: #0A6B5B;
+      color: #017869;
     }
     .edge-arrow {
       font-size: 0.85rem;
-      color: var(--brand-vibrant, #24D3B5);
+      color: var(--brand-vibrant, #1DB9A0);
       transition: transform 0.3s ease;
     }
     .dash-hover-sidebar:hover .edge-arrow {
@@ -912,10 +912,10 @@
       background: var(--bg-surface, #060A10);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
-      border: 1.5px solid var(--border-card, rgba(36, 211, 181, 0.3));
+      border: 1.5px solid var(--border-card, rgba(29, 185, 160, 0.3));
       border-radius: 0 24px 24px 0;
       padding: 24px 20px;
-      box-shadow: 16px 20px 60px rgba(0, 0, 0, 0.75), 0 0 30px rgba(36, 211, 181, 0.18);
+      box-shadow: 16px 20px 60px rgba(0, 0, 0, 0.75), 0 0 30px rgba(29, 185, 160, 0.18);
       transform: translateX(-100%);
       opacity: 0;
       pointer-events: none;
@@ -924,8 +924,8 @@
     }
     [data-theme="light"] .sidebar-flyout {
       background: #FFFFFF;
-      border-color: rgba(13, 122, 104, 0.25);
-      box-shadow: 12px 18px 45px rgba(10, 107, 91, 0.18);
+      border-color: rgba(1, 120, 105, 0.25);
+      box-shadow: 12px 18px 45px rgba(1, 120, 105, 0.18);
     }
 
     /* Hover trigger state */
@@ -940,7 +940,7 @@
     .sidebar-header {
       padding-bottom: 16px;
       margin-bottom: 16px;
-      border-bottom: 1px solid var(--border-card, rgba(36, 211, 181, 0.2));
+      border-bottom: 1px solid var(--border-card, rgba(29, 185, 160, 0.2));
     }
     .sidebar-brand {
       display: flex;
@@ -954,22 +954,22 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(36, 211, 181, 0.15);
+      background: rgba(29, 185, 160, 0.15);
       border-radius: 10px;
-      border: 1px solid rgba(36, 211, 181, 0.3);
+      border: 1px solid rgba(29, 185, 160, 0.3);
     }
     [data-theme="light"] .sidebar-badge {
-      background: rgba(13, 122, 104, 0.1);
-      border-color: rgba(13, 122, 104, 0.25);
+      background: rgba(1, 120, 105, 0.1);
+      border-color: rgba(1, 120, 105, 0.25);
     }
     .sidebar-brand-name {
       display: block;
       font-size: 1.05rem;
       font-weight: 800;
-      color: var(--brand-vibrant, #24D3B5);
+      color: var(--brand-vibrant, #1DB9A0);
     }
     [data-theme="light"] .sidebar-brand-name {
-      color: #0A6B5B;
+      color: #017869;
     }
     .sidebar-brand-sub {
       display: block;
@@ -1002,26 +1002,26 @@
       color: #334155;
     }
     .sidebar-item:hover {
-      background: rgba(36, 211, 181, 0.1);
-      border-color: rgba(36, 211, 181, 0.3);
+      background: rgba(29, 185, 160, 0.1);
+      border-color: rgba(29, 185, 160, 0.3);
       color: var(--text-main, #FFFFFF);
       transform: translateX(4px);
     }
     [data-theme="light"] .sidebar-item:hover {
-      background: rgba(13, 122, 104, 0.08);
-      border-color: rgba(13, 122, 104, 0.25);
+      background: rgba(1, 120, 105, 0.08);
+      border-color: rgba(1, 120, 105, 0.25);
       color: #000000;
     }
     .sidebar-item.active {
-      background: linear-gradient(135deg, #10B981 0%, #059669 100%) !important;
+      background: linear-gradient(135deg, #1DB9A0 0%, #017869 100%) !important;
       color: #FFFFFF !important;
-      border-color: #10B981 !important;
-      box-shadow: 0 4px 18px rgba(16, 185, 129, 0.4);
+      border-color: #1DB9A0 !important;
+      box-shadow: 0 4px 18px rgba(1, 120, 105, 0.4);
       transform: translateX(4px);
     }
     [data-theme="light"] .sidebar-item.active {
-      background: linear-gradient(135deg, #10937E 0%, #0A6B5B 100%) !important;
-      box-shadow: 0 4px 16px rgba(10, 107, 91, 0.28);
+      background: linear-gradient(135deg, #1DB9A0 0%, #017869 100%) !important;
+      box-shadow: 0 4px 16px rgba(1, 120, 105, 0.28);
     }
     .item-emoji {
       font-size: 1.35rem;
@@ -1099,22 +1099,12 @@
   <header class="dash-nav">
     <a href="/" class="dash-brand" aria-label="HoldMate">
       <div class="dash-brand-icon">
-        <!-- New HoldMate Origami Bird-Shield Logo -->
-        <svg viewBox="0 0 54 44" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;">
-          <!-- Folded Upper Wing (Darker Teal) -->
-          <path d="M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z" fill="url(#dashFoldGrad)"/>
-          <!-- Front Bird-Shield Body (Vibrant Mint/Teal) -->
-          <path d="M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z" fill="url(#dashBodyGrad)"/>
-          <defs>
-            <linearGradient id="dashBodyGrad" x1="5" y1="15" x2="47" y2="41" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#24D3B5"/>
-              <stop offset="100%" stop-color="#12A58C"/>
-            </linearGradient>
-            <linearGradient id="dashFoldGrad" x1="21" y1="11" x2="40" y2="29" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#0E826F"/>
-              <stop offset="100%" stop-color="#075246"/>
-            </linearGradient>
-          </defs>
+        <!-- HoldMate Brand Bird-Shield Logo -->
+        <svg viewBox="0 0 60 48" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;">
+          <!-- Shield Wing Flap (#017869) -->
+          <path d="M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z" fill="#017869"/>
+          <!-- Bird-Shield Swept Body (#1DB9A0) -->
+          <path d="M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z" fill="#1DB9A0"/>
         </svg>
       </div>
       <div class="dash-brand-text">
@@ -1835,8 +1825,8 @@
         <div id="reserve-view-success" style="display:none;text-align:center;padding:10px 0;">
           <div class="rzp-success-badge">
             <svg viewBox="0 0 52 52" style="width:60px;height:60px;margin:0 auto 12px;display:block;">
-              <circle cx="26" cy="26" r="25" fill="#10B981" fill-opacity="0.18" stroke="#10B981" stroke-width="2"/>
-              <path d="M14 27l8 8 16-16" fill="none" stroke="#10B981" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="26" cy="26" r="25" fill="#1DB9A0" fill-opacity="0.18" stroke="#1DB9A0" stroke-width="2"/>
+              <path d="M14 27l8 8 16-16" fill="none" stroke="#1DB9A0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             <span class="rzp-payment-verified">✔ PAYMENT VERIFIED BY RAZORPAY</span>
           </div>
@@ -1851,7 +1841,7 @@
             </div>
             <div class="ticket-row">
               <span>Secret Handover OTP</span>
-              <b class="mono" id="suc-otp" style="font-size:1.3rem;color:#10B981;letter-spacing:2px;">0000</b>
+              <b class="mono" id="suc-otp" style="font-size:1.3rem;color:#1DB9A0;letter-spacing:2px;">0000</b>
             </div>
             <div class="ticket-row">
               <span>Assigned Locker Compartment</span>
