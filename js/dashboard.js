@@ -208,14 +208,14 @@
             currency: orderData.currency || 'INR',
             name: 'HoldMate Cloakrooms',
             description: `Payment for Booking ${bookingId}`,
-            image: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B49C6'/%3E%3Cpath d='M20 30v-6a12 12 0 0 1 24 0v6' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Crect x='14' y='29' width='36' height='24' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='41' r='4' fill='%230B49C6'/%3E%3C/svg%3E",
+            image: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 48'%3E%3Cpath d='M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z' fill='%23017869'/%3E%3Cpath d='M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z' fill='%231DB9A0'/%3E%3C/svg%3E",
             order_id: orderData.orderId.startsWith('order_sim_') ? undefined : orderData.orderId,
             prefill: {
               name: user.name || 'Valued Customer',
               email: user.email || 'customer@holdmate.in',
               contact: user.phone || '9000000009'
             },
-            theme: { color: '#0B49C6' },
+            theme: { color: '#017869' },
             handler: async function (response) {
               await verifyPayment(bookingId, response.razorpay_order_id || orderData.orderId, response.razorpay_payment_id || `pay_${Date.now()}`, response.razorpay_signature);
             },
@@ -532,7 +532,7 @@
                 email: user.email || 'customer@holdmate.in',
                 contact: user.phone || '9000000009'
               },
-              theme: { color: '#0B49C6' },
+              theme: { color: '#017869' },
               handler: async function (resp) {
                 await finalizePayment(b, otp, whatsappUrl, resp.razorpay_order_id, resp.razorpay_payment_id, resp.razorpay_signature);
               },
@@ -683,7 +683,7 @@
               <p class="muted small" style="margin:0;">Created: ${new Date(b.createdAt || Date.now()).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
             </div>
             <div style="text-align:right;">
-              <div style="font-size:1.6rem;font-weight:800;color:#fff;">₹${total}</div>
+              <div style="font-size:1.6rem;font-weight:800;color:var(--text-main);">₹${total}</div>
               <span class="muted small">${b.serviceType ? b.serviceType.toUpperCase() : 'PICKUP & DROP'}</span>
             </div>
           </div>
