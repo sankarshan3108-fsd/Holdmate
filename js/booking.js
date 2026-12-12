@@ -606,7 +606,7 @@
     if (!items.length) { bar.hidden = true; bar.innerHTML = ''; return; }
     bar.hidden = false;
     bar.innerHTML = `<span class="muted small" style="align-self:center;">Recent:</span>` + items.slice(0, 4).map((p, idx) =>
-      `<button type="button" class="chip" data-recent-idx="${idx}" style="font-size:0.74rem;padding:4px 10px;">🕒 ${esc(p.name)}</button>`
+      `<button type="button" class="chip" data-recent-idx="${idx}" style="font-size:0.74rem;padding:4px 10px;">${esc(p.name)}</button>`
     ).join('');
     bar.querySelectorAll('[data-recent-idx]').forEach((btn) => {
       btn.addEventListener('click', () => {

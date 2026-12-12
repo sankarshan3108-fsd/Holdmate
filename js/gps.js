@@ -148,7 +148,7 @@
               <div class="mk-van" style="width:34px;height:34px;">${icon('i-van')}</div>
               <div class="etag-badge etag--person" style="padding:4px 9px;font-size:10px;">
                 <span class="etag-pulse-dot etag-dot--blue"></span>
-                <span>🏷️ <b>${escHtml(v.code)}</b> · ${escHtml(v.status === 'active' ? 'Live' : 'Ready')}</span>
+                <span><b>${escHtml(v.code)}</b> · ${escHtml(v.status === 'active' ? 'Live' : 'Ready')}</span>
               </div>
             </div>
           `;
@@ -160,7 +160,7 @@
             <div class="etag-popup-card">
               <div class="etag-popup-head">
                 <div>
-                  <span class="tag-id">🏷️ Fleet ${escHtml(v.code)}</span>
+                  <span class="tag-id">Fleet ${escHtml(v.code)}</span>
                   <div style="font-size:10px;color:#5EC8FF;">${escHtml((v.type || 'van').toUpperCase())} Cloakroom Unit</div>
                 </div>
                 <span class="tag-pill">● ${escHtml((v.status || 'active').toUpperCase())}</span>
@@ -192,7 +192,7 @@
           const m = L.marker([c.lat, c.lng], {
             icon: L.divIcon({
               className: '',
-              html: `<div style="background:#060A10;border:2px solid #24D3B5;color:#24D3B5;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,0.4);">🎓 ${escHtml(c.shortName || c.code)}</div>`,
+              html: `<div style="background:#060A10;border:2px solid #24D3B5;color:#24D3B5;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,0.4);">${escHtml(c.shortName || c.code)}</div>`,
               iconSize: [120, 26],
               iconAnchor: [60, 13]
             }),
@@ -200,7 +200,7 @@
           }).addTo(map);
           m.bindPopup(`
             <div style="min-width:210px;font-family:'Plus Jakarta Sans',sans-serif;">
-              <b style="font-size:14px;">🎓 ${escHtml(c.name)}</b>
+              <b style="font-size:14px;">${escHtml(c.name)}</b>
               <div style="font-size:12px;color:#475569;margin:4px 0;">${escHtml(c.address || 'Coimbatore')}</div>
               <div style="font-size:12px;margin:6px 0;">Capacity: <b>${Number(c.storageCapacity) || 24} lockers</b> · Promo: <b style="color:#0A6B5B;">${escHtml(c.defaultCouponCode || 'COLLEGE20')}</b></div>
               <a href="${escHtml(c.qrBookingUrl || ('/index.html?college=' + encodeURIComponent(c.code) + '#booking'))}" style="display:inline-block;margin-top:4px;padding:6px 12px;border-radius:8px;background:#10B981;color:#fff;font-weight:700;font-size:12px;text-decoration:none;">Book from this Campus →</a>
@@ -571,7 +571,7 @@
           <div class="mk-van">${icon('i-van')}</div>
           <div class="etag-badge etag--luggage" title="Electronic Luggage Tag">
             <span class="etag-pulse-dot"></span>
-            <span>🏷️ E-TAG <b>${sealNum}</b> · Locker ${lockerLabel}</span>
+            <span>E-TAG <b>${sealNum}</b> · Locker ${lockerLabel}</span>
           </div>
         </div>
       `;
@@ -584,7 +584,7 @@
         <div class="etag-popup-card">
           <div class="etag-popup-head">
             <div>
-              <span class="tag-id">🏷️ ${sealNum}</span>
+              <span class="tag-id">${sealNum}</span>
               <div style="font-size:10px;color:#94a3b8;">Active IoT Luggage Tag</div>
             </div>
             <span class="tag-pill">● SEAL INTACT</span>
@@ -593,11 +593,11 @@
             <div><span class="k">Assigned Van</span><span class="v">${vehCode}</span></div>
             <div><span class="k">Locker</span><span class="v" style="color:#5EC8FF;">Compartment ${lockerLabel}</span></div>
             <div><span class="k">Delivery Escort</span><span class="v">Capt. R. Kumar</span></div>
-            <div><span class="k">Weight &amp; Battery</span><span class="v">15 kg · 98% ⚡</span></div>
+            <div><span class="k">Weight &amp; Battery</span><span class="v">15 kg · 98% </span></div>
             <div style="grid-column:span 2;"><span class="k">Destination</span><span class="v">${data.drop ? data.drop.name : 'Coimbatore'}</span></div>
           </div>
           <button type="button" class="etag-wa-btn" data-whatsapp-booking="${id}">
-            <span>📲 Send Delivery Details to WhatsApp</span>
+            <span>Send Delivery Details to WhatsApp</span>
           </button>
         </div>
       `;
@@ -607,7 +607,7 @@
       const personIconHtml = `
         <div class="etag-badge etag--person" title="Verified Delivery Captain">
           <span class="etag-pulse-dot etag-dot--blue"></span>
-          <span>👤 <b>Capt. R. Kumar</b> <span class="etag-sub">Verified Escort</span></span>
+          <span><b>Capt. R. Kumar</b> <span class="etag-sub">Verified Escort</span></span>
         </div>
       `;
       const personMarker = L.marker([data.pickup.lat, data.pickup.lng], {
@@ -618,7 +618,7 @@
         <div class="etag-popup-card">
           <div class="etag-popup-head">
             <div>
-              <span class="tag-id">👤 Captain R. Kumar</span>
+              <span class="tag-id">Captain R. Kumar</span>
               <div style="font-size:10px;color:#38bdf8;">HoldMate Certified Escort</div>
             </div>
             <span class="tag-pill" style="background:rgba(56,189,248,0.2);color:#38bdf8;border-color:rgba(56,189,248,0.4);">● ON DUTY</span>
@@ -629,7 +629,7 @@
             <div style="grid-column:span 2;"><span class="k">Route Mission</span><span class="v">${data.pickup.name} → ${data.drop.name}</span></div>
           </div>
           <a href="https://wa.me/919000000002?text=${encodeURIComponent('Hello Captain Kumar, regarding HoldMate booking ' + id + '...')}" target="_blank" class="etag-wa-btn">
-            <span>💬 Chat with Captain on WhatsApp</span>
+            <span>Chat with Captain on WhatsApp</span>
           </a>
         </div>
       `;
@@ -639,7 +639,7 @@
       const dropIconHtml = `
         <div class="etag-badge etag--drop" title="Delivery Drop Destination">
           <span class="etag-pulse-dot etag-dot--gold"></span>
-          <span>🎯 <b>Drop: ${data.drop.name}</b></span>
+          <span><b>Drop: ${data.drop.name}</b></span>
         </div>
       `;
       const dropMarker = L.marker([data.drop.lat, data.drop.lng], {
@@ -650,7 +650,7 @@
         <div class="etag-popup-card">
           <div class="etag-popup-head">
             <div>
-              <span class="tag-id">🎯 Handover Destination</span>
+              <span class="tag-id">Handover Destination</span>
               <div style="font-size:10px;color:#fbbf24;">Coimbatore Delivery Point</div>
             </div>
             <span class="tag-pill" style="background:rgba(251,191,36,0.2);color:#fbbf24;border-color:rgba(251,191,36,0.4);">● OTP PROTECTED</span>
@@ -661,7 +661,7 @@
             <div><span class="k">Security Check</span><span class="v">E-Tag Seal Verification</span></div>
           </div>
           <button type="button" class="etag-wa-btn" data-whatsapp-booking="${id}">
-            <span>📲 WhatsApp Map Coordinates</span>
+            <span>WhatsApp Map Coordinates</span>
           </button>
         </div>
       `;

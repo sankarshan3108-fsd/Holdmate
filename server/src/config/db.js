@@ -42,7 +42,7 @@ async function connectDB() {
     console.error('\n=============================================================');
     console.error('[db] Could not connect to MongoDB Atlas cluster:');
     console.error('     ' + err.message);
-    console.error('\n🛠️  HOW TO FIX THIS IN 30 SECONDS:');
+    console.error('\n HOW TO FIX THIS IN 30 SECONDS:');
     console.error('  1. College / Campus Wi-Fi block (Most Common):');
     console.error('     → Institutional / College Wi-Fi blocks outbound port 27017.');
     console.error('     → Switch your laptop Wi-Fi to your phone Mobile Hotspot.');
@@ -52,8 +52,8 @@ async function connectDB() {
     console.error('  3. Cluster Paused:');
     console.error('     → If your cluster was inactive, click "Resume" in MongoDB Atlas.');
     console.error('=============================================================');
-    console.log('⚡ [server] Keeping server running so frontend & UI remain active.');
-    console.log('🔄 [db] Will automatically retry connecting in 15 seconds...\n');
+    console.log('[server] Keeping server running so frontend & UI remain active.');
+    console.log('[db] Will automatically retry connecting in 15 seconds...\n');
 
     setTimeout(() => {
       connectDB().catch(() => {});

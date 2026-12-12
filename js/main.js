@@ -1091,7 +1091,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
             <div>
               <b class="mono" style="font-size:1.1rem;">${escHtml(tr.bookingId)}</b>
-              ${tr.sealNumber ? `<span class="mono small" style="margin-left:8px;color:var(--sky);font-weight:700;">🏷️ ${escHtml(tr.sealNumber)}</span>` : ''}
+              ${tr.sealNumber ? `<span class="mono small" style="margin-left:8px;color:var(--sky);font-weight:700;">${escHtml(tr.sealNumber)}</span>` : ''}
             </div>
             <span style="padding:3px 10px;border-radius:999px;font-size:0.75rem;font-weight:800;text-transform:uppercase;background:var(--light);color:var(--sky);">${escHtml(String(tr.status).replace(/_/g, ' '))}</span>
           </div>
@@ -1148,7 +1148,7 @@
       if (chipsWrap && colleges.length) {
         chipsWrap.innerHTML = colleges.map((c) => `
           <button type="button" class="chip" data-college-quick="${escHtml(c.code)}" data-college-name="${escHtml(c.pickupSpots?.[0]?.name || c.name)}" data-college-lat="${c.lat}" data-college-lng="${c.lng}" data-college-coupon="${escHtml(c.defaultCouponCode || '')}" style="cursor:pointer;">
-            🎓 ${escHtml(c.shortName || c.code)}${c.defaultCouponCode ? ` · <b style="color:var(--sky);">${escHtml(c.defaultCouponCode)}</b>` : ''} (${Number(c.bookingCount || 0)} trips)
+            ${escHtml(c.shortName || c.code)}${c.defaultCouponCode ? ` · <b style="color:var(--sky);">${escHtml(c.defaultCouponCode)}</b>` : ''} (${Number(c.bookingCount || 0)} trips)
           </button>
         `).join('');
 

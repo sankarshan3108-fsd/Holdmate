@@ -123,7 +123,7 @@
           showToast('Failed to authenticate: ' + e.message, true);
         } finally {
           btnQuick1.disabled = false;
-          btnQuick1.textContent = '⚡ 1-Click Login: Capt. R. Kumar (Van HM-01)';
+          btnQuick1.textContent = '1-Click Login: Capt. R. Kumar (Van HM-01)';
         }
       });
     }
@@ -153,7 +153,7 @@
           showToast('Failed to authenticate: ' + e.message, true);
         } finally {
           btnQuick2.disabled = false;
-          btnQuick2.textContent = '⚡ 1-Click Login: Capt. S. Priya (Auto HM-A2)';
+          btnQuick2.textContent = '1-Click Login: Capt. S. Priya (Auto HM-A2)';
         }
       });
     }
@@ -189,7 +189,7 @@
       captainSocket.on('connect', () => {
         captainSocket.emit('portal:join', token, (ack) => {
           if (pill && ack && ack.ok) {
-            pill.textContent = '🟢 HQ Live Sync';
+            pill.textContent = '● HQ Live Sync';
             pill.style.background = 'rgba(16,185,129,0.16)';
             pill.style.color = '#34d399';
             pill.style.borderColor = 'rgba(16,185,129,0.35)';
@@ -199,14 +199,14 @@
 
       captainSocket.on('disconnect', () => {
         if (pill) {
-          pill.textContent = '🟠 Reconnecting';
+          pill.textContent = '● Reconnecting';
           pill.style.background = 'rgba(245,158,11,0.16)';
           pill.style.color = '#f59e0b';
         }
       });
 
       captainSocket.on('sync:booking_created', (p) => {
-        showToast(`🆕 New dispatch ${p && p.bookingId ? p.bookingId : ''} assigned to your vehicle!`);
+        showToast(`New dispatch ${p && p.bookingId ? p.bookingId : ''} assigned to your vehicle!`);
         scheduleJobsSync();
       });
 
@@ -214,30 +214,30 @@
         if (p && p.reassignedAway) {
           showToast(`Booking ${p.bookingId} was reassigned to another unit by Admin.`);
         } else {
-          showToast(`🚐 Dispatch ${p && p.bookingId ? p.bookingId : ''} assigned to you by Admin!`);
+          showToast(`Dispatch ${p && p.bookingId ? p.bookingId : ''} assigned to you by Admin!`);
         }
         scheduleJobsSync();
       });
 
       captainSocket.on('sync:booking_cancelled', (p) => {
-        showToast(`⚠️ Booking ${p && p.bookingId ? p.bookingId : ''} was cancelled.`, true);
+        showToast(`Booking ${p && p.bookingId ? p.bookingId : ''} was cancelled.`, true);
         scheduleJobsSync();
       });
 
       captainSocket.on('sync:booking_status', (p) => {
         if (p && p.byAdmin) {
-          showToast(`🛠️ Admin updated ${p.bookingId} → ${String(p.status).replace(/_/g, ' ').toUpperCase()}`);
+          showToast(`Admin updated ${p.bookingId} → ${String(p.status).replace(/_/g, ' ').toUpperCase()}`);
         }
         scheduleJobsSync();
       });
 
       captainSocket.on('sync:handover_unlocked', (p) => {
-        showToast(`🔓 Admin unlocked handover OTP for ${p && p.bookingId ? p.bookingId : 'booking'}.`);
+        showToast(`Admin unlocked handover OTP for ${p && p.bookingId ? p.bookingId : 'booking'}.`);
         scheduleJobsSync();
       });
 
       captainSocket.on('sync:fleet_updated', () => {
-        showToast('🚐 Fleet / vehicle assignment updated by Admin.');
+        showToast('Fleet / vehicle assignment updated by Admin.');
         scheduleJobsSync();
       });
 
@@ -247,13 +247,13 @@
         const titleEl = $('#captain-banner-title');
         const msgEl = $('#captain-banner-msg');
         if (banner && titleEl && msgEl) {
-          titleEl.textContent = `📢 ${notice.title || 'Operations Alert'}`;
+          titleEl.textContent = `${notice.title || 'Operations Alert'}`;
           msgEl.textContent = notice.message || '';
           banner.style.borderColor = notice.severity === 'critical' ? 'rgba(239,68,68,0.55)' : notice.severity === 'warn' ? 'rgba(245,158,11,0.55)' : 'rgba(36,211,181,0.45)';
           banner.style.background = notice.severity === 'critical' ? 'rgba(239,68,68,0.14)' : notice.severity === 'warn' ? 'rgba(245,158,11,0.14)' : 'rgba(36,211,181,0.12)';
           banner.hidden = false;
         }
-        showToast(`📢 ${notice.title}: ${notice.message}`, notice.severity === 'critical');
+        showToast(`${notice.title}: ${notice.message}`, notice.severity === 'critical');
       });
     } catch (e) {}
   }
@@ -300,7 +300,7 @@
     if (!jobs.length) {
       list.innerHTML = `
         <div class="card" style="text-align:center;padding:36px 16px;">
-          <span style="font-size:2rem;display:block;margin-bottom:8px;">✅</span>
+          
           <p class="muted" style="margin:0;">No active dispatches right now. Stand by for mobile cloakroom alerts.</p>
         </div>`;
       return;
@@ -325,27 +325,27 @@
       let actionBtn = '';
       if (job.status === 'booked') {
         actionBtn = `<button type="button" class="btn-action" data-action="advance" data-id="${job.bookingId}" data-next="picked_up">
-          <span>📦 Step 1: Confirm Bags Picked Up &amp; Sealed</span>
+          <span>Step 1: Confirm Bags Picked Up &amp; Sealed</span>
         </button>`;
       } else if (job.status === 'picked_up') {
         actionBtn = `<button type="button" class="btn-action" data-action="advance" data-id="${job.bookingId}" data-next="in_locker">
-          <span>🔒 Step 2: Secured in Locker Compartment ${job.locker || 'B3'}</span>
+          <span>Step 2: Secured in Locker Compartment ${job.locker || 'B3'}</span>
         </button>`;
       } else if (job.status === 'in_locker') {
         actionBtn = `<button type="button" class="btn-action" data-action="advance" data-id="${job.bookingId}" data-next="on_the_way">
-          <span>🚚 Step 3: Out for Delivery / In Transit</span>
+          <span>Step 3: Out for Delivery / In Transit</span>
         </button>`;
       } else if (job.status === 'on_the_way') {
         actionBtn = `<button type="button" class="btn-action" data-action="advance" data-id="${job.bookingId}" data-next="arrived">
-          <span>📍 Step 4: Arrived at Destination Point</span>
+          <span>Step 4: Arrived at Destination Point</span>
         </button>`;
       } else if (job.status === 'arrived') {
         actionBtn = `<button type="button" class="btn-action" style="background:#22c55e;color:#000;" data-action="handover" data-id="${job.bookingId}">
-          <span>🔑 Step 5: Verify 4-Digit Handover OTP</span>
+          <span>Step 5: Verify 4-Digit Handover OTP</span>
         </button>`;
       } else if (isDelivered) {
         actionBtn = `<div style="display:inline-flex;align-items:center;gap:6px;color:#22c55e;font-weight:800;font-size:0.95rem;">
-          <span>✅ Luggage Handover Complete &amp; Released</span>
+          <span>Luggage Handover Complete &amp; Released</span>
         </div>`;
       }
 
@@ -401,7 +401,7 @@
           <!-- LUGGAGE ESSENTIALS BANNER (NO PRICE VISIBLE) -->
           <div class="luggage-essentials-banner">
             <div class="essentials-item">
-              <div class="essentials-icon">📦</div>
+              <div class="essentials-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></div>
               <div>
                 <div class="essentials-title">${job.bags} Bag${job.bags > 1 ? 's' : ''} · ${job.weightKg} kg</div>
                 <div class="essentials-sub">Luggage Payload</div>
@@ -409,7 +409,7 @@
             </div>
 
             <div class="essentials-item">
-              <div class="essentials-icon">🔒</div>
+              <div class="essentials-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
               <div>
                 <div class="essentials-title">Compartment ${job.locker || 'B3'}</div>
                 <div class="essentials-sub">${job.vehicle?.code || 'HM-01'} Fleet Locker</div>
@@ -417,7 +417,7 @@
             </div>
 
             <div class="essentials-item">
-              <div class="essentials-icon">🏷️</div>
+              <div class="essentials-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></div>
               <div>
                 <div class="essentials-title mono" style="font-size:0.95rem;">${job.sealNumber || '#HM-20417'}</div>
                 <div class="essentials-sub">Tamper-Proof E-Seal</div>
@@ -428,13 +428,13 @@
           <!-- HIGH-CONTRAST ROUTE & COIMBATORE NAVIGATION -->
           <div class="route-banner">
             <div class="route-node">
-              <span class="route-badge" style="color:#22c55e;">🟢 PICKUP POINT</span>
+              <span class="route-badge" style="color:#22c55e;">● PICKUP POINT</span>
               <div class="route-node-title">${job.pickup.name}</div>
               <span class="muted small">Scheduled: ${new Date(job.pickupTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
             </div>
 
             <div class="route-node">
-              <span class="route-badge" style="color:#ef4444;">🔴 DROP-OFF POINT</span>
+              <span class="route-badge" style="color:#ef4444;">● DROP-OFF POINT</span>
               <div class="route-node-title">${job.drop.name}</div>
               <span class="muted small">Target Handover Location</span>
             </div>
@@ -442,7 +442,7 @@
             <div style="grid-column: 1 / -1; border-top: 1px dashed var(--line); padding-top: 8px; margin-top: 4px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
               <a href="${gmapsUrl}" target="_blank" rel="noopener" class="nav-btn">
                 <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
-                <span>🗺️ Open Route in Google Maps Navigation</span>
+                <span>Open Route in Google Maps Navigation</span>
               </a>
               <span class="muted small">Coimbatore Corridor Dispatch</span>
             </div>
@@ -458,10 +458,10 @@
             <div style="display:flex;gap:8px;align-items:center;">
               <a href="tel:+91${job.customer.phone}" class="call-btn">
                 <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
-                <span>📞 Call</span>
+                <span>Call</span>
               </a>
               <button type="button" class="btn btn--sm" data-action="wa-customer" data-id="${job.bookingId}" style="background:#22c55e;color:#fff;border-radius:8px;padding:6px 12px;font-weight:700;border:none;cursor:pointer;display:inline-flex;align-items:center;gap:4px;font-size:0.82rem;">
-                <span>📲 WhatsApp Customer</span>
+                <span>WhatsApp Customer</span>
               </button>
             </div>
           </div>` : ''}
@@ -475,7 +475,7 @@
           <!-- ACTIONS BAR -->
           <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:14px;">
             ${actionBtn}
-            ${!isDelivered ? `<button type="button" class="btn-outline" data-action="photo" data-id="${job.bookingId}">📸 Snap / Upload Seal Photo</button>` : ''}
+            ${!isDelivered ? `<button type="button" class="btn-outline" data-action="photo" data-id="${job.bookingId}">Snap / Upload Seal Photo</button>` : ''}
           </div>
 
         </div>

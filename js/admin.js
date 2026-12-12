@@ -159,7 +159,7 @@
           showToast('Failed to authenticate: ' + e.message, true);
         } finally {
           quickDemoBtn.disabled = false;
-          quickDemoBtn.textContent = '⚡ 1-Click Instant Admin Access (Demo)';
+          quickDemoBtn.textContent = '1-Click Instant Admin Access (Demo)';
         }
       });
     }
@@ -183,7 +183,7 @@
       adminSocket.on('connect', () => {
         adminSocket.emit('admin:join', token, (ack) => {
           if (pill && ack && ack.ok) {
-            pill.textContent = '🟢 Live Audit Stream';
+            pill.textContent = '● Live Audit Stream';
             pill.style.background = 'rgba(16,185,129,0.16)';
             pill.style.color = '#34d399';
             pill.style.borderColor = 'rgba(16,185,129,0.35)';
@@ -193,7 +193,7 @@
 
       adminSocket.on('disconnect', () => {
         if (pill) {
-          pill.textContent = '🟠 Stream Reconnecting';
+          pill.textContent = '● Stream Reconnecting';
           pill.style.background = 'rgba(245,158,11,0.16)';
           pill.style.color = '#f59e0b';
           pill.style.borderColor = 'rgba(245,158,11,0.35)';
@@ -222,7 +222,7 @@
         liveAlerts.unshift(alert);
         if (liveAlerts.length > 50) liveAlerts.length = 50;
         renderLiveAlerts();
-        showToast(`🔔 ${alert.title}: ${alert.message}`, alert.severity === 'critical' || alert.severity === 'warn');
+        showToast(`${alert.title}: ${alert.message}`, alert.severity === 'critical' || alert.severity === 'warn');
       });
 
       adminSocket.on('sync:vehicle_location', (loc) => {
@@ -581,7 +581,7 @@
     tbody.innerHTML = bookings.map((b) => {
       const photosCount = (b.photos && b.photos.length) || 0;
       const lockedBadge = b.handoverLocked
-        ? '<span class="badge sev-error" style="margin-top:3px;">🔒 OTP LOCKED</span>'
+        ? '<span class="badge sev-error" style="margin-top:3px;">OTP LOCKED</span>'
         : (b.handoverAttempts ? `<div class="muted small">OTP fails: ${b.handoverAttempts}/5</div>` : '');
 
       return `
@@ -604,7 +604,7 @@
           <td>
             <b>${b.bags || 1} Bag${(b.bags || 1) > 1 ? 's' : ''}</b>
             <div class="muted small">${b.weightKg || 0} kg · ${esc(b.sealNumber || '—')}</div>
-            ${photosCount ? `<div class="muted small" style="color:#34d399;">📸 ${photosCount} seal photo${photosCount > 1 ? 's' : ''}</div>` : ''}
+            ${photosCount ? `<div class="muted small" style="color:#34d399;">${photosCount} seal photo${photosCount > 1 ? 's' : ''}</div>` : ''}
           </td>
           <td>
             <b>${esc(b.vehicle ? b.vehicle.code : 'Unassigned')}</b>
@@ -618,11 +618,11 @@
           </td>
           <td>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <button type="button" class="btn btn--light btn--sm" data-action="view-ticket" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;" title="Full Ticket & Audit Timeline">👁️ Audit</button>
-              <button type="button" class="btn btn--light btn--sm" data-action="override" data-id="${esc(b.bookingId)}" data-status="${esc(b.status)}" style="padding:4px 8px;font-size:0.75rem;" title="Override Booking Status">⚡ Status</button>
+              <button type="button" class="btn btn--light btn--sm" data-action="view-ticket" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;" title="Full Ticket & Audit Timeline">Audit</button>
+              <button type="button" class="btn btn--light btn--sm" data-action="override" data-id="${esc(b.bookingId)}" data-status="${esc(b.status)}" style="padding:4px 8px;font-size:0.75rem;" title="Override Booking Status">Status</button>
               ${b.payment && b.payment.status === 'pending_verification' ? `<button type="button" class="btn btn--primary btn--sm" data-action="verify-upi" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;" title="Confirm bank UTR receipt">✓ Verify UPI</button>` : ''}
               <button type="button" class="btn btn--light btn--sm" data-action="reassign" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;">Reassign</button>
-              <button type="button" class="btn btn--sm" data-action="whatsapp" data-id="${esc(b.bookingId)}" style="background:#22c55e;color:#fff;border-radius:6px;padding:4px 8px;border:none;font-weight:700;font-size:0.75rem;cursor:pointer;" title="Send WhatsApp alert to customer">📲</button>
+              <button type="button" class="btn btn--sm" data-action="whatsapp" data-id="${esc(b.bookingId)}" style="background:#22c55e;color:#fff;border-radius:6px;padding:4px 8px;border:none;font-weight:700;font-size:0.75rem;cursor:pointer;" title="Send WhatsApp alert to customer">WA</button>
             </div>
           </td>
         </tr>
@@ -1093,7 +1093,7 @@
                 <b>Route:</b> ${esc(b.pickup ? b.pickup.name : '—')} ➔ ${esc(b.drop ? b.drop.name : '—')}
               </div>
               <div class="muted small" style="margin-top:2px;">
-                📦 ${b.bags || 1} Bag${(b.bags || 1) > 1 ? 's' : ''} (${b.weightKg || 0} kg) · 🔒 Locker ${esc(b.locker || '—')} (${esc(b.vehicle ? b.vehicle.code : '—')}) · Seal: ${esc(b.sealNumber || '—')}
+                ${b.bags || 1} Bag${(b.bags || 1) > 1 ? 's' : ''} (${b.weightKg || 0} kg) · Locker ${esc(b.locker || '—')} (${esc(b.vehicle ? b.vehicle.code : '—')}) · Seal: ${esc(b.sealNumber || '—')}
               </div>
             </div>
 
@@ -1103,10 +1103,10 @@
                 <div class="muted small" style="color:${b.payment && b.payment.status === 'paid' ? '#22c55e' : '#f59e0b'};">${esc((b.payment && b.payment.status ? b.payment.status : 'pending').toUpperCase())}</div>
               </div>
               <button type="button" class="btn btn--light btn--sm" data-action="view-ticket" data-id="${esc(b.bookingId)}" style="padding:6px 12px;font-size:0.8rem;">
-                👁️ Full Audit
+                Full Audit
               </button>
               <button type="button" class="btn btn--sm" data-action="whatsapp" data-id="${esc(b.bookingId)}" style="background:#22c55e;color:#fff;border-radius:8px;padding:6px 10px;border:none;font-weight:700;font-size:0.8rem;cursor:pointer;">
-                📲
+                
               </button>
             </div>
           </div>
@@ -1121,7 +1121,7 @@
         <div class="cust-card">
           <div class="cust-header">
             <div style="display:flex;align-items:center;gap:12px;">
-              <div style="width:40px;height:40px;border-radius:50%;background:rgba(36,211,181,0.15);display:flex;align-items:center;justify-content:center;font-size:1.2rem;">👤</div>
+              <div style="width:40px;height:40px;border-radius:50%;background:rgba(36,211,181,0.15);display:flex;align-items:center;justify-content:center;font-size:1.2rem;"></div>
               <div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <b style="font-size:1.05rem;">${esc(c.name)}</b>
@@ -1133,12 +1133,12 @@
             </div>
 
             <div class="cust-meta">
-              <span class="cust-badge">📦 ${c.totalBags || 0} Bags</span>
-              <span class="cust-badge">🏷️ ${c.totalBookings || 0} Bookings</span>
-              <span class="cust-badge" style="background:rgba(16,185,129,0.15);color:#22c55e;">💳 ₹${(c.totalSpent || 0).toLocaleString('en-IN')}</span>
-              <span class="cust-badge" style="background:rgba(139,92,246,0.15);color:#a78bfa;border-color:rgba(139,92,246,0.35);">📜 ${c.logCount || 0} Events</span>
+              <span class="cust-badge">${c.totalBags || 0} Bags</span>
+              <span class="cust-badge">${c.totalBookings || 0} Bookings</span>
+              <span class="cust-badge" style="background:rgba(16,185,129,0.15);color:#22c55e;">₹${(c.totalSpent || 0).toLocaleString('en-IN')}</span>
+              <span class="cust-badge" style="background:rgba(139,92,246,0.15);color:#a78bfa;border-color:rgba(139,92,246,0.35);">${c.logCount || 0} Events</span>
               <button type="button" class="btn btn--light btn--sm" data-action="user-logs" data-user-id="${esc(c.id)}" style="padding:6px 12px;font-size:0.8rem;">
-                📜 Full Activity Log
+                Full Activity Log
               </button>
             </div>
           </div>
@@ -1301,9 +1301,9 @@
         </div>
 
         <div style="padding:12px;border-radius:12px;border:1px solid var(--line);margin-bottom:14px;font-size:0.86rem;">
-          <div><span style="color:#22c55e;">🟢</span> <b>Pickup:</b> ${esc(booking.pickup ? booking.pickup.name : '—')} · Scheduled: ${esc(fmtDateTime(booking.pickupTime))}</div>
-          <div style="margin-top:4px;"><span style="color:#ef4444;">🔴</span> <b>Drop-off:</b> ${esc(booking.drop ? booking.drop.name : '—')} · Hold: ${booking.holdHours || 4}h (until ${esc(fmtDateTime(booking.holdUntil))})</div>
-          <div class="muted small" style="margin-top:6px;">Handover OTP Failures: <b>${booking.handoverAttempts || 0}/5</b> ${booking.handoverLocked ? '· 🔒 LOCKED' : ''} · GPS Pings Retained: <b>${pings.length}</b></div>
+          <div><span style="color:#22c55e;">●</span> <b>Pickup:</b> ${esc(booking.pickup ? booking.pickup.name : '—')} · Scheduled: ${esc(fmtDateTime(booking.pickupTime))}</div>
+          <div style="margin-top:4px;"><span style="color:#ef4444;">●</span> <b>Drop-off:</b> ${esc(booking.drop ? booking.drop.name : '—')} · Hold: ${booking.holdHours || 4}h (until ${esc(fmtDateTime(booking.holdUntil))})</div>
+          <div class="muted small" style="margin-top:6px;">Handover OTP Failures: <b>${booking.handoverAttempts || 0}/5</b> ${booking.handoverLocked ? '· LOCKED' : ''} · GPS Pings Retained: <b>${pings.length}</b></div>
         </div>
 
         ${photosHtml}
@@ -1324,12 +1324,12 @@
             <b style="font-size:1.1rem;margin-left:4px;">₹${booking.price ? booking.price.total : '—'}</b>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn--light btn--sm" id="btn-ticket-override" data-id="${esc(booking.bookingId)}" data-status="${esc(booking.status)}">⚡ Override Status</button>
+            <button type="button" class="btn btn--light btn--sm" id="btn-ticket-override" data-id="${esc(booking.bookingId)}" data-status="${esc(booking.status)}">Override Status</button>
             ${(booking.status !== 'delivered' && booking.status !== 'cancelled') ? `
-              <button type="button" class="btn btn--light btn--sm" id="btn-ticket-unlock" data-id="${esc(booking.bookingId)}">🔓 Reset OTP Lock &amp; New OTP</button>
+              <button type="button" class="btn btn--light btn--sm" id="btn-ticket-unlock" data-id="${esc(booking.bookingId)}">Reset OTP Lock &amp; New OTP</button>
             ` : ''}
             <button type="button" class="btn btn--sm" data-action="whatsapp" data-id="${esc(booking.bookingId)}" style="background:#22c55e;color:#fff;border-radius:8px;padding:8px 14px;border:none;font-weight:700;font-size:0.82rem;cursor:pointer;">
-              📲 WhatsApp Voucher
+              WhatsApp Voucher
             </button>
           </div>
         </div>
@@ -1594,7 +1594,7 @@
       const cols = bi.colleges || [];
       if (colEl) {
         colEl.innerHTML = cols.length
-          ? cols.map((c) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);"><span>🎓 ${esc(c.name)} <small class="muted">(${esc(c.code)})</small></span><span class="mono"><b>${c.bookings}</b> · ₹${Number(c.revenue || 0).toLocaleString('en-IN')}</span></div>`).join('')
+          ? cols.map((c) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);"><span>${esc(c.name)} <small class="muted">(${esc(c.code)})</small></span><span class="mono"><b>${c.bookings}</b> · ₹${Number(c.revenue || 0).toLocaleString('en-IN')}</span></div>`).join('')
           : '<p class="muted">No partner college traffic yet.</p>';
       }
     } catch (e) {
@@ -1646,7 +1646,7 @@
         return `
         <tr>
           <td class="mono">${esc(r.bookingId)}<div class="muted small" style="font-size:0.7rem;">${esc(fmtDateTime(r.createdAt))}</div></td>
-          <td><b>${esc(r.reviewerName || 'Verified Traveller')}</b><div class="small muted">${isAnon ? '🕶️ Anonymous Requested' : '👤 Show Profile Name'}</div></td>
+          <td><b>${esc(r.reviewerName || 'Verified Traveller')}</b><div class="small muted">${isAnon ? 'Anonymous Requested' : 'Show Profile Name'}</div></td>
           <td style="max-width:280px;"><b>${'★'.repeat(r.rating || 5)}</b><div class="small muted">${esc(r.comment || 'No written comment')}</div></td>
           <td>${r.photoUrl ? `<a href="${esc(r.photoUrl)}" target="_blank" rel="noopener">View Photo</a>` : '<span class="muted">None</span>'}</td>
           <td><span class="badge">${esc(r.status)}</span></td>
@@ -1741,7 +1741,7 @@
         const offer = c.discountType === 'percent' ? `${c.discountValue}%` : `₹${c.discountValue}`;
         return `
           <tr>
-            <td class="mono"><b>${esc(c.code)}</b>${c.collegeCode ? `<div class="muted small">🎓 ${esc(c.collegeCode)}</div>` : ''}</td>
+            <td class="mono"><b>${esc(c.code)}</b>${c.collegeCode ? `<div class="muted small">${esc(c.collegeCode)}</div>` : ''}</td>
             <td>${esc(offer)}</td>
             <td>${c.usedCount || 0}${c.maxUses ? '/' + c.maxUses : ''}</td>
             <td>${c.active ? '<span class="badge" style="color:#10b981;">Active</span>' : '<span class="badge">Paused</span>'}</td>

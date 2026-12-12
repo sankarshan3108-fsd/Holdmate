@@ -442,16 +442,16 @@
         <span style="font-weight:800;font-size:1.15rem;color:#017869;">Hold<b style="color:#1DB9A0;">Mate</b></span>
       </a>
       <span class="role-badge">CAPTAIN DISPATCH</span>
-      <span id="captain-sync-pill" class="role-badge" style="background:rgba(148,163,184,0.16);color:#94a3b8;border-color:rgba(148,163,184,0.3);">⚪ Sync Standby</span>
+      <span id="captain-sync-pill" class="role-badge" style="background:rgba(148,163,184,0.16);color:#94a3b8;border-color:rgba(148,163,184,0.3);">● Sync Standby</span>
     </div>
 
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
       <!-- Theme Toggle -->
       <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle dark and light mode" title="Switch theme">
-        <span class="toggle-icon">🌙</span>
+        <span class="toggle-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>
       </button>
       <a href="/" class="nav-portal-btn"><span>← Home</span></a>
-      <a href="/dashboard.html" class="nav-portal-btn"><span>👤 Member</span></a>
+      <a href="/dashboard.html" class="nav-portal-btn"><span>Member</span></a>
       <span id="captain-name" class="nav-user-label">Loading...</span>
       <button type="button" class="nav-logout-btn" id="btn-logout">Logout</button>
     </div>
@@ -462,7 +462,7 @@
     <!-- Operations Command Alert Banner -->
     <div id="captain-admin-banner" hidden style="margin-bottom:18px;padding:14px 18px;border-radius:14px;border:1px solid rgba(36,211,181,0.45);background:rgba(36,211,181,0.12);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
       <div>
-        <b id="captain-banner-title" style="display:block;font-size:0.95rem;">📢 Operations Dispatch Alert</b>
+        <b id="captain-banner-title" style="display:block;font-size:0.95rem;">Operations Dispatch Alert</b>
         <span id="captain-banner-msg" class="small"></span>
       </div>
       <button type="button" class="btn btn--light btn--sm" id="btn-dismiss-captain-banner">Dismiss</button>
@@ -471,7 +471,7 @@
     <!-- Auth Card (shown if logged out) -->
     <div class="card" id="auth-card" style="max-width:480px;margin:40px auto;" hidden>
       <div style="text-align:center;margin-bottom:20px;">
-        <span style="font-size:2.2rem;display:block;margin-bottom:8px;">👨‍✈️</span>
+        <span style="display:inline-flex;justify-content:center;margin-bottom:8px;color:var(--heading-color);"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
         <h1 class="h3" style="margin-bottom:6px;">Captain Verification</h1>
         <p class="muted small" style="margin:0;">Log in to access assigned mobile cloakroom lockers, luggage handovers, and live GPS route telemetry.</p>
       </div>
@@ -479,10 +479,10 @@
       <!-- Quick 1-Click Captain Login for Demo -->
       <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px;">
         <button type="button" class="btn btn--primary btn--block" id="btn-quick-cap-1" style="padding:12px;">
-          <span>⚡ 1-Click Login: Capt. R. Kumar (Van HM-01)</span>
+          <span>1-Click Login: Capt. R. Kumar (Van HM-01)</span>
         </button>
         <button type="button" class="btn btn--light btn--block" id="btn-quick-cap-2" style="padding:12px;">
-          <span>⚡ 1-Click Login: Capt. S. Priya (Auto HM-A2)</span>
+          <span>1-Click Login: Capt. S. Priya (Auto HM-A2)</span>
         </button>
       </div>
 
@@ -520,7 +520,7 @@
     <!-- Active Captain & Escalation Bar -->
     <div class="escalation-bar" id="captain-escalation-bar" hidden>
       <div style="display:flex;align-items:center;gap:12px;">
-        <span style="font-size:1.5rem;">👨‍✈️</span>
+        <span style="display:inline-flex;color:var(--heading-color);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
         <div>
           <div style="font-weight:800;font-size:0.95rem;">
             <span id="bar-driver-name">Captain R. Kumar</span> · <span id="bar-driver-phone" class="mono">+91 9000000002</span>
@@ -531,7 +531,7 @@
 
       <a href="tel:+919361985853" class="btn-hq-escalate">
         <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
-        <span>🚨 Call Customer Care / HQ (+91 93619 85853)</span>
+        <span>Call Customer Care / HQ (+91 93619 85853)</span>
       </a>
     </div>
 
@@ -548,7 +548,7 @@
         </p>
       </div>
       <div>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-toggle-gps"><span>📡 Start Live GPS Broadcast</span></button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-toggle-gps"><span>Start Live GPS Broadcast</span></button>
       </div>
     </div>
 
@@ -570,7 +570,7 @@
   <!-- Handover OTP Modal -->
   <div class="c-modal" id="modal-handover" hidden>
     <div class="c-modal-panel">
-      <span style="font-size:2.4rem;display:block;margin-bottom:8px;">🔑</span>
+      <span style="display:inline-flex;justify-content:center;margin-bottom:8px;color:var(--heading-color);"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg></span>
       <h3 class="h3" style="margin-bottom:6px;">Step 5: Verify Handover OTP or QR</h3>
       <p class="muted small">Enter the customer's 4-digit handover OTP or paste/scan their QR Pass payload (<code>HOLDMATE|...</code>).</p>
       <input type="text" maxlength="64" placeholder="0000 or HOLDMATE|..." id="handover-otp-input" class="otp-input" style="font-size:1.2rem;letter-spacing:0.12em;" />
@@ -585,7 +585,7 @@
   <!-- Photo Modal -->
   <div class="c-modal" id="modal-photo" hidden>
     <div class="c-modal-panel">
-      <span style="font-size:2.4rem;display:block;margin-bottom:8px;">📸</span>
+      <span style="display:inline-flex;justify-content:center;margin-bottom:8px;color:var(--heading-color);"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
       <h3 class="h3" style="margin-bottom:6px;">Snap / Upload Luggage Seal Photo</h3>
       <p class="muted small">Take a clear photo of the tamper-proof E-Tag seal secured on the luggage before placing in locker.</p>
       <div style="margin:20px 0;">

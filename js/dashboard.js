@@ -56,7 +56,7 @@
         dashSocket.on('connect', () => {
           dashSocket.emit('portal:join', token, (ack) => {
             if (pill && ack && ack.ok) {
-              pill.textContent = '🟢 Live Synced';
+              pill.textContent = '● Live Synced';
               pill.style.background = 'rgba(16,185,129,0.16)';
               pill.style.color = '#34d399';
               pill.style.borderColor = 'rgba(16,185,129,0.35)';
@@ -66,7 +66,7 @@
 
         dashSocket.on('disconnect', () => {
           if (pill) {
-            pill.textContent = '🟠 Reconnecting';
+            pill.textContent = '● Reconnecting';
             pill.style.background = 'rgba(245,158,11,0.16)';
             pill.style.color = '#f59e0b';
           }
@@ -123,7 +123,7 @@
           const titleEl = document.getElementById('dash-banner-title');
           const msgEl = document.getElementById('dash-banner-msg');
           if (banner && titleEl && msgEl) {
-            titleEl.textContent = `📢 ${notice.title || 'Operations Notice'}`;
+            titleEl.textContent = `${notice.title || 'Operations Notice'}`;
             msgEl.textContent = notice.message || '';
             banner.style.borderColor = notice.severity === 'critical' ? 'rgba(239,68,68,0.55)' : notice.severity === 'warn' ? 'rgba(245,158,11,0.55)' : 'rgba(36,211,181,0.45)';
             banner.style.background = notice.severity === 'critical' ? 'rgba(239,68,68,0.14)' : notice.severity === 'warn' ? 'rgba(245,158,11,0.14)' : 'rgba(36,211,181,0.12)';
@@ -559,7 +559,7 @@
       const tPrice = document.getElementById('res-total-price');
       if (tPrice) tPrice.textContent = `₹${quote.price.total}`;
       const btnText = document.getElementById('rzp-btn-text');
-      if (btnText) btnText.textContent = `💳 Pay ₹${quote.price.total} with Razorpay`;
+      if (btnText) btnText.textContent = `Pay ₹${quote.price.total} with Razorpay`;
       const payBtn = document.getElementById('btn-submit-razorpay');
       if (payBtn) payBtn.disabled = false;
 
@@ -617,8 +617,8 @@
         const btnText = document.getElementById('rzp-btn-text');
         if (btnText && currentReserveQuote) {
           btnText.textContent = tab === 'upi_direct'
-            ? `⚡ Confirm Direct UPI ₹${currentReserveQuote.price.total} (0% Fee)`
-            : `💳 Pay ₹${currentReserveQuote.price.total} with Razorpay`;
+            ? `Confirm Direct UPI ₹${currentReserveQuote.price.total} (0% Fee)`
+            : `Pay ₹${currentReserveQuote.price.total} with Razorpay`;
         }
       });
     });
@@ -657,7 +657,7 @@
 
         btnSubmitRazorpay.disabled = true;
         const btnText = document.getElementById('rzp-btn-text');
-        if (btnText) btnText.textContent = '⏳ Creating Reservation & Locker...';
+        if (btnText) btnText.textContent = 'Creating Reservation & Locker...';
 
         try {
           // 1. Create booking in MongoDB
@@ -695,7 +695,7 @@
           const whatsappUrl = bookingRes.whatsappUrl;
 
           const useUpiDirect = selectedPaymentMethod === 'upi_direct';
-          if (btnText) btnText.textContent = useUpiDirect ? '⚡ Generating 0% Direct UPI QR...' : '⚡ Connecting to Razorpay Gateway...';
+          if (btnText) btnText.textContent = useUpiDirect ? 'Generating 0% Direct UPI QR...' : 'Connecting to Razorpay Gateway...';
 
           // 2. Create Order (Razorpay or Direct Merchant UPI)
           const orderData = await HM.api('/payments/create-order', {
@@ -732,7 +732,7 @@
                 modal: {
                   ondismiss: function () {
                     btnSubmitRazorpay.disabled = false;
-                    if (btnText) btnText.textContent = `💳 Pay ₹${currentReserveQuote.price.total} with Razorpay`;
+                    if (btnText) btnText.textContent = `Pay ₹${currentReserveQuote.price.total} with Razorpay`;
                     HM.toast('Payment cancelled.', 'err');
                     if (HM.track) {
                       HM.track('client.payment_dismissed', {
@@ -756,7 +756,7 @@
           console.error('Reservation error:', err);
           HM.toast(err.message || 'Could not complete reservation.', 'err');
           btnSubmitRazorpay.disabled = false;
-          if (btnText) btnText.textContent = `💳 Pay ₹${currentReserveQuote.price.total} with Razorpay`;
+          if (btnText) btnText.textContent = `Pay ₹${currentReserveQuote.price.total} with Razorpay`;
         }
       });
     }
@@ -866,7 +866,7 @@
           if (statPay) {
             const pSt = active.payment && active.payment.status;
             if (active.status === 'cancelled') {
-              statPay.textContent = pSt === 'refunded' ? '↩ Refunded' : pSt === 'refund_pending' ? '⏳ Refund Pending' : 'Cancelled';
+              statPay.textContent = pSt === 'refunded' ? '↩ Refunded' : pSt === 'refund_pending' ? 'Refund Pending' : 'Cancelled';
               statPay.style.color = '#94a3b8';
             } else if (pSt === 'paid') {
               statPay.textContent = '✔ Paid';
@@ -881,7 +881,7 @@
         if (bookings.length === 0) {
           container.innerHTML = `
             <div style="text-align:center;padding:50px 0;">
-              <div style="font-size:3rem;margin-bottom:12px;">🧳</div>
+              
               <h3 class="h4" style="margin-bottom:6px;">No Active Luggage Bookings</h3>
               <p class="muted small" style="margin-bottom:20px;">Reserve a mobile locker on wheels and travel light in Coimbatore.</p>
               <button type="button" class="btn btn--primary btn-book-locker" id="btn-book-first-locker" data-action="book-new">+ Book Your First Locker</button>
@@ -913,9 +913,9 @@
 
       const badgeMap = {
         paid: { cls: 'paid', text: '✔ PAID' },
-        pending_verification: { cls: 'pending', text: '⏳ UTR VERIFYING' },
+        pending_verification: { cls: 'pending', text: 'UTR VERIFYING' },
         refunded: { cls: 'pending', text: '↩ REFUNDED' },
-        refund_pending: { cls: 'pending', text: '⏳ REFUND PENDING' },
+        refund_pending: { cls: 'pending', text: 'REFUND PENDING' },
         failed: { cls: 'pending', text: '✖ PAYMENT FAILED' },
         pending: { cls: 'pending', text: isCancelled ? 'CANCELLED' : 'PENDING PAYMENT' },
       };
@@ -1030,7 +1030,7 @@
                 </button>
               ` : payStatus === 'pending_verification' ? `
                 <div style="color:#f59e0b;font-weight:700;display:flex;align-items:center;gap:6px;font-size:0.88rem;">
-                  <span>⏳ UPI UTR Submitted (${escHtml(b.payment?.ref || '')}) · Verifying</span>
+                  <span>UPI UTR Submitted (${escHtml(b.payment?.ref || '')}) · Verifying</span>
                 </div>
               ` : isPaid ? `
                 <div style="color:var(--accent-green);font-weight:700;display:flex;align-items:center;gap:6px;font-size:0.9rem;">
@@ -1043,22 +1043,22 @@
                   <span>Live GPS Radar</span>
                 </button>
                 <button type="button" class="btn btn--light btn--sm" data-qr-booking="${escHtml(b.bookingId)}">
-                  <span>📱 Handover QR</span>
+                  <span>Handover QR</span>
                 </button>
                 <button type="button" class="btn btn--sm" data-whatsapp-booking="${escHtml(b.bookingId)}" data-whatsapp-url="${escHtml(b.whatsappUrl || '')}" style="background:#22c55e;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding:8px 14px;border:none;cursor:pointer;">
-                  <span>📲 WhatsApp</span>
+                  <span>WhatsApp</span>
                 </button>
               ` : ''}
               ${isPaid ? `
-                <button type="button" class="btn btn--light btn--sm" data-receipt-booking="${escHtml(b.bookingId)}">📄 Receipt</button>
+                <button type="button" class="btn btn--light btn--sm" data-receipt-booking="${escHtml(b.bookingId)}">Receipt</button>
               ` : ''}
               ${b.canCancel && status === 'booked' ? `
-                <button type="button" class="btn btn--light btn--sm" data-modify-booking="${escHtml(b.bookingId)}">✏️ Modify</button>
+                <button type="button" class="btn btn--light btn--sm" data-modify-booking="${escHtml(b.bookingId)}">Modify</button>
               ` : ''}
               ${status === 'delivered' ? (
                 reviewedBookingIds.has(b.bookingId)
                   ? '<span class="muted small" style="display:inline-flex;align-items:center;padding:6px 10px;">✔ Review Submitted</span>'
-                  : `<button type="button" class="btn btn--light btn--sm" data-review-booking="${escHtml(b.bookingId)}">⭐ Rate &amp; Review</button>`
+                  : `<button type="button" class="btn btn--light btn--sm" data-review-booking="${escHtml(b.bookingId)}">Rate &amp; Review</button>`
               ) : ''}
               <button type="button" class="btn btn--light btn--sm" data-rebook-booking="${escHtml(b.bookingId)}">↻ Rebook</button>
             </div>
@@ -1259,7 +1259,7 @@
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
                   <div>
                     <b style="font-size:1.15rem;color:var(--accent-cyan);font-family:'JetBrains Mono', monospace;">Booking ${escHtml(b.bookingId)}</b>
-                    <span style="margin-left:10px;font-size:0.8rem;background:rgba(34,197,94,0.2);color:#4ade80;border:1px solid rgba(34,197,94,0.4);padding:3px 10px;border-radius:999px;">🏷️ E-TAG ${escHtml(b.sealNumber || 'ACTIVE')}</span>
+                    <span style="margin-left:10px;font-size:0.8rem;background:rgba(34,197,94,0.2);color:#4ade80;border:1px solid rgba(34,197,94,0.4);padding:3px 10px;border-radius:999px;">E-TAG ${escHtml(b.sealNumber || 'ACTIVE')}</span>
                   </div>
                   <span class="pay-badge paid">${escHtml((b.status || 'active').replace(/_/g, ' ').toUpperCase())}</span>
                 </div>
@@ -1270,7 +1270,7 @@
                   <div><span class="muted small">Route:</span> <b>${escHtml(b.pickup?.name || '')} → ${escHtml(b.drop?.name || '')}</b></div>
                 </div>
                 <button type="button" class="btn btn--sm" data-whatsapp-booking="${escHtml(b.bookingId)}" style="background:#22c55e;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:10px 18px;border:none;cursor:pointer;">
-                  <span>📲 Send Live Coordinates &amp; Status to WhatsApp</span>
+                  <span>Send Live Coordinates &amp; Status to WhatsApp</span>
                 </button>
               </div>`;
           }
@@ -1339,7 +1339,7 @@
       if (!b) return;
       const curTime = b.pickupTime ? localISO(new Date(b.pickupTime)) : localISO(new Date(Date.now() + 7200000));
       const modal = makeDashOverlay('hm-modify-modal', `
-        <h3 style="margin:0 0 6px;">✏️ Modify Reservation ${escHtml(id)}</h3>
+        <h3 style="margin:0 0 6px;">Modify Reservation ${escHtml(id)}</h3>
         <p class="muted small" style="margin:0 0 14px;">Available before pickup (&gt;60 min notice). Lockers are re-checked automatically.</p>
         <div class="field" style="margin-bottom:10px;"><label>New Pickup Date &amp; Time</label><input id="mod-time" type="datetime-local" value="${escHtml(curTime)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
         <div class="field" style="margin-bottom:10px;"><label>Hold Duration (hours)</label><input id="mod-hours" type="number" min="1" max="48" value="${Number(b.holdHours || 4)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
@@ -1372,7 +1372,7 @@
     function openReviewModal(id, autoTriggered = false) {
       let uploadedPhotoUrl = null;
       const modal = makeDashOverlay('hm-review-modal', `
-        <h3 style="margin:0 0 6px;">${autoTriggered ? `🎉 Luggage Handed Over (${escHtml(id)})!` : `⭐ Rate Booking ${escHtml(id)}`}</h3>
+        <h3 style="margin:0 0 6px;">${autoTriggered ? `Luggage Handed Over (${escHtml(id)})!` : `Rate Booking ${escHtml(id)}`}</h3>
         <p class="muted small" style="margin:0 0 14px;">${autoTriggered ? 'Got your bags back safely? Share a quick review for other Coimbatore travelers (completely optional).' : 'Verified reviews help other travelers in Coimbatore.'}</p>
         <div class="field" style="margin-bottom:10px;"><label>Rating (1 to 5 Stars)</label>
           <select id="rev-rating" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;">
@@ -1458,7 +1458,7 @@
         if (!r) return;
         const modal = makeDashOverlay('hm-receipt-modal', `
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <h3 style="margin:0;">📄 Digital Payment Receipt</h3>
+            <h3 style="margin:0;">Digital Payment Receipt</h3>
             <span class="mono small" style="color:var(--brand-neon);">${escHtml(r.receiptNumber)}</span>
           </div>
           <div style="padding:12px;border-radius:12px;border:1px solid var(--border-card);background:var(--bg-surface-elevated);font-size:0.86rem;line-height:1.7;">
@@ -1483,7 +1483,7 @@
     if (groupBtn) {
       groupBtn.addEventListener('click', () => {
         const modal = makeDashOverlay('hm-group-modal', `
-          <h3 style="margin:0 0 6px;">👥 Create Group Booking (Up to 15% Off)</h3>
+          <h3 style="margin:0 0 6px;">Create Group Booking (Up to 15% Off)</h3>
           <p class="muted small" style="margin:0 0 14px;">Book multiple bags/lockers under one Group ID while keeping member contact info private.</p>
           <div class="field" style="margin-bottom:8px;"><label>Pickup Hotspot</label><input id="grp-pickup" value="Coimbatore Junction" style="width:100%;padding:8px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
           <div class="field" style="margin-bottom:8px;"><label>Drop Destination</label><input id="grp-drop" value="Coimbatore Airport" style="width:100%;padding:8px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
@@ -1566,7 +1566,7 @@
           if (recentBar && Array.isArray(ins.savedLocations) && ins.savedLocations.length) {
             recentBar.hidden = false;
             recentBar.innerHTML = `<span class="muted small" style="align-self:center;">Recently used:</span>` +
-              ins.savedLocations.slice(0, 4).map((loc) => `<button type="button" class="chip" data-quick-loc="${escHtml(loc.name)}">🕒 ${escHtml(loc.name)}</button>`).join('');
+              ins.savedLocations.slice(0, 4).map((loc) => `<button type="button" class="chip" data-quick-loc="${escHtml(loc.name)}">${escHtml(loc.name)}</button>`).join('');
           }
         }
         const colSel = document.getElementById('q-college');
@@ -1574,7 +1574,7 @@
           colRes.colleges.forEach((c) => {
             const opt = document.createElement('option');
             opt.value = c.code;
-            opt.textContent = `🎓 ${c.shortName || c.code} (${c.defaultCouponCode || 'Promo'})`;
+            opt.textContent = `${c.shortName || c.code} (${c.defaultCouponCode || 'Promo'})`;
             opt.dataset.pickup = (c.pickupSpots && c.pickupSpots[0] && c.pickupSpots[0].name) || c.name;
             opt.dataset.coupon = c.defaultCouponCode || '';
             colSel.appendChild(opt);
