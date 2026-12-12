@@ -9,16 +9,26 @@ mongoose.set('strictQuery', true);
 mongoose.set('bufferCommands', false); // Never freeze/buffer queries for 10s when DB is offline
 
 const PUBLIC_DNS = ['8.8.8.8', '1.1.1.1'];
+let usedPublicDns = false;
 
 /** Retry SRV lookup via public DNS when local router/Windows DNS blocks querySrv. */
 async function connectWithDnsFallback() {
-  const opts = { serverSelectionTimeoutMS: 8000 };
+  const opts = {
+    serverSelectionTimeoutMS: 5000,
+    connectTimeoutMS: 5000,
+    socketTimeoutMS: 20000,
+    maxPoolSize: 20,
+    minPoolSize: 2,
+    maxIdleTimeMS: 60000,
+    family: 4
+  };
   try {
     return await mongoose.connect(env.MONGODB_URI, opts);
   } catch (err) {
-    if (!/querySrv (ECONNREFUSED|ETIMEOUT|ESERVFAIL)/.test(err.message)) throw err;
+    if (usedPublicDns || !/querySrv (ECONNREFUSED|ETIMEOUT|ESERVFAIL)/.test(err.message)) throw err;
     console.warn(`[db] SRV lookup failed (${err.message}) — retrying once with ${PUBLIC_DNS.join(', ')}`);
     dns.setServers(PUBLIC_DNS);
+    usedPublicDns = true;
     return mongoose.connect(env.MONGODB_URI, opts);
   }
 }

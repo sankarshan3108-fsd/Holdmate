@@ -52,7 +52,7 @@ const bookingSchema = new Schema(
     contactEmail: { type: String, trim: true, lowercase: true, maxlength: 160, default: null },
     vehicle: { type: Schema.Types.ObjectId, ref: 'Vehicle', index: true },
     locker: { type: Schema.Types.ObjectId, ref: 'Locker' },
-    sealNumber: { type: String },
+    sealNumber: { type: String, index: true },
     photos: [{ type: String, maxlength: 500 }],
     otpHash: { type: String, required: true, select: false },
     handoverAttempts: { type: Number, default: 0, select: false },
@@ -92,6 +92,12 @@ bookingSchema.pre('validate', function syncHoldUntil(next) {
   }
   next();
 });
+
+bookingSchema.index({ createdAt: -1 });
+bookingSchema.index({ user: 1, createdAt: -1 });
+bookingSchema.index({ status: 1, createdAt: -1 });
+bookingSchema.index({ vehicle: 1, status: 1, pickupTime: 1, holdUntil: 1 });
+bookingSchema.index({ status: 1, collegeCode: 1 });
 
 bookingSchema.statics.STATUSES = STATUSES;
 bookingSchema.statics.ACTIVE_STATUSES = ACTIVE_STATUSES;

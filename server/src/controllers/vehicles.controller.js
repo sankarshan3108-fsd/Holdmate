@@ -32,8 +32,10 @@ exports.list = async (req, res) => {
       ]
     });
   }
-  const vehicles = await Vehicle.find().sort({ code: 1 }).lean();
-  const counts = await Locker.aggregate([{ $group: { _id: { vehicle: '$vehicle', status: '$status' }, n: { $sum: 1 } } }]);
+  const [vehicles, counts] = await Promise.all([
+    Vehicle.find().sort({ code: 1 }).lean(),
+    Locker.aggregate([{ $group: { _id: { vehicle: '$vehicle', status: '$status' }, n: { $sum: 1 } } }])
+  ]);
   const lockerStats = {};
   counts.forEach((c) => {
     const k = String(c._id.vehicle);

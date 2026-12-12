@@ -1,24 +1,23 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" class="theme-dark">
+<html lang="en" data-theme="light" class="theme-light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>HoldMate — Lock Smart, Travel Light</title>
   <meta name="description" content="HoldMate is India's first smart mobile cloakroom. We pick up your bags, keep them sealed in a smart locker on wheels and deliver them anywhere within 15 km of Coimbatore Junction." />
-  <meta name="theme-color" content="#12A58C" />
+  <meta name="theme-color" content="#0A6B5B" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 44'%3E%3Cpath d='M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z' fill='%230E826F'/%3E%3Cpath d='M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z' fill='%2316B599'/%3E%3C/svg%3E" />
 
-  <!-- Fonts: preconnect + display=swap so text is visible immediately -->
+  <!-- Fonts: async non-blocking load so first paint is instant -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <link rel="preload" as="style" data-async-style href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" /></noscript>
   <!-- Leaflet tiles host (map itself is lazy-loaded by js/gps.js) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
 
   <script src="js/theme.js?v=20261206"></script>
   <link rel="stylesheet" href="css/style.css?v=20261206" />
-  <!-- Razorpay Checkout -->
-  <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
   <!-- SEO & Local Schema -->
   <link rel="canonical" href="https://holdmate.in/" />
   <meta property="og:title" content="HoldMate — Lock Smart, Travel Light" />
@@ -55,7 +54,7 @@
   }
   </script>
 </head>
-<body class="is-loading theme-dark" data-theme="dark">
+<body class="is-loading theme-light" data-theme="light">
 
 <!-- =========================================================
      SVG ICON SPRITE (inline, no image files)
@@ -159,7 +158,7 @@
         <svg class="ic"><use href="#i-user"/></svg><span class="nav-account__dot" aria-hidden="true"></span>
       </button>
       <!-- Dark & White Mode Toggle -->
-      <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle dark and white mode" title="Switch theme">
+      <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Switch to Dark Mode" title="Switch to Dark Mode">
         <span class="toggle-icon">🌙</span>
       </button>
       <a href="#gps" class="btn btn--ghost btn--sm" data-track-link>
@@ -202,13 +201,13 @@
 
   <div class="container hero__inner">
     <div class="hero__copy">
-      <p class="eyebrow eyebrow--light"><span class="pulse-dot"></span>Now piloting in Coimbatore</p>
+      <p class="eyebrow eyebrow--light"><span class="pulse-dot"></span>Now piloting in Coimbatore · Hub 1 Gandhipuram &amp; 5 city lines</p>
       <h1 class="hero__title" aria-label="Lock Smart, Travel Light.">
         <span class="hero__line" data-letters>Lock Smart,</span>
         <span class="hero__line hero__line--grad" data-letters>Travel Light.</span>
       </h1>
-      <p class="hero__brandline">Whenever you want, wherever you need, we will be there as your HoldMate.</p>
-      <p class="hero__lead">India's first smart mobile cloakroom — we pick up your bags, keep them in a smart locker on wheels and deliver them anywhere within 15 km of Coimbatore.</p>
+      <p class="hero__brandline">One hand-over. A hands-free city. Every bag sealed, wrapped and weighed on record.</p>
+      <p class="hero__lead">India's first smart mobile cloakroom — we collect bags from hotels, hostels, campuses, or your doorstep, hold them sealed at city hubs or inside smart vehicles, and hand them back on time within 15 km.</p>
 
             <!-- Clean Hero Action Buttons (Moved pre-signup forms inside Dashboard) -->
       <div class="hero__cta-wrap">
@@ -271,10 +270,10 @@
 <div class="marquee" aria-label="HoldMate features">
   <div class="marquee__track">
     <ul class="marquee__list">
-      <li>Pickup &amp; delivery</li><li>Store &amp; hold</li><li>Live GPS tracking</li><li>OTP handover</li><li>Within 15 km</li><li>Express pickups</li><li>Events &amp; weddings</li><li>UPI accepted</li>
+      <li>5 Coimbatore loops · 21 stops</li><li>Strip seal + full wrap</li><li>Digital weight check</li><li>OTP &amp; QR handover</li><li>Campus leaving-day runs</li><li>₹99 student pilot tier</li><li>Timed hub holds</li><li>UPI accepted</li>
     </ul>
     <ul class="marquee__list" aria-hidden="true">
-      <li>Pickup &amp; delivery</li><li>Store &amp; hold</li><li>Live GPS tracking</li><li>OTP handover</li><li>Within 15 km</li><li>Express pickups</li><li>Events &amp; weddings</li><li>UPI accepted</li>
+      <li>5 Coimbatore loops · 21 stops</li><li>Strip seal + full wrap</li><li>Digital weight check</li><li>OTP &amp; QR handover</li><li>Campus leaving-day runs</li><li>₹99 student pilot tier</li><li>Timed hub holds</li><li>UPI accepted</li>
     </ul>
   </div>
 </div>
@@ -339,10 +338,10 @@
             </g>
           </svg>
           <ol class="route-steps" id="route-steps">
-            <li class="route-step"><span class="route-step__n">01</span><h3>Pick up</h3><p>A verified captain collects your bags at your door, hotel or station.</p></li>
-            <li class="route-step"><span class="route-step__n">02</span><h3>Lock</h3><p>Each bag is weighed, sealed with a numbered tag, photographed and locked.</p></li>
-            <li class="route-step"><span class="route-step__n">03</span><h3>Move</h3><p>Your locker travels with the van. Follow it live on the map.</p></li>
-            <li class="route-step"><span class="route-step__n">04</span><h3>Deliver</h3><p>We hand your bags back only after your OTP or QR code matches.</p></li>
+            <li class="route-step"><span class="route-step__n">01</span><h3>Pick up</h3><p>Crew meets you at Hub 1 (Gandhipuram), campus standee, hotel, or doorstep.</p></li>
+            <li class="route-step"><span class="route-step__n">02</span><h3>Seal, wrap &amp; weigh</h3><p>Numbered strip seal, full weatherproof cling-wrap, digital scale weight &amp; photo log.</p></li>
+            <li class="route-step"><span class="route-step__n">03</span><h3>Hold &amp; move</h3><p>Tagged and racked at a city hub or locked inside our bike/auto/van fleet.</p></li>
+            <li class="route-step"><span class="route-step__n">04</span><h3>Hand back</h3><p>Inspect your intact seal and share your 4-digit OTP or QR code right at delivery.</p></li>
           </ol>
         </div>
       </div>
@@ -519,8 +518,8 @@
     </div>
 
     <div class="dash-card" style="max-width:860px;margin:0 auto;text-align:center;padding:48px 32px;" data-reveal>
-      <div style="display:inline-flex;align-items:center;gap:10px;padding:8px 18px;border-radius:999px;background:rgba(16,185,129,0.15);color:var(--accent-green,#10b981);font-weight:800;font-size:0.85rem;margin-bottom:24px;">
-        <span class="pulse-dot"></span>SATELLITE SYNC ACTIVE · 3 PATROL VEHICLES ONLINE
+      <div style="display:inline-flex;align-items:center;gap:10px;padding:8px 18px;border-radius:999px;background:rgba(16,185,129,0.15);color:var(--accent-green,#0A6B5B);font-weight:800;font-size:0.85rem;margin-bottom:24px;">
+        <span class="pulse-dot"></span>COIMBATORE ZONE ACTIVE · 5 CITY BIKE LINES · 21 STOPS
       </div>
       <h3 class="h3" style="margin-bottom:14px;">Interactive Live GPS Radar &amp; Booking Tracker</h3>
       <p class="muted" style="max-width:56ch;margin:0 auto 24px;font-size:1.05rem;">
@@ -612,11 +611,11 @@
     <div class="bento">
       <article class="bento__item b-wide" data-reveal>
         <div class="viz viz-seal" aria-hidden="true"><span class="viz-bag"><svg class="ic"><use href="#i-bag"/></svg></span><span class="viz-tag">#HM-20417</span><span class="viz-flash"></span></div>
-        <h3>Sealed &amp; photo-tagged</h3><p>Every bag is weighed, sealed with a numbered tag and photographed at pickup.</p>
+        <h3>Sealed, wrapped &amp; weighed</h3><p>Three checks on every bag: numbered strip seal on the zips, full protective wrap, and digital weight recorded on your receipt.</p>
       </article>
       <article class="bento__item b-tall b-dark" data-reveal>
         <div class="viz viz-gps" aria-hidden="true"><i></i><i></i><i></i><span class="viz-gps__dot"></span></div>
-        <h3>Live GPS tracking</h3><p>Watch the vehicle carrying your locker on the map, live.</p>
+        <h3>Hub + mobile hybrid fleet</h3><p>Gandhipuram hub &amp; 5 bike lines cover 21 stops, with goods autos &amp; vans ready for heavy 28-inch+ suitcases.</p>
       </article>
       <article class="bento__item" data-reveal>
         <div class="viz viz-otp" aria-hidden="true"><span>4</span><span>8</span><span>2</span><span>1</span></div>
@@ -678,34 +677,37 @@
   <div class="container">
     <div class="about">
       <div class="about__copy">
-        <p class="eyebrow" data-reveal>About</p>
-        <h2 class="h2" data-split>A cloakroom that comes to you.</h2>
-        <p class="lead" data-reveal>HoldMate is a smart mobile cloakroom from Coimbatore. We pick up luggage, keep it sealed in a smart locker inside a moving vehicle, and hand it back wherever you will be next, at the time you choose.</p>
+        <p class="eyebrow" data-reveal>About HoldMate</p>
+        <h2 class="h2" data-split>One hand-over. A hands-free city.</h2>
+        <p class="lead" data-reveal>Between check-out and your train, bus, or flight, luggage shouldn't steal your day. HoldMate is Coimbatore's smart mobile cloakroom — collecting bags at your hostel, hotel, or campus, securing them with a numbered strip seal, full wrap, and digital photo record, and handing them back on time wherever you head next.</p>
       </div>
       <div class="pvm">
-        <article class="pvm__card" data-reveal data-tilt><div class="tilt-glow" aria-hidden="true"></div><span class="pvm__k">Purpose</span><p>To give people the freedom to travel without the burden of carrying luggage.</p></article>
-        <article class="pvm__card" data-reveal data-tilt><div class="tilt-glow" aria-hidden="true"></div><span class="pvm__k">Vision</span><p>To become India's most trusted travel convenience platform — making journeys lighter, safer and more connected.</p></article>
-        <article class="pvm__card" data-reveal data-tilt><div class="tilt-glow" aria-hidden="true"></div><span class="pvm__k">Mission</span><p>To build a smart network of secure luggage storage, pickup and travel convenience services, available whenever and wherever people travel.</p></article>
+        <article class="pvm__card" data-reveal data-tilt><div class="tilt-glow" aria-hidden="true"></div><span class="pvm__k">Purpose</span><p>To eliminate dead luggage hours so students, tourists, families, and visitors explore hands-free between check-out and departure.</p></article>
+        <article class="pvm__card" data-reveal data-tilt><div class="tilt-glow" aria-hidden="true"></div><span class="pvm__k">Vision</span><p>To grow from one Coimbatore hub into India's asset-light network of verified partner hold points and mobile lockers under one trusted standard.</p></article>
+        <article class="pvm__card" data-reveal data-tilt><div class="tilt-glow" aria-hidden="true"></div><span class="pvm__k">Mission</span><p>Every bag strip-sealed, wrapped, weighed, and logged on record — carried across bikes, autos, and vans and delivered before your booked time.</p></article>
       </div>
     </div>
     <figure class="founder" data-reveal>
       <span class="founder__mark" aria-hidden="true">“</span>
       <blockquote>Whenever you want, wherever you need — we will be there as your HoldMate.</blockquote>
-      <figcaption><span class="founder__avatar" aria-hidden="true">TA</span><span><b>T Asmar Nihash</b><small>Founder, HoldMate</small></span></figcaption>
+      <figcaption><span class="founder__avatar" aria-hidden="true">TA</span><span><b>T Asmar Nihash</b><small>Founder, HoldMate · MBA (IEV) KCT · B.Tech Karunya</small></span></figcaption>
     </figure>
   </div>
 </section>
 
 <!-- =========================================================
-     13. STATS
+     13. STATS & PILOT TRACTION
      ========================================================= -->
 <section class="section section--dark stats-sec" id="stats">
   <div class="container">
     <div class="stats">
-      <div class="stat" data-reveal><b><span data-count="20">0</span></b><span>lockers per van</span></div>
-      <div class="stat" data-reveal><b><span data-count="15">0</span><small>km</small></b><span>delivery radius</span></div>
-      <div class="stat" data-reveal><b><span data-count="4">0</span></b><span>vehicle types</span></div>
+      <div class="stat" data-reveal><b><span data-count="5">0</span></b><span>Coimbatore bike lines</span></div>
+      <div class="stat" data-reveal><b><span data-count="21">0</span></b><span>high-footfall stops (127 km)</span></div>
+      <div class="stat" data-reveal><b><span data-count="15">0</span><small>km</small></b><span>zone coverage radius</span></div>
     </div>
+    <p class="muted small" style="text-align:center;margin:14px auto 0;max-width:680px;" data-reveal>
+      <b>KCT Diwali Campus Pilot (6 Nov 2026):</b> 13 paid orders completed in 8 hours across 5 deployed drivers with ₹99 student entry pricing and zero missing bags.
+    </p>
     <div class="partner" data-reveal>
       <p>Hotel, college, event venue or travel business? Let's work together.</p>
       <button type="button" class="btn btn--light" id="partner-btn" data-magnetic><span>Partner with HoldMate</span><svg class="ic"><use href="#i-arrow"/></svg></button>
@@ -719,33 +721,49 @@
 <section class="section" id="routes">
   <div class="container">
     <div class="section-head">
-      <p class="eyebrow" data-reveal>Routes</p>
-      <h2 class="h2" data-split>Where we run.</h2>
-      <p class="lead" data-reveal>Tap a route to see it on the live map.</p>
+      <p class="eyebrow" data-reveal>Phase 1 Network · 5 Lines · 21 Stops</p>
+      <h2 class="h2" data-split>Built around city footfall.</h2>
+      <p class="lead" data-reveal>Anchored at Hub 1 (Gandhipuram) with Hub 2 (Peelamedu) scaling East corridor volume. Tap any line to trace it on the live map.</p>
     </div>
     <div class="routes">
-      <button type="button" class="route-card" data-show-route="loop" data-reveal data-tilt>
+      <button type="button" class="route-card" data-show-route="central" data-reveal data-tilt>
         <div class="tilt-glow" aria-hidden="true"></div>
-        <span class="route-card__status is-live"><span class="pulse-dot"></span>Pilot · running now</span>
-        <h3>Coimbatore Junction loop</h3>
-        <p>Junction · Town Hall · Ukkadam · RS Puram · Gandhipuram · Race Course</p>
+        <span class="route-card__status is-live"><span class="pulse-dot"></span>Central Loop · ~8 km · Every 40m</span>
+        <h3>Gandhipuram Hub &amp; Junction</h3>
+        <p>Gandhipuram Stands (1L/day) · RS Puram · Brookefields · Town Hall · Junction (27K/day)</p>
         <svg class="route-card__line" viewBox="0 0 200 40" aria-hidden="true"><path d="M8 30 C40 30 50 10 90 10 S150 30 192 12"/></svg>
         <span class="svc__more">Show on map <svg class="ic"><use href="#i-arrow"/></svg></span>
       </button>
-      <button type="button" class="route-card" data-show-route="airport" data-reveal data-tilt>
+      <button type="button" class="route-card" data-show-route="east" data-reveal data-tilt>
         <div class="tilt-glow" aria-hidden="true"></div>
-        <span class="route-card__status">Coming soon</span>
-        <h3>Airport &amp; Avinashi Road</h3>
-        <p>Junction · Lakshmi Mills · Peelamedu · Coimbatore Airport</p>
+        <span class="route-card__status is-live"><span class="pulse-dot"></span>East Loop · ~29 km · Daily Premium</span>
+        <h3>Peelamedu, TIDEL &amp; Airport</h3>
+        <p>Lakshmi Mills · Fun Republic · PSG Tech · TIDEL &amp; CODISSIA · Peelamedu · Airport</p>
         <svg class="route-card__line" viewBox="0 0 200 40" aria-hidden="true"><path d="M8 32 C60 32 80 22 120 18 S170 8 192 8"/></svg>
         <span class="svc__more">Show on map <svg class="ic"><use href="#i-arrow"/></svg></span>
       </button>
-      <button type="button" class="route-card" data-show-route="campus" data-reveal data-tilt>
+      <button type="button" class="route-card" data-show-route="north" data-reveal data-tilt>
         <div class="tilt-glow" aria-hidden="true"></div>
-        <span class="route-card__status">Coming soon</span>
-        <h3>Colleges &amp; hostels</h3>
-        <p>Junction · RS Puram · Saibaba Colony · Vadavalli · PSG Tech</p>
+        <span class="route-card__status">North Loop · ~30 km · Campus &amp; Weekend</span>
+        <h3>KCT, Prozone &amp; Thudiyalur</h3>
+        <p>Gandhipuram · Ganapathy · Prozone Mall &amp; KGiSL · Kumaraguru College (KCT) · Thudiyalur</p>
         <svg class="route-card__line" viewBox="0 0 200 40" aria-hidden="true"><path d="M8 10 C50 10 60 32 100 30 S160 12 192 26"/></svg>
+        <span class="svc__more">Show on map <svg class="ic"><use href="#i-arrow"/></svg></span>
+      </button>
+      <button type="button" class="route-card" data-show-route="south" data-reveal data-tilt>
+        <div class="tilt-glow" aria-hidden="true"></div>
+        <span class="route-card__status">South Loop · ~25 km · Hostel &amp; Rail</span>
+        <h3>Ukkadam, Kuniyamuthur &amp; Karpagam</h3>
+        <p>Town Hall · Ukkadam · SKCET Kuniyamuthur · Pollachi Rd / Karpagam · Podanur Junction</p>
+        <svg class="route-card__line" viewBox="0 0 200 40" aria-hidden="true"><path d="M8 22 C50 32 90 8 140 24 S175 18 192 14"/></svg>
+        <span class="svc__more">Show on map <svg class="ic"><use href="#i-arrow"/></svg></span>
+      </button>
+      <button type="button" class="route-card" data-show-route="west" data-reveal data-tilt>
+        <div class="tilt-glow" aria-hidden="true"></div>
+        <span class="route-card__status">West Run · ~35 km · Temple &amp; Univ</span>
+        <h3>Vadavalli, Bharathiar &amp; Karunya</h3>
+        <p>RS Puram · Vadavalli · Bharathiar University · Marudhamalai Rd · Karunya Shuttle Gate</p>
+        <svg class="route-card__line" viewBox="0 0 200 40" aria-hidden="true"><path d="M8 28 C55 12 95 28 145 14 S175 26 192 20"/></svg>
         <span class="svc__more">Show on map <svg class="ic"><use href="#i-arrow"/></svg></span>
       </button>
     </div>
@@ -1085,7 +1103,7 @@
         <div class="field">
           <label for="s-gender">Gender</label>
           <div class="field__row">
-            <select id="s-gender" style="height:100%;width:100%;padding:10px 12px;border:none;background:transparent;color:inherit;outline:none;">
+            <select id="s-gender" style="width:100%;height:100%;">
               <option value="Male" selected>Male</option>
               <option value="Female">Female</option>
               <option value="Other">Other</option>

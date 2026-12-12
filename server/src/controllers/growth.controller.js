@@ -16,24 +16,30 @@ const AppError = require('../utils/AppError');
 const growth = require('../services/growth.service');
 const audit = require('../services/audit.service');
 const realtime = require('../services/realtime');
+const ttlCache = require('../utils/ttlCache');
 
 /* ==================== 1. TRUST, STATS & VERIFIED REVIEWS ==================== */
 
 function publicReviewView(r) {
-  const firstWord = String(r.reviewerName || 'Verified Traveler').trim().split(/\s+/)[0];
+  const anon = Boolean(r.isAnonymous) || r.consentToPublish === false;
   return {
     id: r._id || r.bookingId,
     bookingId: r.bookingId,
-    reviewerName: r.consentToPublish ? (r.reviewerName || firstWord) : 'Verified Traveler',
+    reviewerName: anon ? 'Verified Traveler (Anonymous)' : (r.reviewerName || 'Verified Traveler'),
+    isAnonymous: anon,
     rating: Number(r.rating),
     comment: r.comment || '',
-    photoUrl: r.consentToPublish ? (r.photoUrl || null) : null,
+    photoUrl: r.photoUrl || null,
     createdAt: r.createdAt || new Date()
   };
 }
 
 // GET /api/trust/summary  (public real aggregates — zero fake numbers or private phones)
 exports.getTrustSummary = async (req, res) => {
+  if (typeof res.set === 'function') res.set('Cache-Control', 'public, max-age=15');
+  const cached = ttlCache.get('trust_summary');
+  if (cached) return res.json(cached);
+
   let completedBookings = 0;
   let customersServed = 0;
   let totalBagsStored = 0;
@@ -69,7 +75,7 @@ exports.getTrustSummary = async (req, res) => {
     ? Math.round((approvedReviews.reduce((s, r) => s + Number(r.rating || 0), 0) / approvedReviews.length) * 10) / 10
     : 0;
 
-  res.json({
+  const payload = {
     stats: {
       completedBookings,
       customersServed,
@@ -78,13 +84,25 @@ exports.getTrustSummary = async (req, res) => {
       reviewCount: approvedReviews.length
     },
     reviews: approvedReviews.slice(0, 8).map(publicReviewView)
-  });
+  };
+  ttlCache.set('trust_summary', payload, 15000);
+  res.json(payload);
+};
+
+// GET /api/reviews/mine  (bookingIds already reviewed by the logged-in user)
+exports.myReviewedBookingIds = async (req, res) => {
+  const uid = String(req.user._id);
+  const bookingIds = !isDbConnected()
+    ? Array.from(memReviews.values()).filter((r) => String(r.user) === uid).map((r) => r.bookingId)
+    : (await Review.find({ user: req.user._id }).select('bookingId -_id').lean()).map((r) => r.bookingId);
+  res.json({ bookingIds });
 };
 
 // POST /api/reviews  (authenticated customer for own delivered booking; prevents duplicates)
 exports.submitReview = async (req, res) => {
   const bookingId = String(req.body.bookingId || '').trim().toUpperCase();
-  const { rating, comment = '', photoUrl = null, consentToPublish = true } = req.body;
+  const { rating, comment = '', photoUrl = null, isAnonymous = false, consentToPublish } = req.body;
+  const anonFlag = Boolean(isAnonymous) || consentToPublish === false;
 
   let booking;
   if (!isDbConnected()) {
@@ -118,7 +136,8 @@ exports.submitReview = async (req, res) => {
       rating: Number(rating),
       comment,
       photoUrl,
-      consentToPublish: Boolean(consentToPublish),
+      isAnonymous: anonFlag,
+      consentToPublish: !anonFlag,
       status: 'pending',
       createdAt: new Date()
     };
@@ -131,7 +150,8 @@ exports.submitReview = async (req, res) => {
       rating: Number(rating),
       comment,
       photoUrl,
-      consentToPublish: Boolean(consentToPublish),
+      isAnonymous: anonFlag,
+      consentToPublish: !anonFlag,
       status: 'pending'
     });
   }
@@ -140,8 +160,8 @@ exports.submitReview = async (req, res) => {
     category: 'customer',
     action: 'review.submitted',
     bookingId,
-    message: `Customer submitted ${rating}★ review for ${bookingId} (pending moderation)`,
-    metadata: { rating, hasPhoto: Boolean(photoUrl), consentToPublish: Boolean(consentToPublish) }
+    message: `Customer submitted ${rating}★ ${anonFlag ? 'anonymous ' : ''}review for ${bookingId} (pending moderation)`,
+    metadata: { rating, hasPhoto: Boolean(photoUrl), isAnonymous: anonFlag }
   });
   realtime.emitSync({
     event: 'sync:review_submitted',
@@ -196,6 +216,12 @@ exports.adminModerateReview = async (req, res) => {
     bookingId: review.bookingId,
     message: `Admin ${status} review for ${review.bookingId}`
   });
+  ttlCache.del('trust_summary');
+  realtime.emitSync({
+    event: 'sync:review_moderated',
+    bookingId: review.bookingId,
+    payload: { bookingId: review.bookingId, status }
+  });
   res.json({ ok: true, review });
 };
 
@@ -203,50 +229,72 @@ exports.adminModerateReview = async (req, res) => {
 
 // GET /api/colleges  (public campus directory with live booking counts)
 exports.listColleges = async (req, res) => {
-  const colleges = !isDbConnected()
-    ? Array.from(memColleges.values()).filter((c) => c.active !== false)
-    : await College.find({ active: true }).sort({ name: 1 }).lean();
+  if (typeof res.set === 'function') res.set('Cache-Control', 'public, max-age=15');
+  const cached = ttlCache.get('colleges_list');
+  if (cached) return res.json(cached);
 
-  const bookings = !isDbConnected()
-    ? Array.from(memBookings.values()).filter((b) => b.status !== 'cancelled')
-    : await Booking.find({ status: { $ne: 'cancelled' }, collegeCode: { $ne: null } }).select('collegeCode').lean();
-
+  let colleges;
   const counts = {};
-  for (const b of bookings) {
-    if (b.collegeCode) {
-      const k = String(b.collegeCode).toUpperCase();
-      counts[k] = (counts[k] || 0) + 1;
+  if (!isDbConnected()) {
+    colleges = Array.from(memColleges.values()).filter((c) => c.active !== false);
+    for (const b of memBookings.values()) {
+      if (b.status !== 'cancelled' && b.collegeCode) {
+        const k = String(b.collegeCode).toUpperCase();
+        counts[k] = (counts[k] || 0) + 1;
+      }
+    }
+  } else {
+    const [colDocs, countAgg] = await Promise.all([
+      College.find({ active: true }).sort({ name: 1 }).lean(),
+      Booking.aggregate([
+        { $match: { status: { $ne: 'cancelled' }, collegeCode: { $ne: null } } },
+        { $group: { _id: { $toUpper: '$collegeCode' }, count: { $sum: 1 } } }
+      ])
+    ]);
+    colleges = colDocs;
+    for (const row of countAgg) {
+      if (row._id) counts[row._id] = row.count;
     }
   }
 
-  res.json({
+  const payload = {
     colleges: colleges.map((c) => ({
       ...c,
       bookingCount: counts[c.code] || 0,
       qrBookingUrl: `/index.html?college=${encodeURIComponent(c.code)}${c.defaultCouponCode ? `&coupon=${encodeURIComponent(c.defaultCouponCode)}` : ''}#booking`
     }))
-  });
+  };
+  ttlCache.set('colleges_list', payload, 15000);
+  res.json(payload);
 };
 
 // GET /api/colleges/:code/dashboard
 exports.getCollegeDashboard = async (req, res) => {
   const code = String(req.params.code || '').trim().toUpperCase();
-  const college = !isDbConnected()
-    ? memColleges.get(code)
-    : await College.findOne({ code }).lean();
-  if (!college) throw new AppError(404, `College ${code} not found.`, 'COLLEGE_NOT_FOUND');
+  let college;
+  let bookings;
+  let coupons;
+  let studentRegistrations = 0;
 
-  const bookings = !isDbConnected()
-    ? Array.from(memBookings.values()).filter((b) => String(b.collegeCode || '').toUpperCase() === code)
-    : await Booking.find({ collegeCode: code }).lean();
-
-  const coupons = !isDbConnected()
-    ? Array.from(memCoupons.values()).filter((c) => String(c.collegeCode || '').toUpperCase() === code)
-    : await Coupon.find({ collegeCode: code }).lean();
-
-  const studentRegistrations = !isDbConnected()
-    ? memUsers.filter((u) => String(u.collegeCode || '').toUpperCase() === code).length
-    : await User.countDocuments({ collegeCode: code });
+  if (!isDbConnected()) {
+    college = memColleges.get(code);
+    if (!college) throw new AppError(404, `College ${code} not found.`, 'COLLEGE_NOT_FOUND');
+    bookings = Array.from(memBookings.values()).filter((b) => String(b.collegeCode || '').toUpperCase() === code);
+    coupons = Array.from(memCoupons.values()).filter((c) => String(c.collegeCode || '').toUpperCase() === code);
+    studentRegistrations = memUsers.filter((u) => String(u.collegeCode || '').toUpperCase() === code).length;
+  } else {
+    const [colDoc, bkDocs, cpnDocs, regCount] = await Promise.all([
+      College.findOne({ code }).lean(),
+      Booking.find({ collegeCode: code }).select('status price couponCode ambassadorCode').lean(),
+      Coupon.find({ collegeCode: code }).lean(),
+      User.countDocuments({ collegeCode: code })
+    ]);
+    if (!colDoc) throw new AppError(404, `College ${code} not found.`, 'COLLEGE_NOT_FOUND');
+    college = colDoc;
+    bookings = bkDocs;
+    coupons = cpnDocs;
+    studentRegistrations = regCount;
+  }
 
   let revenueGenerated = 0;
   let couponUsageCount = 0;
@@ -286,6 +334,7 @@ exports.adminCreateCollege = async (req, res) => {
   } else {
     college = await College.create({ ...req.body, code });
   }
+  ttlCache.del('colleges_list');
   audit.recordFromReq(req, { category: 'admin', action: 'college.created', message: `Partner college ${code} added` });
   res.status(201).json({ ok: true, college });
 };
@@ -301,6 +350,7 @@ exports.adminUpdateCollege = async (req, res) => {
     college = await College.findOneAndUpdate({ code }, { $set: req.body }, { new: true });
     if (!college) throw new AppError(404, `College ${code} not found.`, 'COLLEGE_NOT_FOUND');
   }
+  ttlCache.del('colleges_list');
   audit.recordFromReq(req, { category: 'admin', action: 'college.updated', message: `Partner college ${code} updated` });
   res.json({ ok: true, college });
 };
@@ -313,6 +363,7 @@ exports.adminDeleteCollege = async (req, res) => {
     const r = await College.findOneAndDelete({ code });
     if (!r) throw new AppError(404, `College ${code} not found.`, 'COLLEGE_NOT_FOUND');
   }
+  ttlCache.del('colleges_list');
   audit.recordFromReq(req, { category: 'admin', action: 'college.deleted', message: `Partner college ${code} removed` });
   res.json({ ok: true });
 };

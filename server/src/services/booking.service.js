@@ -138,28 +138,47 @@ async function getSlotAvailability({ pickupTime, holdHours = 4, serviceType = 's
     };
   }
 
-  const vehicles = await Vehicle.find({ type: { $in: allowed }, status: { $ne: 'offline' } }).lean();
+  const vehicles = await Vehicle.find({ type: { $in: allowed }, status: { $ne: 'offline' } }).select('_id code').lean();
+  const vehicleIds = vehicles.map((v) => v._id);
   let totalSuitableLockers = 0;
   let availableLockers = 0;
   let overlappingBookings = 0;
   const suitableVehicles = [];
 
-  for (const v of vehicles) {
-    const [candidates, overlapping] = await Promise.all([
-      Locker.find(immediate ? { vehicle: v._id, status: 'free' } : { vehicle: v._id }).select('_id').lean(),
+  if (vehicleIds.length > 0) {
+    const [allCandidates, allOverlapping] = await Promise.all([
+      Locker.find(immediate ? { vehicle: { $in: vehicleIds }, status: 'free' } : { vehicle: { $in: vehicleIds } }).select('_id vehicle').lean(),
       Booking.find({
-        vehicle: v._id,
+        vehicle: { $in: vehicleIds },
         status: { $in: ACTIVE },
         pickupTime: { $lt: end },
         $or: [{ holdUntil: { $gt: start } }, { holdUntil: null }]
-      }).select('locker').lean()
+      }).select('vehicle locker').lean()
     ]);
-    const takenIds = new Set(overlapping.map((x) => String(x.locker)));
-    const freeInSlot = candidates.filter((c) => !takenIds.has(String(c._id))).length;
-    totalSuitableLockers += candidates.length;
-    availableLockers += freeInSlot;
-    overlappingBookings += overlapping.length;
-    if (freeInSlot > 0) suitableVehicles.push(v.code);
+
+    const candsByVeh = new Map();
+    for (const c of allCandidates) {
+      const k = String(c.vehicle);
+      if (!candsByVeh.has(k)) candsByVeh.set(k, []);
+      candsByVeh.get(k).push(c);
+    }
+    const takenByVeh = new Map();
+    for (const o of allOverlapping) {
+      const k = String(o.vehicle);
+      if (!takenByVeh.has(k)) takenByVeh.set(k, new Set());
+      if (o.locker) takenByVeh.get(k).add(String(o.locker));
+    }
+
+    for (const v of vehicles) {
+      const k = String(v._id);
+      const candidates = candsByVeh.get(k) || [];
+      const takenIds = takenByVeh.get(k) || new Set();
+      const freeInSlot = candidates.filter((c) => !takenIds.has(String(c._id))).length;
+      totalSuitableLockers += candidates.length;
+      availableLockers += freeInSlot;
+      if (freeInSlot > 0) suitableVehicles.push(v.code);
+    }
+    overlappingBookings = allOverlapping.length;
   }
 
   return {

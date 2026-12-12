@@ -10,6 +10,7 @@ const reviewSchema = new Schema(
     rating: { type: Number, required: true, min: 1, max: 5 },
     comment: { type: String, trim: true, maxlength: 800, default: '' },
     photoUrl: { type: String, trim: true, maxlength: 500, default: null },
+    isAnonymous: { type: Boolean, default: false },
     consentToPublish: { type: Boolean, default: true },
     status: { type: String, enum: MODERATION_STATUSES, default: 'pending', index: true },
     moderatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },

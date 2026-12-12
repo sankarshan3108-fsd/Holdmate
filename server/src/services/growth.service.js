@@ -16,6 +16,7 @@ const {
   SEED_COMMUNITIES
 } = require('../models/memStore');
 const AppError = require('../utils/AppError');
+const ttlCache = require('../utils/ttlCache');
 
 async function ensureEcosystemSeeded() {
   if (!isDbConnected()) return;
@@ -174,6 +175,7 @@ async function applyPostBookingEffects({ user, couponCode, pickup, drop, college
       await Coupon.updateOne({ code: String(couponCode).toUpperCase() }, { $inc: { usedCount: 1 } }).catch(() => {});
     }
   }
+  ttlCache.del('trust_summary', 'colleges_list');
 
   if (user) {
     let updatedLocs = upsertRecentLocations(user.savedLocations, pickup);
@@ -203,6 +205,7 @@ async function applyPostBookingEffects({ user, couponCode, pickup, drop, college
 /** Idempotently credit customer loyalty points & completed bookings count on delivery. */
 async function creditCompletedBooking(booking) {
   if (!booking || booking.loyaltyPointsEarned > 0) return 0;
+  ttlCache.del('trust_summary');
   const total = Number(booking.price && booking.price.total) || 0;
   const pts = Math.max(5, Math.floor(total / 10));
   booking.loyaltyPointsEarned = pts;
@@ -232,18 +235,19 @@ function daysAgo(n) {
 
 /** Build authentic database-backed BI metrics for Admin Operations. */
 async function buildAdminBIAnalytics() {
-  const bookings = isDbConnected()
-    ? await Booking.find().select('bookingId user serviceType pickup drop pickupTime status price payment collegeCode couponCode createdAt bags weightKg distanceKm').lean()
-    : Array.from(memBookings.values());
-  const reviews = isDbConnected()
-    ? await Review.find().lean()
-    : Array.from(memReviews.values());
-  const coupons = isDbConnected()
-    ? await Coupon.find().lean()
-    : Array.from(memCoupons.values());
-  const colleges = isDbConnected()
-    ? await College.find().lean()
-    : Array.from(memColleges.values());
+  const [bookings, reviews, coupons, colleges] = isDbConnected()
+    ? await Promise.all([
+        Booking.find().select('bookingId user serviceType pickup drop pickupTime status price payment collegeCode couponCode createdAt bags weightKg distanceKm').lean(),
+        Review.find().lean(),
+        Coupon.find().lean(),
+        College.find().lean()
+      ])
+    : [
+        Array.from(memBookings.values()),
+        Array.from(memReviews.values()),
+        Array.from(memCoupons.values()),
+        Array.from(memColleges.values())
+      ];
 
   const now = new Date();
   const d1 = daysAgo(1);

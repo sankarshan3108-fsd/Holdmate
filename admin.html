@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" class="theme-dark">
+<html lang="en" data-theme="light" class="theme-light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -9,7 +9,8 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 44'%3E%3Cpath d='M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z' fill='%230E826F'/%3E%3Cpath d='M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z' fill='%2316B599'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" />
+  <link rel="preload" as="style" data-async-style href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" /></noscript>
 
   <script src="js/theme.js?v=20261206"></script>
   <link rel="stylesheet" href="css/style.css?v=20261206" />
@@ -389,7 +390,7 @@
     [data-theme="light"] .json-pre { background: #F8FAFC; color: #0F172A; }
   </style>
 </head>
-<body class="theme-dark" data-theme="dark">
+<body class="theme-light" data-theme="light">
 
   <header class="admin-nav">
     <div style="display:flex;align-items:center;gap:14px;">
@@ -877,7 +878,7 @@
 
           <div id="bi-kpi-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin-bottom:20px;"></div>
 
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;">
             <div style="background:var(--bg-surface-elevated);border:1px solid var(--line);border-radius:12px;padding:16px;">
               <h4 class="h4" style="margin:0 0 10px;">Peak Booking Hours (00:00 – 23:00)</h4>
               <div id="bi-hour-chart" style="display:flex;align-items:flex-end;gap:4px;height:130px;padding-top:14px;"></div>
@@ -928,7 +929,7 @@
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;margin-bottom:20px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px;margin-bottom:20px;">
           <div class="card">
             <h3 class="h3" style="margin:0 0 10px;">Add / Manage Partnered Colleges</h3>
             <form id="form-add-college" style="display:grid;gap:8px;margin-bottom:14px;">
@@ -1213,10 +1214,10 @@
 
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="js/api.js?v=20261206"></script>
-  <script src="js/telemetry.js?v=20261206"></script>
-  <script src="js/qr.js?v=20261206"></script>
-  <script src="js/admin.js?v=20261206"></script>
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script src="js/api.js?v=20261206" defer></script>
+  <script src="js/telemetry.js?v=20261206" defer></script>
+  <script src="js/qr.js?v=20261206" defer></script>
+  <script src="js/admin.js?v=20261206" defer></script>
 </body>
 </html>

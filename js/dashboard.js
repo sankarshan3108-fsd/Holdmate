@@ -6,8 +6,8 @@
   'use strict';
 
   document.addEventListener('DOMContentLoaded', async () => {
-    // 1. Auth Guard
-    const user = await HM.auth.refresh();
+    // 1. Auth Guard (reuse in-flight HM.auth.ready promise from api.js to avoid duplicate /auth/me call)
+    const user = await (HM.auth.ready || HM.auth.refresh());
     if (!user) {
       const currentPath = window.location.pathname + window.location.search + window.location.hash;
       window.location.href = '/login.html?redirect=' + encodeURIComponent(currentPath);
@@ -76,7 +76,13 @@
           if (p && p.bookingId && p.status) {
             HM.toast(`${p.bookingId} status → ${String(p.status).replace(/_/g, ' ').toUpperCase()}${p.byAdmin ? ' (by Operations)' : ''}`, 'ok');
           }
-          scheduleBookingsSync();
+          clearTimeout(dashSyncTimer);
+          dashSyncTimer = setTimeout(async () => {
+            await loadBookings();
+            if (p && p.status === 'delivered' && p.bookingId) {
+              maybeAutoPromptReview(Object.values(bookingsCache), p.bookingId);
+            }
+          }, 250);
         });
 
         dashSocket.on('sync:booking_assigned', (p) => {
@@ -315,7 +321,10 @@
           throw new Error('Could not create payment order.');
         }
 
-        // If Razorpay SDK is available and key is configured
+        // Lazy-load Razorpay SDK when needed and open checkout if configured
+        if (orderData.keyId && typeof window.Razorpay !== 'function' && HM.loadRazorpay) {
+          await HM.loadRazorpay();
+        }
         if (typeof window.Razorpay === 'function' && orderData.keyId) {
           const options = {
             key: orderData.keyId,
@@ -698,45 +707,50 @@
             const utrVal = (document.getElementById('rzp-utr-input')?.value || '').trim() || `UTR${Date.now().toString().slice(-8)}`;
             await new Promise((r) => setTimeout(r, 450));
             await finalizePayment(b, otp, whatsappUrl, orderData.orderId, utrVal, 'upi_direct');
-          } else if (typeof window.Razorpay === 'function' && orderData.keyId && !orderData.isTest) {
-            // Live Razorpay SDK Popup
-            const rzp = new window.Razorpay({
-              key: orderData.keyId,
-              amount: orderData.amount,
-              currency: orderData.currency || 'INR',
-              name: 'HoldMate Cloakrooms',
-              description: `Mobile Locker ${b.bookingId}`,
-              order_id: orderData.orderId,
-              prefill: {
-                name: user.name || 'Valued Member',
-                email: user.email || 'customer@holdmate.in',
-                contact: user.phone || '9000000009'
-              },
-              theme: { color: '#0B49C6' },
-              handler: async function (resp) {
-                await finalizePayment(b, otp, whatsappUrl, resp.razorpay_order_id, resp.razorpay_payment_id, resp.razorpay_signature);
-              },
-              modal: {
-                ondismiss: function () {
-                  btnSubmitRazorpay.disabled = false;
-                  if (btnText) btnText.textContent = `💳 Pay ₹${currentReserveQuote.price.total} with Razorpay`;
-                  HM.toast('Payment cancelled.', 'err');
-                  if (HM.track) {
-                    HM.track('client.payment_dismissed', {
-                      category: 'payment',
-                      severity: 'warn',
-                      bookingId: b.bookingId,
-                      message: `Customer closed Razorpay checkout for ${b.bookingId}`
-                    });
+          } else {
+            if (orderData.keyId && !orderData.isTest && typeof window.Razorpay !== 'function' && HM.loadRazorpay) {
+              await HM.loadRazorpay();
+            }
+            if (typeof window.Razorpay === 'function' && orderData.keyId && !orderData.isTest) {
+              // Live Razorpay SDK Popup
+              const rzp = new window.Razorpay({
+                key: orderData.keyId,
+                amount: orderData.amount,
+                currency: orderData.currency || 'INR',
+                name: 'HoldMate Cloakrooms',
+                description: `Mobile Locker ${b.bookingId}`,
+                order_id: orderData.orderId,
+                prefill: {
+                  name: user.name || 'Valued Member',
+                  email: user.email || 'customer@holdmate.in',
+                  contact: user.phone || '9000000009'
+                },
+                theme: { color: '#0B49C6' },
+                handler: async function (resp) {
+                  await finalizePayment(b, otp, whatsappUrl, resp.razorpay_order_id, resp.razorpay_payment_id, resp.razorpay_signature);
+                },
+                modal: {
+                  ondismiss: function () {
+                    btnSubmitRazorpay.disabled = false;
+                    if (btnText) btnText.textContent = `💳 Pay ₹${currentReserveQuote.price.total} with Razorpay`;
+                    HM.toast('Payment cancelled.', 'err');
+                    if (HM.track) {
+                      HM.track('client.payment_dismissed', {
+                        category: 'payment',
+                        severity: 'warn',
+                        bookingId: b.bookingId,
+                        message: `Customer closed Razorpay checkout for ${b.bookingId}`
+                      });
+                    }
                   }
                 }
-              }
-            });
-            rzp.open();
-          } else {
-            // Instant Test / Simulation Mode with realistic banking step
-            await new Promise((r) => setTimeout(r, 600));
-            await finalizePayment(b, otp, whatsappUrl, orderData.orderId, `pay_rzp_mock_${Date.now()}`, 'mock_signature');
+              });
+              rzp.open();
+            } else {
+              // Instant Test / Simulation Mode with realistic banking step
+              await new Promise((r) => setTimeout(r, 600));
+              await finalizePayment(b, otp, whatsappUrl, orderData.orderId, `pay_rzp_mock_${Date.now()}`, 'mock_signature');
+            }
           }
         } catch (err) {
           console.error('Reservation error:', err);
@@ -799,7 +813,26 @@
     }
 
     let bookingsCache = {};
+    let reviewedBookingIds = new Set();
+    let reviewPromptedOnLoad = false;
     const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+    function isReviewDismissed(id) {
+      try { return localStorage.getItem('hm_rev_dismissed_' + id) === '1'; } catch { return false; }
+    }
+    function dismissReviewPrompt(id) {
+      try { localStorage.setItem('hm_rev_dismissed_' + id, '1'); } catch {}
+    }
+    function maybeAutoPromptReview(bookings, preferredId) {
+      if (document.getElementById('hm-review-modal')) return;
+      const list = Array.isArray(bookings) ? bookings : [];
+      const target = preferredId
+        ? list.find((b) => b && b.bookingId === preferredId && b.status === 'delivered')
+        : list.find((b) => b && b.status === 'delivered' && !reviewedBookingIds.has(b.bookingId) && !isReviewDismissed(b.bookingId));
+      if (!target) return;
+      if (reviewedBookingIds.has(target.bookingId) || isReviewDismissed(target.bookingId)) return;
+      openReviewModal(target.bookingId, true);
+    }
 
     // -------------------------------------------------------------
     // LOAD USER BOOKINGS FROM MONGODB
@@ -810,8 +843,12 @@
       container.innerHTML = '<p class="muted" style="text-align:center;padding:40px 0;">Syncing bookings...</p>';
 
       try {
-        const res = await HM.api('/bookings', { silent: true }).catch(() => null);
+        const [res, myRevRes] = await Promise.all([
+          HM.api('/bookings', { silent: true }).catch(() => null),
+          HM.api('/reviews/mine', { silent: true }).catch(() => null)
+        ]);
         const bookings = (res && res.bookings) || [];
+        reviewedBookingIds = new Set((myRevRes && Array.isArray(myRevRes.bookingIds)) ? myRevRes.bookingIds : []);
         bookingsCache = {};
         bookings.forEach((item) => {
           if (item && item.bookingId) bookingsCache[item.bookingId] = item;
@@ -853,6 +890,10 @@
         }
 
         container.innerHTML = bookings.map((b) => renderBookingCard(b)).join('');
+        if (!reviewPromptedOnLoad) {
+          reviewPromptedOnLoad = true;
+          setTimeout(() => maybeAutoPromptReview(bookings), 450);
+        }
       } catch (e) {
         console.error('Error fetching bookings:', e);
         container.innerHTML = '<p class="muted" style="text-align:center;padding:30px 0;">Unable to connect to bookings database.</p>';
@@ -1014,9 +1055,11 @@
               ${b.canCancel && status === 'booked' ? `
                 <button type="button" class="btn btn--light btn--sm" data-modify-booking="${escHtml(b.bookingId)}">✏️ Modify</button>
               ` : ''}
-              ${status === 'delivered' ? `
-                <button type="button" class="btn btn--light btn--sm" data-review-booking="${escHtml(b.bookingId)}">⭐ Rate &amp; Review</button>
-              ` : ''}
+              ${status === 'delivered' ? (
+                reviewedBookingIds.has(b.bookingId)
+                  ? '<span class="muted small" style="display:inline-flex;align-items:center;padding:6px 10px;">✔ Review Submitted</span>'
+                  : `<button type="button" class="btn btn--light btn--sm" data-review-booking="${escHtml(b.bookingId)}">⭐ Rate &amp; Review</button>`
+              ) : ''}
               <button type="button" class="btn btn--light btn--sm" data-rebook-booking="${escHtml(b.bookingId)}">↻ Rebook</button>
             </div>
             ${b.canCancel && status === 'booked' ? `
@@ -1326,10 +1369,11 @@
       });
     }
 
-    function openReviewModal(id) {
+    function openReviewModal(id, autoTriggered = false) {
+      let uploadedPhotoUrl = null;
       const modal = makeDashOverlay('hm-review-modal', `
-        <h3 style="margin:0 0 6px;">⭐ Rate Booking ${escHtml(id)}</h3>
-        <p class="muted small" style="margin:0 0 14px;">Verified reviews help other travelers in Coimbatore.</p>
+        <h3 style="margin:0 0 6px;">${autoTriggered ? `🎉 Luggage Handed Over (${escHtml(id)})!` : `⭐ Rate Booking ${escHtml(id)}`}</h3>
+        <p class="muted small" style="margin:0 0 14px;">${autoTriggered ? 'Got your bags back safely? Share a quick review for other Coimbatore travelers (completely optional).' : 'Verified reviews help other travelers in Coimbatore.'}</p>
         <div class="field" style="margin-bottom:10px;"><label>Rating (1 to 5 Stars)</label>
           <select id="rev-rating" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;">
             <option value="5">★★★★★ (5 - Excellent)</option>
@@ -1339,18 +1383,51 @@
             <option value="1">★ (1 - Poor)</option>
           </select>
         </div>
-        <div class="field" style="margin-bottom:10px;"><label>Your Feedback</label><textarea id="rev-comment" rows="3" placeholder="How was pickup speed, seal safety & handover?" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;"></textarea></div>
+        <div class="field" style="margin-bottom:10px;"><label>Your Feedback (Optional)</label><textarea id="rev-comment" rows="3" placeholder="How was pickup speed, seal safety &amp; handover?" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;"></textarea></div>
+        <div class="field" style="margin-bottom:10px;"><label class="small">Optional Photo</label>
+          <input type="file" id="rev-photo-file" accept="image/*" style="width:100%;font-size:0.8rem;" />
+          <div id="rev-photo-status" class="muted small" style="margin-top:4px;"></div>
+        </div>
         <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;margin-bottom:14px;cursor:pointer;">
-          <input type="checkbox" id="rev-consent" checked />
-          <span>Allow HoldMate to display my first name &amp; review publicly</span>
+          <input type="checkbox" id="rev-anonymous" />
+          <span>Post anonymously (hide my name on public homepage)</span>
         </label>
         <div style="display:flex;gap:10px;justify-content:flex-end;">
-          <button type="button" id="rev-close" class="btn btn--light btn--sm">Cancel</button>
+          <button type="button" id="rev-close" class="btn btn--light btn--sm">Skip / Maybe Later</button>
           <button type="button" id="rev-submit" class="btn btn--primary btn--sm">Submit Review</button>
         </div>
       `);
-      document.getElementById('rev-close').addEventListener('click', () => modal.remove());
+      document.getElementById('rev-close').addEventListener('click', () => {
+        dismissReviewPrompt(id);
+        modal.remove();
+      });
+      const fileInp = document.getElementById('rev-photo-file');
+      if (fileInp) {
+        fileInp.addEventListener('change', (ev) => {
+          const f = ev.target.files && ev.target.files[0];
+          const st = document.getElementById('rev-photo-status');
+          if (!f) { uploadedPhotoUrl = null; return; }
+          if (f.size > 5 * 1024 * 1024) {
+            if (st) st.textContent = 'Photo must be under 5 MB.';
+            fileInp.value = '';
+            return;
+          }
+          const r = new FileReader();
+          r.onload = async () => {
+            try {
+              if (st) st.textContent = 'Uploading photo...';
+              const up = await HM.api('/upload', { method: 'POST', body: { image: r.result, bookingId: id } });
+              uploadedPhotoUrl = up && up.url ? up.url : null;
+              if (st) st.textContent = uploadedPhotoUrl ? 'Photo attached ✔' : 'Photo upload failed.';
+            } catch (e) {
+              if (st) st.textContent = e.message || 'Upload failed.';
+            }
+          };
+          r.readAsDataURL(f);
+        });
+      }
       document.getElementById('rev-submit').addEventListener('click', async () => {
+        const isAnonymous = document.getElementById('rev-anonymous').checked;
         try {
           await HM.api('/reviews', {
             method: 'POST',
@@ -1358,11 +1435,16 @@
               bookingId: id,
               rating: Number(document.getElementById('rev-rating').value),
               comment: document.getElementById('rev-comment').value.trim(),
-              consentToPublish: document.getElementById('rev-consent').checked
+              photoUrl: uploadedPhotoUrl,
+              isAnonymous,
+              consentToPublish: !isAnonymous
             }
           });
-          HM.toast('Review submitted for moderation! Thank you.', 'ok');
+          reviewedBookingIds.add(id);
+          dismissReviewPrompt(id);
+          HM.toast('Review submitted for Admin approval! Thank you.', 'ok');
           modal.remove();
+          await loadBookings();
         } catch (err) {
           HM.toast(err.message || 'Could not submit review.', 'err');
         }

@@ -409,9 +409,14 @@
      6. ROUTE CHIPS (Junction loop / Airport line / Campus line)
      ========================================================================== */
   const ROUTES = {
-    loop: { name: 'Junction loop', live: true, stops: ['Coimbatore Junction', 'Town Hall', 'Ukkadam', 'RS Puram', 'Gandhipuram', 'Race Course', 'Coimbatore Junction'] },
-    airport: { name: 'Airport & Avinashi Road', live: false, stops: ['Coimbatore Junction', 'Avinashi Road (Lakshmi Mills)', 'PSG Tech', 'Peelamedu', 'Coimbatore Airport'] },
-    campus: { name: 'Colleges & hostels', live: false, stops: ['Coimbatore Junction', 'RS Puram', 'Saibaba Colony', 'Vadavalli', 'Ganapathy', 'PSG Tech'] }
+    central: { name: 'Central Loop (~8 km)', live: true, stops: ['Gandhipuram', 'RS Puram', 'Brookefields Mall', 'Town Hall', 'Coimbatore Junction', 'Race Course', 'Gandhipuram'] },
+    east: { name: 'East Loop (~29 km)', live: true, stops: ['Coimbatore Junction', 'Avinashi Road (Lakshmi Mills)', 'PSG Tech', 'TIDEL Park & CODISSIA', 'Peelamedu', 'Coimbatore Airport'] },
+    north: { name: 'North Campus Loop (~30 km)', live: false, stops: ['Gandhipuram', 'Ganapathy', 'Prozone Mall & KGiSL', 'Kumaraguru College (KCT)', 'Thudiyalur & GN Mills'] },
+    south: { name: 'South Hostel & Rail Loop (~25 km)', live: false, stops: ['Town Hall', 'Ukkadam', 'SKCET Kuniamuthur', 'Pollachi Rd / Karpagam (Eachanari)', 'Podanur Junction'] },
+    west: { name: 'West University & Temple Run (~35 km)', live: false, stops: ['RS Puram', 'Vadavalli', 'Bharathiar University / Vadavalli', 'Marudhamalai Rd', 'Karunya Shuttle Gate (Kovaipudur)'] },
+    loop: { name: 'Central Loop (~8 km)', live: true, stops: ['Coimbatore Junction', 'Town Hall', 'Ukkadam', 'RS Puram', 'Gandhipuram', 'Race Course', 'Coimbatore Junction'] },
+    airport: { name: 'East Airport Line', live: true, stops: ['Coimbatore Junction', 'Avinashi Road (Lakshmi Mills)', 'PSG Tech', 'Peelamedu', 'Coimbatore Airport'] },
+    campus: { name: 'College Clusters Line', live: false, stops: ['Coimbatore Junction', 'RS Puram', 'Saibaba Colony', 'Vadavalli', 'Ganapathy', 'PSG Tech'] }
   };
   let routeLayer = null;
   let routeReq = 0;
@@ -431,7 +436,7 @@
     const ll = coords.map((c) => [c.lat, c.lng]);
     routeLayer = L.layerGroup([
       L.polyline(ll, { color: '#FFFFFF', weight: 9, opacity: 0.9, interactive: false }),
-      L.polyline(ll, { color: r.live ? '#0B49C6' : '#2563EB', weight: 5, opacity: 0.95, dashArray: r.live ? null : '10 10', interactive: false }),
+      L.polyline(ll, { color: r.live ? '#0A6B5B' : '#10B981', weight: 5, opacity: 0.95, dashArray: r.live ? null : '10 10', interactive: false }),
       ...stops.slice(0, key === 'loop' ? -1 : undefined).map((s) => L.marker([s.lat, s.lng], {
         icon: L.divIcon({ className: '', html: '<div class="mk-stop"></div>', iconSize: [12, 12], iconAnchor: [6, 6] }), keyboard: false
       }).bindTooltip(s.name, { className: 'hm-tip', direction: 'top', offset: [0, -6] }))

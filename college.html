@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" class="theme-dark">
+<html lang="en" data-theme="light" class="theme-light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -9,8 +9,12 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 44'%3E%3Cpath d='M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z' fill='%230E826F'/%3E%3Cpath d='M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z' fill='%2316B599'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="preload" as="style" data-async-style href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <link rel="preload" as="style" data-async-style href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  </noscript>
   <link rel="stylesheet" href="css/style.css?v=20261206" />
   <script src="js/theme.js?v=20261206"></script>
   <style>
@@ -40,7 +44,7 @@
     .campus-table th { color: var(--text-muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.06em; }
   </style>
 </head>
-<body class="theme-dark" data-theme="dark">
+<body class="theme-light" data-theme="light">
   <header class="campus-header">
     <div class="campus-topbar">
       <a href="/" style="display:inline-flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;">
@@ -160,10 +164,10 @@
 
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="js/api.js?v=20261206"></script>
-  <script src="js/telemetry.js?v=20261206"></script>
-  <script src="js/qr.js?v=20261206"></script>
-  <script src="js/college.js?v=20261206"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+  <script src="js/api.js?v=20261206" defer></script>
+  <script src="js/telemetry.js?v=20261206" defer></script>
+  <script src="js/qr.js?v=20261206" defer></script>
+  <script src="js/college.js?v=20261206" defer></script>
 </body>
 </html>

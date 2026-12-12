@@ -5,6 +5,7 @@
 const path = require('path');
 const http = require('http');
 const express = require('express');
+const mongoose = require('mongoose');
 const helmet = require('helmet');
 const cors = require('cors');
 const morgan = require('morgan');
@@ -18,6 +19,7 @@ const { ensureDemoBootstrap } = require('./seed/ensureDemo');
 const routes = require('./routes');
 const realtime = require('./services/realtime');
 const redisSvc = require('./services/redis');
+const compress = require('./middleware/compress');
 const { apiLimiter } = require('./middleware/rateLimit');
 const { requireAuth } = require('./middleware/auth');
 const auditRequest = require('./middleware/auditRequest');
@@ -28,6 +30,7 @@ const { LocationPing } = require('./models');
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1); // correct client IPs behind a proxy/load balancer (rate limiting)
+app.use(compress);
 
 /* ---------- Security headers (CSP allows only the CDNs/APIs the frontend uses) ---------- */
 app.use(
@@ -75,9 +78,9 @@ app.use('/api', notFound);
 
 /* ---------- Frontend (only these folders are public; server/ and .env are never served) ---------- */
 const ROOT = path.resolve(__dirname, '..', '..');
-const staticOpts = { maxAge: env.isProd ? '1d' : 0, index: false, dotfiles: 'ignore' };
-// CSS/JS: browsers re-check on every visit (ETag, a quick 304 when unchanged) so a deploy shows up at once
-const codeOpts = { ...staticOpts, maxAge: 0 };
+const staticOpts = { maxAge: env.isProd ? '1d' : 0, index: false, dotfiles: 'ignore', etag: true };
+// CSS/JS: instant revalidation in dev; 1h browser cache + ETag in production
+const codeOpts = { ...staticOpts, maxAge: env.isProd ? '1h' : 0 };
 app.use('/css', express.static(path.join(ROOT, 'css'), codeOpts));
 app.use('/js', express.static(path.join(ROOT, 'js'), codeOpts));
 app.use('/assets', express.static(path.join(ROOT, 'assets'), staticOpts));
@@ -123,25 +126,34 @@ app.use(errorHandler);
 /* ---------- Start ---------- */
 const server = http.createServer(app);
 
+function runDbHousekeeping() {
+  if (mongoose.connection.readyState !== 1) return;
+  ensureDemoBootstrap().catch((err) => console.warn('[seed] bootstrap skipped:', err.message));
+  LocationPing.collection.dropIndex('at_1').catch(() => {});
+  audit.flushPending().catch(() => {});
+}
+
+mongoose.connection.on('connected', runDbHousekeeping);
+
 (async () => {
-  try {
-    await connectDB();
-    await ensureDemoBootstrap().catch((err) => console.warn('[seed] bootstrap skipped:', err.message));
-    // Drop legacy 7-day TTL index on locationpings if present so GPS history is never auto-purged
-    LocationPing.collection.dropIndex('at_1').catch(() => {});
-    await audit.flushPending().catch(() => {});
-  } catch (err) {
-    console.warn('[server] DB initial connection pending, server starting...');
-  }
-  await redisSvc.initRedis().catch((err) => {
-    console.warn('[redis] startup skipped:', err.message);
-  });
+  await Promise.all([
+    connectDB().catch((err) => {
+      console.warn('[server] DB initial connection pending, server starting...', err && err.message);
+    }),
+    redisSvc.initRedis().catch((err) => {
+      console.warn('[redis] startup skipped:', err.message);
+    })
+  ]);
+
   realtime.init(server, [...allowedOrigins]);
   server.listen(env.PORT, () => {
     console.log(`[server] HoldMate running at http://localhost:${env.PORT} (${env.NODE_ENV})`);
     printStartupWarnings(env, {
       cloudinaryConfigured: !!(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET)
     });
+
+    // Run non-blocking background housekeeping after HTTP server is accepting traffic
+    runDbHousekeeping();
   });
 })();
 

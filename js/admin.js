@@ -241,6 +241,8 @@
           loadFleet();
           loadCustomers();
           if ($('#pane-partners') && !$('#pane-partners').hidden) loadPartners();
+          if ($('#pane-growth') && !$('#pane-growth').hidden) loadAdminReviews();
+          if ($('#pane-bi') && !$('#pane-bi').hidden) loadBIAnalytics();
           if (activeInspectedBookingId && $('#modal-customer-ticket') && !$('#modal-customer-ticket').hidden && data && data.bookingId === activeInspectedBookingId) {
             openTicketModal(activeInspectedBookingId);
           }
@@ -284,13 +286,14 @@
     $('#admin-main').hidden = false;
     $('#admin-user-name').textContent = `${user.name} (Admin)`;
     connectLiveAuditStream();
-    loadStats();
-    loadBookings();
-    loadFleet();
-    loadCaptains();
-    loadCustomers();
-    loadLogs();
-    loadPartners();
+    // Prioritize visible Overview tab requests first, then warm secondary tabs without choking browser connection pool
+    Promise.all([loadStats(), loadBookings(), loadFleet(), loadCaptains()]).finally(() => {
+      setTimeout(() => {
+        loadCustomers();
+        loadLogs();
+        loadPartners();
+      }, 100);
+    });
   }
 
   function setupTabListeners() {
@@ -1638,19 +1641,22 @@
         tbody.innerHTML = '<tr><td colspan="6" class="muted">No customer reviews match this filter.</td></tr>';
         return;
       }
-      tbody.innerHTML = rows.map((r) => `
+      tbody.innerHTML = rows.map((r) => {
+        const isAnon = Boolean(r.isAnonymous) || r.consentToPublish === false;
+        return `
         <tr>
-          <td class="mono">${esc(r.bookingId)}</td>
-          <td>${esc(r.reviewerName || 'Verified Traveller')}</td>
+          <td class="mono">${esc(r.bookingId)}<div class="muted small" style="font-size:0.7rem;">${esc(fmtDateTime(r.createdAt))}</div></td>
+          <td><b>${esc(r.reviewerName || 'Verified Traveller')}</b><div class="small muted">${isAnon ? '🕶️ Anonymous Requested' : '👤 Show Profile Name'}</div></td>
           <td style="max-width:280px;"><b>${'★'.repeat(r.rating || 5)}</b><div class="small muted">${esc(r.comment || 'No written comment')}</div></td>
-          <td>${r.photoUrl ? `<a href="${esc(r.photoUrl)}" target="_blank" rel="noopener">View Photo</a>` : '<span class="muted">None</span>'}<div class="small muted">${r.consentToPublish ? 'Consent: Yes' : 'Consent: No'}</div></td>
+          <td>${r.photoUrl ? `<a href="${esc(r.photoUrl)}" target="_blank" rel="noopener">View Photo</a>` : '<span class="muted">None</span>'}</td>
           <td><span class="badge">${esc(r.status)}</span></td>
           <td style="white-space:nowrap;">
-            ${r.status !== 'approved' ? `<button type="button" class="btn btn--primary btn--sm" data-rev-id="${esc(r._id || r.bookingId)}" data-rev-status="approved" style="padding:4px 8px;font-size:0.74rem;">Approve</button>` : ''}
-            ${r.status !== 'rejected' ? `<button type="button" class="btn btn--ghost btn--sm" data-rev-id="${esc(r._id || r.bookingId)}" data-rev-status="rejected" style="padding:4px 8px;font-size:0.74rem;margin-left:4px;">Reject</button>` : ''}
+            ${r.status !== 'approved' ? `<button type="button" class="btn btn--primary btn--sm" data-rev-id="${esc(r._id || r.bookingId)}" data-rev-status="approved" style="padding:4px 8px;font-size:0.74rem;">✓ Post to Homepage</button>` : ''}
+            ${r.status !== 'rejected' ? `<button type="button" class="btn btn--ghost btn--sm" data-rev-id="${esc(r._id || r.bookingId)}" data-rev-status="rejected" style="padding:4px 8px;font-size:0.74rem;margin-left:4px;">✕ Hide / Reject</button>` : ''}
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
       tbody.querySelectorAll('[data-rev-id]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const id = btn.getAttribute('data-rev-id');

@@ -521,8 +521,10 @@ exports.listVehicles = async (req, res) => {
       ]
     });
   }
-  const vehicles = await Vehicle.find().populate('captain', 'name phone').sort({ code: 1 });
-  const counts = await Locker.aggregate([{ $group: { _id: { vehicle: '$vehicle', status: '$status' }, n: { $sum: 1 } } }]);
+  const [vehicles, counts] = await Promise.all([
+    Vehicle.find().populate('captain', 'name phone').sort({ code: 1 }).lean(),
+    Locker.aggregate([{ $group: { _id: { vehicle: '$vehicle', status: '$status' }, n: { $sum: 1 } } }])
+  ]);
   const stats = {};
   counts.forEach((c) => { const k = String(c._id.vehicle); (stats[k] = stats[k] || {})[c._id.status] = c.n; });
   res.json({ vehicles: vehicles.map((v) => vehicleAdminView(v, stats[String(v._id)] || {})) });
@@ -633,10 +635,18 @@ exports.listCaptains = async (req, res) => {
       captains: caps.map((c) => captainView(c, c.phone === '9000000002' ? ['HM-01', 'HM-T1'] : ['HM-B4', 'HM-A2']))
     });
   }
-  const captains = await User.find({ role: 'captain' }).sort({ name: 1 });
-  const vehicles = await Vehicle.find({ captain: { $in: captains.map((c) => c._id) } }).select('code captain');
+  const captains = await User.find({ role: 'captain' }).sort({ name: 1 }).lean();
+  const vehicles = captains.length
+    ? await Vehicle.find({ captain: { $in: captains.map((c) => c._id) } }).select('code captain').lean()
+    : [];
+  const vehByCap = new Map();
+  vehicles.forEach((v) => {
+    const k = String(v.captain);
+    if (!vehByCap.has(k)) vehByCap.set(k, []);
+    vehByCap.get(k).push(v.code);
+  });
   res.json({
-    captains: captains.map((c) => captainView(c, vehicles.filter((v) => String(v.captain) === String(c._id)).map((v) => v.code)))
+    captains: captains.map((c) => captainView(c, vehByCap.get(String(c._id)) || []))
   });
 };
 
@@ -741,27 +751,37 @@ exports.listCustomers = async (req, res) => {
     userQuery.$or = [{ name: rx }, { phone: rx }, { email: rx }];
   }
 
-  const users = await User.find(userQuery).sort({ createdAt: -1 });
+  const users = await User.find(userQuery).sort({ createdAt: -1 }).lean();
   const userIds = users.map((u) => u._id);
   const userIdStrings = userIds.map((id) => String(id));
 
-  const [bookings, logCountsAgg] = await Promise.all([
-    Booking.find({ user: { $in: userIds } })
-      .select('+handoverAttempts')
-      .populate('user', 'name phone email')
-      .populate('vehicle', 'code type captain')
-      .populate('locker', 'label')
-      .sort({ createdAt: -1 }),
-    AuditLog.aggregate([
-      { $match: { 'actor.userId': { $in: userIdStrings } } },
-      { $group: { _id: '$actor.userId', n: { $sum: 1 }, lastAt: { $max: '$occurredAt' } } }
-    ])
-  ]);
+  const [bookings, logCountsAgg] = userIds.length
+    ? await Promise.all([
+        Booking.find({ user: { $in: userIds } })
+          .select('+handoverAttempts')
+          .populate('user', 'name phone email')
+          .populate('vehicle', 'code type captain')
+          .populate('locker', 'label')
+          .sort({ createdAt: -1 })
+          .lean(),
+        AuditLog.aggregate([
+          { $match: { 'actor.userId': { $in: userIdStrings } } },
+          { $group: { _id: '$actor.userId', n: { $sum: 1 }, lastAt: { $max: '$occurredAt' } } }
+        ])
+      ])
+    : [[], []];
 
   const logMetaByUser = Object.fromEntries(logCountsAgg.map((x) => [x._id, { count: x.n, lastAt: x.lastAt }]));
+  const bookingsByUser = new Map();
+  for (const b of bookings) {
+    const uid = b.user && String(b.user._id || b.user);
+    if (!uid) continue;
+    if (!bookingsByUser.has(uid)) bookingsByUser.set(uid, []);
+    bookingsByUser.get(uid).push(b);
+  }
 
   const customers = users.map((u) => {
-    const userBookings = bookings.filter((b) => b.user && String(b.user._id || b.user) === String(u._id));
+    const userBookings = bookingsByUser.get(String(u._id)) || [];
     const totalSpent = userBookings.reduce((sum, b) => sum + ((b.price && b.price.total) || 0), 0);
     const totalBags = userBookings.reduce((sum, b) => sum + (b.bags || 1), 0);
     const lm = logMetaByUser[String(u._id)] || { count: 0, lastAt: null };

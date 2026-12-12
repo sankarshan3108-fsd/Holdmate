@@ -185,6 +185,54 @@ const SEED_COLLEGES = [
     ambassadorCode: 'SKCET-AMB-01',
     eventPricingNote: 'First-trip student discount via FIRSTBOOK or COLLEGE20',
     active: true
+  },
+  {
+    code: 'BHARATHIAR',
+    name: 'Bharathiar University & Maruthamalai Rd Hub',
+    shortName: 'Bharathiar Univ',
+    address: 'Maruthamalai Main Road, Vadavalli, Coimbatore 641046',
+    lat: 11.0380,
+    lng: 76.8850,
+    pickupSpots: [
+      { name: 'Bharathiar University / Vadavalli', lat: 11.0380, lng: 76.8850 }
+    ],
+    storageCapacity: 22,
+    defaultCouponCode: 'COLLEGE20',
+    ambassadorCode: 'BU-AMB-01',
+    eventPricingNote: 'Weekend & exam run student passes via COLLEGE20',
+    active: true
+  },
+  {
+    code: 'KARPAGAM',
+    name: 'Karpagam & Pollachi Rd Belt Hub',
+    shortName: 'Pollachi Rd / Karpagam',
+    address: 'Eachanari Pollachi Main Rd, Coimbatore 641021',
+    lat: 10.9160,
+    lng: 76.9760,
+    pickupSpots: [
+      { name: 'Pollachi Rd / Karpagam (Eachanari)', lat: 10.9160, lng: 76.9760 }
+    ],
+    storageCapacity: 24,
+    defaultCouponCode: 'COLLEGE20',
+    ambassadorCode: 'KAHE-AMB-01',
+    eventPricingNote: '₹99 entry student corridor & goods-auto hostel pickup',
+    active: true
+  },
+  {
+    code: 'AMRITA',
+    name: 'Amrita Vishwa Vidyapeetham (Ettimadai Feeder)',
+    shortName: 'Amrita Feeder',
+    address: 'Madukkarai Highway Feeder Gate, Coimbatore 641105',
+    lat: 10.9050,
+    lng: 76.9420,
+    pickupSpots: [
+      { name: 'Amrita Ettimadai Feeder (Madukkarai)', lat: 10.9050, lng: 76.9420 }
+    ],
+    storageCapacity: 26,
+    defaultCouponCode: 'COLLEGE20',
+    ambassadorCode: 'AMR-AMB-01',
+    eventPricingNote: 'Scheduled weekend goods-auto runs via COLLEGE20',
+    active: true
   }
 ];
 

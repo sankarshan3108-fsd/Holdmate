@@ -454,6 +454,7 @@ router.patch(
 
 /* ---------- Trust, Reviews, Colleges, Coupons, Communities & Admin BI ---------- */
 router.get('/trust/summary', validate({ query: empty }), a(growthCtrl.getTrustSummary));
+router.get('/reviews/mine', requireAuth, validate({ query: empty }), a(growthCtrl.myReviewedBookingIds));
 router.post(
   '/reviews',
   requireAuth,
@@ -463,6 +464,7 @@ router.post(
       rating: z.coerce.number().int().min(1).max(5),
       comment: z.string().trim().max(800).optional(),
       photoUrl: z.string().trim().max(500).optional().nullable(),
+      isAnonymous: z.boolean().optional(),
       consentToPublish: z.boolean().optional()
     }).strict()
   }),
