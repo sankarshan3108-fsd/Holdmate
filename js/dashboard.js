@@ -412,8 +412,26 @@
 
     const reserveModal = document.getElementById('reserve-modal');
     const qTimeInput = document.getElementById('q-time');
+    const qDropTimeInput = document.getElementById('q-drop-time');
+    const qHoursInput = document.getElementById('q-hours');
     const pad = (n) => String(n).padStart(2, '0');
     const localISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+    function syncQDropFromHours() {
+      if (!qTimeInput || !qDropTimeInput || !qTimeInput.value) return;
+      const p = new Date(qTimeInput.value);
+      if (isNaN(p.getTime())) return;
+      const hrs = Math.max(1, Math.min(48, Number(qHoursInput?.value) || 4));
+      qDropTimeInput.min = localISO(new Date(p.getTime() + 3600000));
+      qDropTimeInput.value = localISO(new Date(p.getTime() + hrs * 3600000));
+    }
+    function syncQHoursFromDrop() {
+      if (!qTimeInput || !qDropTimeInput || !qTimeInput.value || !qDropTimeInput.value) return;
+      const p = new Date(qTimeInput.value);
+      const d = new Date(qDropTimeInput.value);
+      if (isNaN(p.getTime()) || isNaN(d.getTime()) || d.getTime() <= p.getTime()) return;
+      if (qHoursInput) qHoursInput.value = String(Math.max(1, Math.min(48, Math.ceil((d.getTime() - p.getTime()) / 3600000))));
+    }
 
     if (qTimeInput) {
       const now = new Date();
@@ -421,6 +439,15 @@
         qTimeInput.value = localISO(new Date(now.getTime() + 60 * 60 * 1000));
       }
       qTimeInput.min = localISO(now);
+      syncQDropFromHours();
+      qTimeInput.addEventListener('change', syncQDropFromHours);
+    }
+    if (qDropTimeInput) qDropTimeInput.addEventListener('change', () => { syncQHoursFromDrop(); refreshSlotAvailability(); });
+    if (qHoursInput) {
+      qHoursInput.addEventListener('input', syncQDropFromHours);
+      qHoursInput.addEventListener('change', syncQDropFromHours);
+      const hStepper = qHoursInput.closest('[data-stepper]');
+      if (hStepper) hStepper.addEventListener('click', () => setTimeout(syncQDropFromHours, 0));
     }
 
     async function openReserveModal(pre) {
@@ -443,7 +470,7 @@
       const dropStr = needsDrop
         ? ((pre && pre.to && pre.to.name) || (qDrop ? qDrop.value.trim() : 'Coimbatore Airport'))
         : pickupStr;
-      const hoursVal = parseInt((pre && pre.hours) || (qHours ? qHours.value : 4), 10) || 4;
+      const hoursVal = Math.max(1, Math.min(48, parseInt((pre && pre.hours) || (qHours ? qHours.value : 4), 10) || 4));
       const bagsVal = parseInt((pre && pre.bags) || (qBags ? qBags.value : 2), 10) || 2;
       const kgVal = parseFloat((pre && pre.kg) || (qKg ? qKg.value : 15)) || 15;
 
@@ -452,6 +479,27 @@
         pickupTime = new Date(Date.now() + 60 * 60 * 1000);
         if (qTimeInput) qTimeInput.value = localISO(pickupTime);
       }
+      let dropTime = qDropTimeInput && qDropTimeInput.value
+        ? new Date(qDropTimeInput.value)
+        : new Date(pickupTime.getTime() + hoursVal * 3600000);
+      if (isNaN(dropTime.getTime()) || dropTime.getTime() <= pickupTime.getTime()) {
+        dropTime = new Date(pickupTime.getTime() + hoursVal * 3600000);
+        if (qDropTimeInput) qDropTimeInput.value = localISO(dropTime);
+      }
+      const computedHours = Math.max(1, Math.ceil((dropTime.getTime() - pickupTime.getTime()) / 3600000));
+      if (computedHours > 48) {
+        HM.toast('Maximum hold duration between pickup and drop-off is 48 hours.', 'err');
+        return;
+      }
+      const dropWindowVal = document.getElementById('q-drop-window')?.value || '30min';
+      const dropInstrVal = (document.getElementById('q-drop-instr')?.value || '').trim();
+      const recvNameVal = (document.getElementById('q-recv-name')?.value || '').trim();
+      const recvPhoneVal = (document.getElementById('q-recv-phone')?.value || '').replace(/[\s\-()]/g, '').replace(/^(\+91|91|0)(?=\d{10}$)/, '');
+      if (recvNameVal && !/^[6-9]\d{9}$/.test(recvPhoneVal)) {
+        HM.toast('Enter a valid 10-digit Indian mobile number for alternate receiver.', 'err');
+        return;
+      }
+      const dropContact = recvNameVal && recvPhoneVal ? { name: recvNameVal, phone: recvPhoneVal } : null;
 
       HM.toast('Preparing guaranteed quote & van dispatch...', 'ok');
 
@@ -472,7 +520,9 @@
             serviceType,
             pickup: { lat: pickupPlace.lat, lng: pickupPlace.lng },
             ...(needsDrop ? { drop: { lat: dropPlace.lat, lng: dropPlace.lng } } : {}),
-            hours: hoursVal,
+            pickupTime: pickupTime.toISOString(),
+            dropTime: dropTime.toISOString(),
+            hours: computedHours,
             bags: bagsVal,
             weightKg: kgVal
           });
@@ -527,10 +577,14 @@
       currentReserveData = {
         pickup: pickupPlace,
         drop: dropPlace,
-        hours: hoursVal,
+        hours: computedHours,
         bags: bagsVal,
         weightKg: kgVal,
         pickupTime: pickupTime.toISOString(),
+        dropTime: dropTime.toISOString(),
+        dropWindow: dropWindowVal,
+        dropInstructions: dropInstrVal,
+        dropContact,
         serviceType,
         collegeCode: selectedCollege,
         couponCode: enteredCoupon,
@@ -549,13 +603,17 @@
       const bVal = document.getElementById('res-bags-val');
       if (bVal) bVal.textContent = `${bagsVal} Bags · ${kgVal} kg`;
       const hVal = document.getElementById('res-hours-val');
-      if (hVal) hVal.textContent = `${hoursVal} Hours Hold`;
+      if (hVal) hVal.textContent = `${computedHours} Hours Hold`;
       const vVal = document.getElementById('res-van-val');
       if (vVal) vVal.textContent = `${quote.vehicle.name} · Compartment Assigned`;
       const sVal = document.getElementById('res-schedule-val');
       if (sVal) sVal.textContent = pickupTime.toLocaleDateString('en-IN', {
         month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
       });
+      const dsVal = document.getElementById('res-drop-schedule-val');
+      if (dsVal) {
+        dsVal.textContent = `${dropTime.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (${dropWindowVal})`;
+      }
       const tPrice = document.getElementById('res-total-price');
       if (tPrice) tPrice.textContent = `₹${quote.price.total}`;
       const btnText = document.getElementById('rzp-btn-text');
@@ -676,6 +734,10 @@
                 lng: currentReserveData.drop.lng
               },
               pickupTime: currentReserveData.pickupTime,
+              dropTime: currentReserveData.dropTime,
+              dropWindow: currentReserveData.dropWindow || '30min',
+              ...(currentReserveData.dropInstructions ? { dropInstructions: currentReserveData.dropInstructions } : {}),
+              ...(currentReserveData.dropContact ? { dropContact: currentReserveData.dropContact } : {}),
               holdHours: currentReserveData.hours,
               bags: currentReserveData.bags,
               weightKg: currentReserveData.weightKg,
@@ -985,11 +1047,23 @@
             <div class="tg-item">
               <span class="k">Pickup Location</span>
               <span class="v">${escHtml(b.pickup ? b.pickup.name : 'Coimbatore Junction')}</span>
+              <small class="muted" style="font-size:0.74rem;display:block;margin-top:2px;">${b.pickupTime ? new Date(b.pickupTime).toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</small>
             </div>
             <div class="tg-item">
               <span class="k">Drop-off Destination</span>
               <span class="v">${escHtml(b.drop ? b.drop.name : 'Coimbatore Airport')}</span>
+              <small class="muted" style="font-size:0.74rem;display:block;margin-top:2px;">Target: ${b.dropTime || b.holdUntil ? new Date(b.dropTime || b.holdUntil).toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'} (${escHtml(b.dropWindow || '30min')})</small>
             </div>
+            ${b.dropSla && !isCancelled ? `
+              <div class="tg-item" style="grid-column:span 2;">
+                <span class="k">Drop-Off SLA &amp; Handover</span>
+                <span class="v" style="font-size:0.86rem;color:${b.dropSla.status === 'overdue' || b.dropSla.status === 'completed_late' ? '#ef4444' : '#10b981'};">
+                  ${b.dropSla.status === 'completed_on_time' ? '✔ Delivered On Time' : b.dropSla.status === 'completed_late' ? `Delivered (+${b.dropSla.delayMinutes}m)` : b.dropSla.status === 'overdue' ? `Drop Overdue (${b.dropSla.overdueMinutes}m)` : b.dropSla.status === 'due_soon' ? `Drop due in ${b.dropSla.minutesRemaining} min` : `Scheduled (${b.holdHours || 4}h hold)`}
+                </span>
+                ${b.dropInstructions ? `<small class="muted" style="font-size:0.75rem;display:block;margin-top:2px;">Note: ${escHtml(b.dropInstructions)}</small>` : ''}
+                ${b.dropContact && b.dropContact.name ? `<small class="muted" style="font-size:0.75rem;display:block;margin-top:2px;">Authorized receiver: ${escHtml(b.dropContact.name)} (${escHtml(b.dropContact.phone)})</small>` : ''}
+              </div>
+            ` : ''}
             <div class="tg-item">
               <span class="k">Assigned Locker</span>
               <span class="v" style="color:var(--accent-cyan);">${escHtml(b.locker || 'B3')} (${escHtml(b.vehicle ? b.vehicle.code : 'HM-01')})</span>
@@ -1338,29 +1412,67 @@
       const b = bookingsCache[id];
       if (!b) return;
       const curTime = b.pickupTime ? localISO(new Date(b.pickupTime)) : localISO(new Date(Date.now() + 7200000));
+      const curDropTime = (b.dropTime || b.holdUntil)
+        ? localISO(new Date(b.dropTime || b.holdUntil))
+        : localISO(new Date((b.pickupTime ? new Date(b.pickupTime).getTime() : Date.now() + 7200000) + (Number(b.holdHours) || 4) * 3600000));
       const modal = makeDashOverlay('hm-modify-modal', `
         <h3 style="margin:0 0 6px;">Modify Reservation ${escHtml(id)}</h3>
-        <p class="muted small" style="margin:0 0 14px;">Available before pickup (&gt;60 min notice). Lockers are re-checked automatically.</p>
-        <div class="field" style="margin-bottom:10px;"><label>New Pickup Date &amp; Time</label><input id="mod-time" type="datetime-local" value="${escHtml(curTime)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
-        <div class="field" style="margin-bottom:10px;"><label>Hold Duration (hours)</label><input id="mod-hours" type="number" min="1" max="48" value="${Number(b.holdHours || 4)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
-        <div class="field" style="margin-bottom:14px;"><label>Notes / Instructions</label><input id="mod-notes" type="text" value="${escHtml(b.notes || '')}" placeholder="Optional captain note" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+        <p class="muted small" style="margin:0 0 14px;">Available before pickup (&gt;60 min notice). Lockers &amp; fare recalculate automatically.</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+          <div class="field"><label>Pickup Date &amp; Time</label><input id="mod-time" type="datetime-local" value="${escHtml(curTime)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+          <div class="field"><label>Drop-Off Date &amp; Time</label><input id="mod-drop-time" type="datetime-local" value="${escHtml(curDropTime)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+          <div class="field"><label>Hold Duration (hours)</label><input id="mod-hours" type="number" min="1" max="48" value="${Number(b.holdHours || 4)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+          <div class="field"><label>Drop Window</label>
+            <select id="mod-drop-win" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;">
+              <option value="30min" ${(!b.dropWindow || b.dropWindow === '30min') ? 'selected' : ''}>±30 min</option>
+              <option value="exact" ${b.dropWindow === 'exact' ? 'selected' : ''}>Exact (±10m)</option>
+              <option value="1hr" ${b.dropWindow === '1hr' ? 'selected' : ''}>±1 hr</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:10px;"><label>Drop-Off Location</label><input id="mod-drop-place" list="places" type="text" value="${escHtml(b.drop ? b.drop.name : '')}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+        <div class="field" style="margin-bottom:10px;"><label>Drop Gate / Handover Instructions</label><input id="mod-drop-instr" type="text" value="${escHtml(b.dropInstructions || '')}" placeholder="e.g. Call at Arrival Gate 2" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+        <div class="field" style="margin-bottom:14px;"><label>General Notes</label><input id="mod-notes" type="text" value="${escHtml(b.notes || '')}" placeholder="Optional captain note" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
         <div style="display:flex;gap:10px;justify-content:flex-end;">
           <button type="button" id="mod-cancel" class="btn btn--light btn--sm">Close</button>
           <button type="button" id="mod-save" class="btn btn--primary btn--sm">Save Changes</button>
         </div>
       `);
+      const modTimeEl = document.getElementById('mod-time');
+      const modDropEl = document.getElementById('mod-drop-time');
+      const modHrsEl = document.getElementById('mod-hours');
+      modHrsEl.addEventListener('change', () => {
+        const p = new Date(modTimeEl.value);
+        if (!isNaN(p.getTime())) modDropEl.value = localISO(new Date(p.getTime() + Math.max(1, Math.min(48, Number(modHrsEl.value) || 4)) * 3600000));
+      });
+      modDropEl.addEventListener('change', () => {
+        const p = new Date(modTimeEl.value), d = new Date(modDropEl.value);
+        if (!isNaN(p.getTime()) && !isNaN(d.getTime()) && d > p) modHrsEl.value = String(Math.max(1, Math.min(48, Math.ceil((d - p) / 3600000))));
+      });
       document.getElementById('mod-cancel').addEventListener('click', () => modal.remove());
       document.getElementById('mod-save').addEventListener('click', async () => {
         try {
-          await HM.api(`/bookings/${encodeURIComponent(id)}`, {
+          const dropName = document.getElementById('mod-drop-place').value.trim();
+          let dropObj = b.drop;
+          if (dropName && (!b.drop || dropName !== b.drop.name)) {
+            dropObj = (HM.resolvePlace ? await HM.resolvePlace(dropName) : null);
+            if (!dropObj) { HM.toast(`Could not locate drop-off "${dropName}". Pick from suggestions.`, 'err'); return; }
+          }
+          const res = await HM.api(`/bookings/${encodeURIComponent(id)}`, {
             method: 'PATCH',
             body: {
-              pickupTime: new Date(document.getElementById('mod-time').value).toISOString(),
-              holdHours: Number(document.getElementById('mod-hours').value) || 4,
+              pickupTime: new Date(modTimeEl.value).toISOString(),
+              dropTime: new Date(modDropEl.value).toISOString(),
+              holdHours: Number(modHrsEl.value) || 4,
+              drop: dropObj,
+              dropWindow: document.getElementById('mod-drop-win').value,
+              dropInstructions: document.getElementById('mod-drop-instr').value.trim(),
               notes: document.getElementById('mod-notes').value.trim()
             }
           });
-          HM.toast(`Reservation ${id} updated.`, 'ok');
+          HM.toast(res.priceDelta ? `Reservation ${id} updated (Fare ${res.priceDelta > 0 ? `+₹${res.priceDelta}` : `-₹${Math.abs(res.priceDelta)}`}).` : `Reservation ${id} updated.`, 'ok');
           modal.remove();
           await loadBookings();
         } catch (err) {
@@ -1463,6 +1575,7 @@
           </div>
           <div style="padding:12px;border-radius:12px;border:1px solid var(--border-card);background:var(--bg-surface-elevated);font-size:0.86rem;line-height:1.7;">
             <div><b>Booking:</b> ${escHtml(r.bookingId)} · <b>Route:</b> ${escHtml(r.route)}</div>
+            <div><b>Schedule:</b> ${r.pickupTime ? new Date(r.pickupTime).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '—'} → ${r.dropTime ? new Date(r.dropTime).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '—'} (${escHtml(r.dropWindow || '30min')})</div>
             <div><b>Customer:</b> ${escHtml(r.customer)} · <b>Bags:</b> ${r.bags} (${r.weightKg} kg, ${r.holdHours}h)</div>
             <div><b>Payment:</b> ${escHtml((r.payment.status || '').toUpperCase())} via ${escHtml((r.payment.provider || 'razorpay').toUpperCase())} (${escHtml((r.payment.method || 'upi').toUpperCase())})</div>
             <div><b>Transaction Ref:</b> <span class="mono">${escHtml(r.payment.ref || '—')}</span></div>
@@ -1533,12 +1646,14 @@
       const badge = document.getElementById('q-slot-badge');
       if (!badge) return;
       const tVal = document.getElementById('q-time')?.value;
+      const dtVal = document.getElementById('q-drop-time')?.value;
       const hVal = Number(document.getElementById('q-hours')?.value) || 4;
       const bVal = Number(document.getElementById('q-bags')?.value) || 2;
       const kVal = Number(document.getElementById('q-kg')?.value) || 15;
       try {
         const iso = tVal ? new Date(tVal).toISOString() : new Date(Date.now() + 3600000).toISOString();
-        const res = await HM.api(`/availability?pickupTime=${encodeURIComponent(iso)}&holdHours=${hVal}&bags=${bVal}&weightKg=${kVal}`, { silent: true });
+        const dropQs = dtVal ? `&dropTime=${encodeURIComponent(new Date(dtVal).toISOString())}` : '';
+        const res = await HM.api(`/availability?pickupTime=${encodeURIComponent(iso)}${dropQs}&holdHours=${hVal}&bags=${bVal}&weightKg=${kVal}`, { silent: true });
         const av = res && res.availability;
         if (av) {
           badge.innerHTML = av.available

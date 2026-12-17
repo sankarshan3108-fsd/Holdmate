@@ -518,18 +518,18 @@
           const dx = a.x - b.x, dy = a.y - b.y;
           const d2 = dx * dx + dy * dy;
           if (d2 < max2) {
-            ctx.strokeStyle = `rgba(94,200,255,${(0.16 * (1 - d2 / max2)).toFixed(3)})`;
+            ctx.strokeStyle = `rgba(29,185,160,${(0.18 * (1 - d2 / max2)).toFixed(3)})`;
             ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
           }
         }
         const pdx = a.x - pointer.x, pdy = a.y - pointer.y;
         const pd2 = pdx * pdx + pdy * pdy;
         if (pd2 < 32000) {
-          ctx.strokeStyle = `rgba(94,200,255,${(0.35 * (1 - pd2 / 32000)).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(29,185,160,${(0.38 * (1 - pd2 / 32000)).toFixed(3)})`;
           ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(pointer.x, pointer.y); ctx.stroke();
         }
       }
-      ctx.fillStyle = 'rgba(227,237,255,.75)';
+      ctx.fillStyle = 'rgba(29,185,160,.75)';
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();

@@ -237,7 +237,7 @@ function daysAgo(n) {
 async function buildAdminBIAnalytics() {
   const [bookings, reviews, coupons, colleges] = isDbConnected()
     ? await Promise.all([
-        Booking.find().select('bookingId user serviceType pickup drop pickupTime status price payment collegeCode couponCode createdAt bags weightKg distanceKm').lean(),
+        Booking.find().select('bookingId user serviceType pickup drop pickupTime dropTime holdUntil dropWindow actualDeliveredAt status price payment collegeCode couponCode createdAt bags weightKg distanceKm').lean(),
         Review.find().lean(),
         Coupon.find().lean(),
         College.find().lean()
@@ -262,6 +262,10 @@ async function buildAdminBIAnalytics() {
   let paidRevenue = 0;
   let gatewayFeesInr = 0;
   let netSettlementInr = 0;
+  let evaluatedCompleted = 0;
+  let onTimeDelivered = 0;
+  let delayedDelivered = 0;
+  let activeOverdue = 0;
   const userCounts = {};
   const collegeAgg = {};
   const pickupAgg = {};
@@ -281,6 +285,20 @@ async function buildAdminBIAnalytics() {
     if (b.status === 'cancelled') {
       cancelledCount += 1;
       continue;
+    }
+
+    const dropAt = b.dropTime || b.holdUntil;
+    if (dropAt) {
+      const graceMin = b.dropWindow === '1hr' ? 60 : b.dropWindow === '30min' ? 30 : 10;
+      const deadlineMs = new Date(dropAt).getTime() + graceMin * 60000;
+      if (b.status === 'delivered') {
+        evaluatedCompleted += 1;
+        const doneAtMs = new Date(b.actualDeliveredAt || b.updatedAt || dropAt).getTime();
+        if (doneAtMs <= deadlineMs) onTimeDelivered += 1;
+        else delayedDelivered += 1;
+      } else if (now.getTime() > deadlineMs) {
+        activeOverdue += 1;
+      }
     }
 
     const tot = Number(b.price && b.price.total) || 0;
@@ -321,6 +339,7 @@ async function buildAdminBIAnalytics() {
   const repeatBookingPct = distinctUsers > 0 ? Math.round((returningUsers / distinctUsers) * 1000) / 10 : 0;
   const cancellationPct = bookings.length > 0 ? Math.round((cancelledCount / bookings.length) * 1000) / 10 : 0;
   const avgOrderValue = nonCancelled > 0 ? Math.round(grossRevenue / nonCancelled) : 0;
+  const onTimePct = evaluatedCompleted > 0 ? Math.round((onTimeDelivered / evaluatedCompleted) * 1000) / 10 : 100;
 
   const approvedReviews = reviews.filter((r) => r.status === 'approved');
   const avgRating = approvedReviews.length
@@ -356,6 +375,13 @@ async function buildAdminBIAnalytics() {
       approvedCount: approvedReviews.length,
       pendingModerationCount: reviews.filter((r) => r.status === 'pending').length,
       totalReviews: reviews.length
+    },
+    sla: {
+      evaluatedCompleted,
+      onTimeDelivered,
+      delayedDelivered,
+      onTimePct,
+      activeOverdue
     },
     colleges: colleges.map((c) => ({
       code: c.code,

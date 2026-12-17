@@ -570,7 +570,9 @@ exports.exportAdminBI = async (req, res) => {
     ['Financials', 'Gateway Charges (INR)', bi.financials.gatewayFeesInr, ''],
     ['Financials', 'Net Settlement (INR)', bi.financials.netSettlementInr, ''],
     ['Financials', 'Cancellation %', `${bi.financials.cancellationPct}%`, ''],
-    ['Ratings', 'Average Rating', bi.ratings.average, `${bi.ratings.approvedCount} approved`]
+    ['Ratings', 'Average Rating', bi.ratings.average, `${bi.ratings.approvedCount} approved`],
+    ['SLA', 'On-Time Drop Rate', `${bi.sla ? bi.sla.onTimePct : 100}%`, `${bi.sla ? bi.sla.onTimeDelivered : 0} on-time / ${bi.sla ? bi.sla.delayedDelivered : 0} delayed`],
+    ['SLA', 'Active Overdue Drops', bi.sla ? bi.sla.activeOverdue : 0, 'Requires dispatch priority']
   ];
   bi.colleges.forEach((c) => rows.push(['College', c.name, c.bookings, `Revenue INR ${c.revenue}`]));
   bi.coupons.forEach((c) => rows.push(['Coupon', c.code, c.usedCount, c.active ? 'active' : 'inactive']));

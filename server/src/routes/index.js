@@ -101,6 +101,8 @@ router.post(
       pickup: s.point.optional(),
       drop: s.point.optional(),
       distanceKm: z.coerce.number().min(0).max(100).optional(),
+      pickupTime: z.coerce.date().optional(),
+      dropTime: z.coerce.date().optional(),
       hours: s.hours.default(4),
       bags: s.bags.default(1),
       weightKg: s.weightKg.default(5)
@@ -115,7 +117,11 @@ const createBooking = z.object({
   pickup: s.place,
   drop: s.place.optional(),
   pickupTime: z.coerce.date({ errorMap: () => ({ message: 'Pickup time must be a valid date/time' }) }),
-  holdHours: s.hours,
+  dropTime: z.coerce.date({ errorMap: () => ({ message: 'Drop-off time must be a valid date/time' }) }).optional(),
+  dropWindow: s.dropWindow.optional(),
+  dropInstructions: z.string().trim().max(300).optional(),
+  dropContact: s.dropContact.nullable().optional(),
+  holdHours: s.hours.optional(),
   bags: s.bags,
   weightKg: s.weightKg,
   collegeCode: z.string().trim().toUpperCase().max(24).optional().nullable(),
@@ -129,8 +135,12 @@ const createBooking = z.object({
 
 const modifyBookingBody = z.object({
   pickupTime: z.coerce.date().optional(),
+  dropTime: z.coerce.date().optional(),
   holdHours: s.hours.optional(),
   drop: s.place.optional(),
+  dropWindow: s.dropWindow.optional(),
+  dropInstructions: z.string().trim().max(300).optional(),
+  dropContact: s.dropContact.nullable().optional(),
   notes: z.string().trim().max(300).optional(),
   reminderRequested: z.boolean().optional()
 }).strict().refine((b) => Object.keys(b).length > 0, { message: 'Nothing to modify' });
@@ -140,6 +150,9 @@ const groupBookingBody = z.object({
   pickup: s.place,
   drop: s.place.optional(),
   pickupTime: z.coerce.date({ errorMap: () => ({ message: 'Pickup time must be a valid date/time' }) }),
+  dropTime: z.coerce.date().optional(),
+  dropWindow: s.dropWindow.optional(),
+  dropInstructions: z.string().trim().max(300).optional(),
   holdHours: s.hours.default(4),
   bags: s.bags.default(2),
   weightKg: s.weightKg.default(15),
@@ -268,6 +281,9 @@ router.get(
     query: z.object({
       status: z.enum(['booked', 'picked_up', 'in_locker', 'on_the_way', 'arrived', 'delivered', 'cancelled']).optional(),
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be YYYY-MM-DD').optional(),
+      dropDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'dropDate must be YYYY-MM-DD').optional(),
+      sla: z.enum(['all', 'overdue', 'on_time']).optional(),
+      sortBy: z.enum(['createdAt', 'pickupTime', 'dropTime']).optional(),
       from: z.string().max(40).optional(),
       to: z.string().max(40).optional(),
       search: z.string().max(120).optional(),
@@ -280,6 +296,23 @@ router.get(
 router.get('/admin/bookings/:id/full', ...adminOnly, validate({ params: s.bookingIdParam }), a(admin.getBookingFull));
 router.get('/admin/stats', ...adminOnly, validate({ query: empty }), a(admin.stats));
 router.patch('/admin/bookings/:id/assign', ...adminOnly, validate({ params: s.bookingIdParam, body: z.object({ vehicleId: s.vehicleRef }).strict() }), a(admin.assign));
+router.patch(
+  '/admin/bookings/:id/schedule',
+  ...adminOnly,
+  validate({
+    params: s.bookingIdParam,
+    body: z.object({
+      pickupTime: z.coerce.date().optional(),
+      dropTime: z.coerce.date().optional(),
+      holdHours: s.hours.optional(),
+      drop: s.place.optional(),
+      dropWindow: s.dropWindow.optional(),
+      dropInstructions: z.string().trim().max(300).optional(),
+      note: z.string().trim().max(300).optional()
+    }).strict().refine((b) => Object.keys(b).length > 0, { message: 'Provide at least one schedule field to update' })
+  }),
+  a(admin.rescheduleBooking)
+);
 router.patch(
   '/admin/bookings/:id/status',
   ...adminOnly,

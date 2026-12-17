@@ -6,6 +6,7 @@ const { User, Vehicle, Locker, Booking, LocationPing, AuditLog } = require('../m
 const { isDbConnected, memUsers, memBookings, memAuditLogs } = require('../models/memStore');
 const AppError = require('../utils/AppError');
 const { istDayRange } = require('../utils/time');
+const { inZone } = require('../utils/geo');
 const { lockerLabels, randomDigits } = require('../utils/ids');
 const { DEFAULT_LOCKERS } = require('../config/pricing');
 const svc = require('../services/booking.service');
@@ -24,13 +25,38 @@ function escapeRegExp(s) {
 
 /* ---------------- Bookings ---------------- */
 
-// GET /api/admin/bookings?status=&date=YYYY-MM-DD&from=&to=&search=&page=&limit=
+// GET /api/admin/bookings?status=&date=YYYY-MM-DD&dropDate=YYYY-MM-DD&sla=&sortBy=&from=&to=&search=&page=&limit=
 exports.listBookings = async (req, res) => {
-  const { status, date, from, to, search, page = 1, limit = 50 } = req.query;
+  const { status, date, dropDate, sla, sortBy = 'createdAt', from, to, search, page = 1, limit = 50 } = req.query;
 
   if (!isDbConnected()) {
     let items = Array.from(memBookings.values());
     if (status) items = items.filter((b) => b.status === status);
+    if (date) {
+      const { start, end } = istDayRange(date);
+      items = items.filter((b) => {
+        const t = new Date(b.pickupTime || 0);
+        return t >= start && t < end;
+      });
+    }
+    if (dropDate) {
+      const { start, end } = istDayRange(dropDate);
+      items = items.filter((b) => {
+        const dt = svc.getDropTime(b);
+        return dt && dt >= start && dt < end;
+      });
+    }
+    if (sla === 'overdue') {
+      items = items.filter((b) => {
+        const st = svc.computeDropSla(b);
+        return st && (st.status === 'overdue' || st.status === 'completed_late');
+      });
+    } else if (sla === 'on_time') {
+      items = items.filter((b) => {
+        const st = svc.computeDropSla(b);
+        return st && (st.status === 'completed_on_time' || st.status === 'scheduled' || st.status === 'due_soon');
+      });
+    }
     if (search) {
       const q = search.trim().toLowerCase();
       items = items.filter((b) =>
@@ -39,7 +65,13 @@ exports.listBookings = async (req, res) => {
           .some((v) => String(v).toLowerCase().includes(q))
       );
     }
-    items.sort((a, b) => new Date(b.createdAt || b.pickupTime) - new Date(a.createdAt || a.pickupTime));
+    if (sortBy === 'dropTime') {
+      items.sort((a, b) => (svc.getDropTime(a)?.getTime() || 0) - (svc.getDropTime(b)?.getTime() || 0));
+    } else if (sortBy === 'pickupTime') {
+      items.sort((a, b) => new Date(a.pickupTime || 0) - new Date(b.pickupTime || 0));
+    } else {
+      items.sort((a, b) => new Date(b.createdAt || b.pickupTime) - new Date(a.createdAt || a.pickupTime));
+    }
     const total = items.length;
     const paged = items.slice((page - 1) * limit, page * limit);
     return res.json({ total, page, limit, pages: Math.max(1, Math.ceil(total / limit)), bookings: paged.map(svc.staffView) });
@@ -50,7 +82,17 @@ exports.listBookings = async (req, res) => {
   if (date) {
     const { start, end } = istDayRange(date);
     filter.pickupTime = { $gte: start, $lt: end };
-  } else if (from || to) {
+  }
+  if (dropDate) {
+    const { start, end } = istDayRange(dropDate);
+    filter.$and = filter.$and || [];
+    filter.$and.push({
+      $or: [
+        { dropTime: { $gte: start, $lt: end } },
+        { dropTime: null, holdUntil: { $gte: start, $lt: end } }
+      ]
+    });
+  } else if (!date && (from || to)) {
     filter.createdAt = {};
     if (from) {
       const d = new Date(from);
@@ -79,8 +121,28 @@ exports.listBookings = async (req, res) => {
     ];
   }
 
+  const sortSpec = sortBy === 'dropTime'
+    ? { dropTime: 1, holdUntil: 1 }
+    : sortBy === 'pickupTime'
+      ? { pickupTime: 1 }
+      : { createdAt: -1, pickupTime: -1 };
+
+  if (sla === 'overdue' || sla === 'on_time') {
+    const allItems = await populate(Booking.find(filter).select('+handoverAttempts').sort(sortSpec));
+    const filtered = allItems.filter((b) => {
+      const st = svc.computeDropSla(b);
+      if (!st) return false;
+      return sla === 'overdue'
+        ? (st.status === 'overdue' || st.status === 'completed_late')
+        : (st.status === 'completed_on_time' || st.status === 'scheduled' || st.status === 'due_soon');
+    });
+    const total = filtered.length;
+    const paged = filtered.slice((page - 1) * limit, page * limit);
+    return res.json({ total, page, limit, pages: Math.max(1, Math.ceil(total / limit)), bookings: paged.map(svc.staffView) });
+  }
+
   const [items, total] = await Promise.all([
-    populate(Booking.find(filter).select('+handoverAttempts').sort({ createdAt: -1, pickupTime: -1 }).skip((page - 1) * limit).limit(limit)),
+    populate(Booking.find(filter).select('+handoverAttempts').sort(sortSpec).skip((page - 1) * limit).limit(limit)),
     Booking.countDocuments(filter)
   ]);
   res.json({ total, page, limit, pages: Math.max(1, Math.ceil(total / limit)), bookings: items.map(svc.staffView) });
@@ -386,6 +448,112 @@ exports.updateBookingStatus = async (req, res) => {
     payload
   });
   res.json({ booking: staff });
+};
+
+// PATCH /api/admin/bookings/:id/schedule { pickupTime?, dropTime?, holdHours?, drop?, dropWindow?, dropInstructions?, note? }
+exports.rescheduleBooking = async (req, res) => {
+  const id = String(req.params.id || '').trim().toUpperCase();
+  const patch = req.body;
+  const actorName = (req.user && req.user.name) || 'HoldMate Admin';
+  const isMem = !isDbConnected();
+  const booking = isMem
+    ? memBookings.get(id)
+    : await populate(Booking.findOne({ bookingId: id }).select('+handoverAttempts'));
+
+  if (!booking) throw new AppError(404, `Booking ${id} not found.`, 'BOOKING_NOT_FOUND');
+  if (booking.status === 'delivered' || booking.status === 'cancelled') {
+    throw new AppError(409, `Cannot reschedule a ${booking.status} booking.`, 'NOT_MODIFIABLE');
+  }
+
+  const nextPickupInput = patch.pickupTime ? new Date(patch.pickupTime) : new Date(booking.pickupTime);
+  const nextDropTimeInput = patch.dropTime
+    ? new Date(patch.dropTime)
+    : (patch.holdHours !== undefined ? undefined : svc.getDropTime(booking));
+
+  const sched = svc.resolveSchedule({
+    pickupTime: nextPickupInput,
+    dropTime: nextDropTimeInput,
+    holdHours: patch.holdHours !== undefined ? Number(patch.holdHours) : Number(booking.holdHours)
+  });
+
+  if (patch.drop && !inZone(patch.drop)) {
+    throw new AppError(422, `Drop-off "${patch.drop.name}" is outside Coimbatore service zone.`, 'OUTSIDE_ZONE');
+  }
+
+  const prev = {
+    pickupTime: booking.pickupTime,
+    dropTime: svc.getDropTime(booking),
+    drop: booking.drop,
+    dropWindow: booking.dropWindow || '30min',
+    dropInstructions: booking.dropInstructions || ''
+  };
+
+  if (!isMem && (patch.pickupTime || patch.dropTime || patch.holdHours !== undefined)) {
+    const prevLockerId = booking.locker && (booking.locker._id || booking.locker);
+    const claim = await svc.claimLocker({
+      vehicleId: booking.vehicle && (booking.vehicle._id || booking.vehicle),
+      bookingObjectId: booking._id,
+      pickupTime: sched.pickupTime,
+      dropTime: sched.dropTime,
+      holdHours: sched.holdHours
+    }) || await svc.claimLocker({
+      minType: booking.vehicle && booking.vehicle.type ? booking.vehicle.type : 'van',
+      bookingObjectId: booking._id,
+      pickupTime: sched.pickupTime,
+      dropTime: sched.dropTime,
+      holdHours: sched.holdHours
+    });
+    if (!claim) throw new AppError(409, 'No locker available for that updated schedule.', 'NO_LOCKER');
+    if (String(claim.locker._id) !== String(prevLockerId)) {
+      await svc.releaseLocker(prevLockerId, booking._id);
+      booking.vehicle = claim.vehicle._id;
+      booking.locker = claim.locker._id;
+    }
+  }
+
+  booking.pickupTime = sched.pickupTime;
+  booking.dropTime = sched.dropTime;
+  booking.holdHours = sched.holdHours;
+  booking.holdUntil = sched.holdUntil;
+  if (patch.drop) booking.drop = patch.drop;
+  if (patch.dropWindow !== undefined) booking.dropWindow = patch.dropWindow;
+  if (patch.dropInstructions !== undefined) booking.dropInstructions = patch.dropInstructions;
+  booking.statusHistory.push({
+    status: booking.status,
+    at: new Date(),
+    by: req.user && req.user._id,
+    actorName,
+    actorRole: 'admin',
+    note: patch.note || `Admin updated schedule (Drop: ${new Date(sched.dropTime).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'short' })})`
+  });
+  await booking.save();
+
+  notify.customer(booking, 'rescheduled').catch(() => {});
+  audit.recordFromReq(req, {
+    category: 'admin',
+    action: 'admin.booking_rescheduled',
+    bookingId: booking.bookingId,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    target: { type: 'booking', id: booking.bookingId },
+    message: `Admin rescheduled ${booking.bookingId} (${sched.holdHours}h, drop=${booking.drop?.name})`,
+    changes: {
+      before: prev,
+      after: { pickupTime: booking.pickupTime, dropTime: booking.dropTime, drop: booking.drop, dropWindow: booking.dropWindow, dropInstructions: booking.dropInstructions }
+    }
+  });
+
+  const staff = svc.staffView(booking);
+  const payload = { booking: staff, byAdmin: true };
+  realtime.emitToBooking(booking.bookingId, 'booking:modified', payload);
+  realtime.emitSync({
+    event: 'sync:booking_modified',
+    bookingId: booking.bookingId,
+    customerId: booking.user ? String(booking.user._id || booking.user) : null,
+    captainId: booking.vehicle && booking.vehicle.captain ? String(booking.vehicle.captain._id || booking.vehicle.captain) : null,
+    vehicleCode: booking.vehicle && booking.vehicle.code,
+    payload
+  });
+  res.json({ ok: true, booking: staff });
 };
 
 // POST /api/admin/broadcast { target: 'all'|'captains'|'customers'|'booking'|'user', bookingId?, userId?, title, message, severity? }

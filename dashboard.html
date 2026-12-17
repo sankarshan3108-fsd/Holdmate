@@ -1325,7 +1325,7 @@
               </div>
 
               <div class="field">
-                <label for="q-time">Pickup time</label>
+                <label for="q-time">Pickup date &amp; time</label>
                 <div class="field__row">
                   <svg class="ic field__ic"><use href="#i-clock"/></svg>
                   <input id="q-time" name="time" type="datetime-local" required />
@@ -1333,11 +1333,30 @@
               </div>
 
               <div class="field">
+                <label for="q-drop-time">Drop-off date &amp; time</label>
+                <div class="field__row">
+                  <svg class="ic field__ic"><use href="#i-clock"/></svg>
+                  <input id="q-drop-time" name="dropTime" type="datetime-local" required />
+                </div>
+              </div>
+
+              <div class="field">
                 <label for="q-hours">Storage duration (hours)</label>
-                <div class="stepper" data-stepper data-min="1" data-max="72">
+                <div class="stepper" data-stepper data-min="1" data-max="48">
                   <button type="button" class="stepper__btn" data-step="-1" aria-label="Fewer hours"><svg class="ic"><use href="#i-minus"/></svg></button>
-                  <input id="q-hours" name="hours" type="number" inputmode="numeric" value="4" min="1" max="72" />
+                  <input id="q-hours" name="hours" type="number" inputmode="numeric" value="4" min="1" max="48" />
                   <button type="button" class="stepper__btn" data-step="1" aria-label="More hours"><svg class="ic"><use href="#i-plus"/></svg></button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="q-drop-window">Drop-off arrival window</label>
+                <div class="field__row">
+                  <select id="q-drop-window" style="width:100%;font-weight:700;">
+                    <option value="30min" selected>±30 min window</option>
+                    <option value="exact">Exact slot (±10 min)</option>
+                    <option value="1hr">±1 hr flexible</option>
+                  </select>
                 </div>
               </div>
 
@@ -1374,6 +1393,23 @@
                 </div>
                 <small id="q-coupon-feedback" class="muted small" style="display:block;margin-top:4px;"></small>
               </div>
+              <details id="q-drop-details" class="field field--full" style="padding:10px 14px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-surface-elevated);">
+                <summary style="cursor:pointer;font-weight:700;font-size:0.86rem;">+ Drop-off Delivery Details (Gate / Landmark Note or Alternate Receiver)</summary>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:10px;">
+                  <div>
+                    <label for="q-drop-instr" class="small">Drop Instructions (optional)</label>
+                    <div class="field__row"><input id="q-drop-instr" maxlength="300" placeholder="e.g. Terminal Departure Gate 3" /></div>
+                  </div>
+                  <div>
+                    <label for="q-recv-name" class="small">Alternate Receiver Name</label>
+                    <div class="field__row"><input id="q-recv-name" maxlength="80" placeholder="Optional authorized person" /></div>
+                  </div>
+                  <div>
+                    <label for="q-recv-phone" class="small">Receiver Phone</label>
+                    <div class="field__row"><input id="q-recv-phone" type="tel" inputmode="tel" placeholder="98765 43210" /></div>
+                  </div>
+                </div>
+              </details>
               <div class="field field--full" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:8px 12px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-surface-elevated);">
                 <label style="display:inline-flex;align-items:center;gap:8px;margin:0;cursor:pointer;font-size:0.86rem;">
                   <input type="checkbox" id="q-redeem-pts" />
@@ -1713,6 +1749,10 @@
                 <span class="res-stat-lbl">Pickup Schedule</span>
                 <b class="res-stat-val" id="res-schedule-val">Immediate Dispatch</b>
               </div>
+              <div class="res-stat-item" style="grid-column:span 2;">
+                <span class="res-stat-lbl">Target Drop-Off Schedule</span>
+                <b class="res-stat-val" id="res-drop-schedule-val">—</b>
+              </div>
             </div>
 
             <div class="reserve-total-strip">
@@ -1728,7 +1768,7 @@
           <div class="rzp-gateway-container">
             <div class="rzp-header-bar">
               <div style="display:flex;align-items:center;gap:8px;">
-                <span class="rzp-logo-text" style="font-weight:900;color:#0B49C6;font-size:1.15rem;letter-spacing:-0.5px;">Razorpay</span>
+                <span class="rzp-logo-text" style="font-weight:900;color:#017869;font-size:1.15rem;letter-spacing:-0.5px;">Razorpay</span>
                 <span class="rzp-pill">SECURE PAYMENT</span>
               </div>
               <span class="rzp-lock-note">256-Bit SSL Encrypted</span>

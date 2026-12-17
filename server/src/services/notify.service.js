@@ -16,9 +16,19 @@ const EVENTS = {
     lines: [
       'Your HoldMate luggage booking is confirmed.',
       `Pickup: ${b.pickup && b.pickup.name} on ${when(b.pickupTime)}.`,
-      `Drop-off: ${b.drop && b.drop.name}.`,
+      `Drop-off: ${b.drop && b.drop.name} on ${when(b.dropTime || b.holdUntil || b.pickupTime)} (${b.dropWindow || '30min'} window).`,
+      b.dropInstructions ? `Drop instructions: ${b.dropInstructions}` : '',
       `Total: ${inr(b.price && b.price.total)}.`,
       'Keep your 4-digit handover OTP private and share it only with your captain at final delivery.'
+    ]
+  }),
+  rescheduled: (b) => ({
+    subject: `Schedule updated for ${b.bookingId} — HoldMate`,
+    lines: [
+      `Your reservation ${b.bookingId} has an updated pickup/drop-off schedule.`,
+      `Pickup: ${b.pickup && b.pickup.name} at ${when(b.pickupTime)}.`,
+      `Drop-off: ${b.drop && b.drop.name} at ${when(b.dropTime || b.holdUntil || b.pickupTime)} (${b.dropWindow || '30min'} window).`,
+      b.dropInstructions ? `Drop instructions: ${b.dropInstructions}` : ''
     ]
   }),
   paid: (b) => ({

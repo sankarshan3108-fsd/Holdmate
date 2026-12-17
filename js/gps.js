@@ -118,8 +118,8 @@
 
     // Service zone + hub
     zoneCircle = L.circle([HUB.lat, HUB.lng], {
-      radius: CFG.ZONE_KM * 1000, color: '#0B49C6', weight: 2, dashArray: '8 8',
-      fillColor: '#5EC8FF', fillOpacity: 0.07, interactive: false
+      radius: CFG.ZONE_KM * 1000, color: '#017869', weight: 2, dashArray: '8 8',
+      fillColor: '#1DB9A0', fillOpacity: 0.08, interactive: false
     }).addTo(map);
     L.marker([HUB.lat, HUB.lng], {
       icon: L.divIcon({ className: '', html: `<div class="mk-hub">${icon('i-lock')}</div>`, iconSize: [40, 40], iconAnchor: [20, 20] }),
@@ -161,7 +161,7 @@
               <div class="etag-popup-head">
                 <div>
                   <span class="tag-id">Fleet ${escHtml(v.code)}</span>
-                  <div style="font-size:10px;color:#5EC8FF;">${escHtml((v.type || 'van').toUpperCase())} Cloakroom Unit</div>
+                  <div style="font-size:10px;color:#1DB9A0;">${escHtml((v.type || 'van').toUpperCase())} Cloakroom Unit</div>
                 </div>
                 <span class="tag-pill">● ${escHtml((v.status || 'active').toUpperCase())}</span>
               </div>
@@ -311,7 +311,7 @@
     if (!meMarker) {
       meMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="mk-me"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), zIndexOffset: 800, keyboard: false })
         .addTo(map).bindTooltip('You are here', { className: 'hm-tip', direction: 'top', offset: [0, -10] });
-      meCircle = L.circle(ll, { radius: me.acc, color: '#5EC8FF', weight: 1, fillColor: '#5EC8FF', fillOpacity: 0.15, interactive: false }).addTo(map);
+      meCircle = L.circle(ll, { radius: me.acc, color: '#1DB9A0', weight: 1, fillColor: '#1DB9A0', fillOpacity: 0.16, interactive: false }).addTo(map);
       meLine = L.polyline([[HUB.lat, HUB.lng], ll], { color: '#061440', weight: 2, dashArray: '4 8', opacity: 0.6, interactive: false }).addTo(map);
     } else {
       meMarker.setLatLng(ll); meCircle.setLatLng(ll).setRadius(me.acc); meLine.setLatLngs([[HUB.lat, HUB.lng], ll]);
@@ -591,7 +591,7 @@
           </div>
           <div class="etag-popup-grid">
             <div><span class="k">Assigned Van</span><span class="v">${vehCode}</span></div>
-            <div><span class="k">Locker</span><span class="v" style="color:#5EC8FF;">Compartment ${lockerLabel}</span></div>
+            <div><span class="k">Locker</span><span class="v" style="color:#1DB9A0;">Compartment ${lockerLabel}</span></div>
             <div><span class="k">Delivery Escort</span><span class="v">Capt. R. Kumar</span></div>
             <div><span class="k">Weight &amp; Battery</span><span class="v">15 kg · 98% </span></div>
             <div style="grid-column:span 2;"><span class="k">Destination</span><span class="v">${data.drop ? data.drop.name : 'Coimbatore'}</span></div>
@@ -619,9 +619,9 @@
           <div class="etag-popup-head">
             <div>
               <span class="tag-id">Captain R. Kumar</span>
-              <div style="font-size:10px;color:#38bdf8;">HoldMate Certified Escort</div>
+              <div style="font-size:10px;color:#1DB9A0;">HoldMate Certified Escort</div>
             </div>
-            <span class="tag-pill" style="background:rgba(56,189,248,0.2);color:#38bdf8;border-color:rgba(56,189,248,0.4);">● ON DUTY</span>
+            <span class="tag-pill" style="background:rgba(29,185,160,0.2);color:#1DB9A0;border-color:rgba(29,185,160,0.4);">● ON DUTY</span>
           </div>
           <div class="etag-popup-grid">
             <div><span class="k">Assigned Van</span><span class="v">${vehCode}</span></div>
@@ -670,7 +670,7 @@
       const pin = (cls, letter) => L.divIcon({ className: '', html: `<div class="mk-pt ${cls}"><b>${letter}</b></div>`, iconSize: [30, 30], iconAnchor: [15, 30] });
       trackLayer = L.layerGroup([
         L.polyline(ll, { color: '#FFFFFF', weight: 9, opacity: 0.95, interactive: false }),
-        L.polyline(ll, { color: '#0B49C6', weight: 5, interactive: false }),
+        L.polyline(ll, { color: '#017869', weight: 5, interactive: false }),
         L.marker([data.pickup.lat, data.pickup.lng], { icon: pin('', 'P'), keyboard: false }),
         L.marker([data.drop.lat, data.drop.lng], { icon: pin('mk-pt--drop', 'D'), keyboard: false }),
         personMarker,

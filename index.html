@@ -895,6 +895,12 @@
               <div class="field__row"><svg class="ic field__ic"><use href="#i-calendar"/></svg><input id="b-time" type="datetime-local" required /></div>
             </div>
             <div class="field">
+              <label for="b-drop-time">Drop-off date &amp; time</label>
+              <div class="field__row"><svg class="ic field__ic"><use href="#i-clock"/></svg><input id="b-drop-time" type="datetime-local" required /></div>
+            </div>
+          </div>
+          <div class="field-grid">
+            <div class="field">
               <label for="b-service">Service type</label>
               <div class="field__row">
                 <svg class="ic field__ic"><use href="#i-box"/></svg>
@@ -907,7 +913,35 @@
                 </select>
               </div>
             </div>
+            <div class="field">
+              <label for="b-drop-window">Drop-off arrival window</label>
+              <div class="field__row">
+                <svg class="ic field__ic"><use href="#i-clock"/></svg>
+                <select id="b-drop-window">
+                  <option value="30min" selected>±30 min window</option>
+                  <option value="exact">Exact slot (±10 min)</option>
+                  <option value="1hr">±1 hr flexible</option>
+                </select>
+              </div>
+            </div>
           </div>
+          <details id="b-drop-details" style="margin-top:8px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--ice);">
+            <summary style="cursor:pointer;font-weight:600;font-size:0.86rem;">+ Drop-off delivery details (gate note or alternate receiver)</summary>
+            <div class="field" style="margin-top:10px;">
+              <label for="b-drop-instr">Drop-off gate / handover instructions (optional)</label>
+              <div class="field__row"><input id="b-drop-instr" maxlength="300" placeholder="e.g. Gate 2 Arrival Hall, call on arrival" /></div>
+            </div>
+            <div class="field-grid" style="margin-top:8px;">
+              <div class="field">
+                <label for="b-recv-name">Receiver name (if not you)</label>
+                <div class="field__row"><svg class="ic field__ic"><use href="#i-user"/></svg><input id="b-recv-name" maxlength="80" placeholder="Alternate receiver" /></div>
+              </div>
+              <div class="field">
+                <label for="b-recv-phone">Receiver phone</label>
+                <div class="field__row"><svg class="ic field__ic"><use href="#i-phone"/></svg><input id="b-recv-phone" type="tel" inputmode="tel" placeholder="98765 43210" /></div>
+              </div>
+            </div>
+          </details>
           <p class="field-error" id="b-err-1" aria-live="polite"></p>
           <div class="bk-actions">
             <span class="muted small">Service zone: 15 km from Coimbatore Junction</span>
@@ -999,6 +1033,7 @@
               <div><span>Handover OTP</span><b class="mono" id="bd-otp">0000</b></div>
               <div><span>Vehicle · locker</span><b id="bd-vehicle">—</b></div>
               <div><span>Total</span><b id="bd-total">—</b></div>
+              <div style="grid-column:1 / -1;"><span>Pickup → Drop-off Schedule</span><b id="bd-schedule" style="font-size:0.88rem;">—</b></div>
             </div>
             <div class="bk-ticket__qr" id="bd-qr" aria-label="Handover QR pattern" role="img"></div>
           </div>

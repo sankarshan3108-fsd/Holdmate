@@ -20,8 +20,21 @@ const bookingSchema = new Schema(
     pickup: { type: placeSchema, required: true },
     drop: { type: placeSchema, required: true },
     pickupTime: { type: Date, required: true, index: true },
+    dropTime: { type: Date, index: true },
+    dropWindow: { type: String, enum: ['exact', '30min', '1hr'], default: '30min' },
+    dropInstructions: { type: String, trim: true, maxlength: 300, default: '' },
+    dropContact: {
+      type: {
+        name: { type: String, trim: true, maxlength: 80, default: null },
+        phone: { type: String, trim: true, maxlength: 20, default: null }
+      },
+      _id: false,
+      default: null
+    },
     holdHours: { type: Number, required: true, min: 1, max: 48 },
     holdUntil: { type: Date, index: true },
+    actualPickedUpAt: { type: Date, default: null },
+    actualDeliveredAt: { type: Date, default: null },
     bags: { type: Number, required: true, min: 1 },
     weightKg: { type: Number, required: true, min: 1 },
     distanceKm: { type: Number, required: true, min: 0 },
@@ -80,15 +93,27 @@ const bookingSchema = new Schema(
       amountPaise: { type: Number, default: null },
       gatewayFeePaise: { type: Number, default: 0 },
       netSettlementPaise: { type: Number, default: null },
-      receiptNumber: { type: String, default: null }
+      receiptNumber: { type: String, default: null },
+      adjustment: { type: Schema.Types.Mixed, default: null }
     }
   },
   { timestamps: true }
 );
 
 bookingSchema.pre('validate', function syncHoldUntil(next) {
-  if (!this.holdUntil && this.pickupTime && this.holdHours) {
-    this.holdUntil = new Date(new Date(this.pickupTime).getTime() + this.holdHours * 3600000);
+  if (this.pickupTime && this.dropTime) {
+    const startMs = new Date(this.pickupTime).getTime();
+    const endMs = new Date(this.dropTime).getTime();
+    if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs > startMs) {
+      this.holdUntil = new Date(endMs);
+      if (!this.holdHours) {
+        this.holdHours = Math.max(1, Math.min(48, Math.ceil((endMs - startMs) / 3600000)));
+      }
+    }
+  } else if (this.pickupTime && this.holdHours) {
+    const computedEnd = new Date(new Date(this.pickupTime).getTime() + this.holdHours * 3600000);
+    if (!this.dropTime) this.dropTime = computedEnd;
+    if (!this.holdUntil) this.holdUntil = computedEnd;
   }
   next();
 });
@@ -96,7 +121,9 @@ bookingSchema.pre('validate', function syncHoldUntil(next) {
 bookingSchema.index({ createdAt: -1 });
 bookingSchema.index({ user: 1, createdAt: -1 });
 bookingSchema.index({ status: 1, createdAt: -1 });
+bookingSchema.index({ dropTime: 1, status: 1 });
 bookingSchema.index({ vehicle: 1, status: 1, pickupTime: 1, holdUntil: 1 });
+bookingSchema.index({ vehicle: 1, status: 1, pickupTime: 1, dropTime: 1 });
 bookingSchema.index({ status: 1, collegeCode: 1 });
 
 bookingSchema.statics.STATUSES = STATUSES;

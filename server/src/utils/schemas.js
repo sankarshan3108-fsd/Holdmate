@@ -39,5 +39,10 @@ const trackRefParamAlt = z.object({
 /** A vehicle can be referenced by its Mongo id or its code (e.g. HM-01). */
 const vehicleRef = z.string().trim().min(1).max(40);
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
+const dropWindow = z.enum(['exact', '30min', '1hr']);
+const dropContact = z.object({
+  name: z.string().trim().min(1, 'Recipient name is required').max(80),
+  phone
+}).strict();
 
-module.exports = { z, phone, lat, lng, point, place, serviceType, hours, bags, weightKg, bookingIdParam, bookingIdParamAlt, trackRefParam, trackRefParamAlt, vehicleRef, objectId };
+module.exports = { z, phone, lat, lng, point, place, serviceType, hours, bags, weightKg, dropWindow, dropContact, bookingIdParam, bookingIdParamAlt, trackRefParam, trackRefParamAlt, vehicleRef, objectId };

@@ -363,6 +363,7 @@
       $$('[data-preset]', form).forEach((c) => c.classList.toggle('is-active', c === chip));
       if (tab !== 'pickup') setTab('pickup');
       fromI.value = p.from; toI.value = p.to; hoursI.value = String(p.hours); bagsI.value = p.bags; kgI.value = p.kg;
+      hoursI.dispatchEvent(new Event('change', { bubbles: true }));
       [fromI, toI].forEach((i) => { delete i.dataset.lat; delete i.dataset.label; });
       estimate();
     }));
@@ -377,7 +378,7 @@
       const id = ++reqId;
       const bags = clamp(parseInt(bagsI.value, 10) || 1, 1, 100);
       const kg = clamp(parseFloat(kgI.value) || 1, 1, 1000);
-      const hours = clamp(parseInt(hoursI.value, 10) || 1, 1, 72);
+      const hours = clamp(parseInt(hoursI.value, 10) || 1, 1, 48);
       bagsI.value = bags; kgI.value = kg; hoursI.value = hours;
       result.hidden = false;
       if (!fromI.value.trim()) return show('<p class="qr-warn">Please enter a pickup location, or tap “Use my location”.</p>', fromI);
@@ -519,8 +520,9 @@
     const steps = $$('.bk-step', modal);
     const prog = $$('.bk-progress li', modal);
     const f = {
-      from: $('#b-from'), to: $('#b-to'), time: $('#b-time'), service: $('#b-service'),
-      bags: $('#b-bags'), kg: $('#b-kg'), hours: $('#b-hours'), name: $('#b-name'), phone: $('#b-phone'),
+      from: $('#b-from'), to: $('#b-to'), time: $('#b-time'), dropTime: $('#b-drop-time'),
+      dropWindow: $('#b-drop-window'), dropInstr: $('#b-drop-instr'), recvName: $('#b-recv-name'), recvPhone: $('#b-recv-phone'),
+      service: $('#b-service'), bags: $('#b-bags'), kg: $('#b-kg'), hours: $('#b-hours'), name: $('#b-name'), phone: $('#b-phone'),
       coupon: $('#b-coupon')
     };
   const state = { step: 1, from: null, to: null, booking: null, phone: null, channel: null, resendAt: 0, verifying: false, collegeCode: null, couponCode: null, lastTotal: 0 };
@@ -530,6 +532,26 @@
 
   const pad = (n) => String(n).padStart(2, '0');
   const localISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+  function syncDropFromHours() {
+    if (!f.time || !f.dropTime || !f.time.value) return;
+    const p = new Date(f.time.value);
+    if (isNaN(p.getTime())) return;
+    const hrs = clamp(parseInt(f.hours.value, 10) || 4, 1, 48);
+    const d = new Date(p.getTime() + hrs * 3600000);
+    f.dropTime.min = localISO(new Date(p.getTime() + 3600000));
+    f.dropTime.value = localISO(d);
+  }
+  function syncHoursFromDrop() {
+    if (!f.time || !f.dropTime || !f.time.value || !f.dropTime.value) return;
+    const p = new Date(f.time.value);
+    const d = new Date(f.dropTime.value);
+    if (isNaN(p.getTime()) || isNaN(d.getTime()) || d.getTime() <= p.getTime()) return;
+    const hrs = clamp(Math.ceil((d.getTime() - p.getTime()) / 3600000), 1, 48);
+    f.hours.value = String(hrs);
+  }
+  if (f.time) f.time.addEventListener('change', syncDropFromHours);
+  if (f.dropTime) f.dropTime.addEventListener('change', () => { syncHoursFromDrop(); if (state.step === 2) liveQuote(); });
 
   function goStep(n, back) {
     state.step = n;
@@ -622,7 +644,8 @@
       ['b-err-1', 'b-err-2', 'b-err-otp'].forEach((id) => { $('#' + id).textContent = ''; });
       $$('.field__row.is-invalid, .stepper.is-invalid', modal).forEach((r) => r.classList.remove('is-invalid'));
       const now = new Date();
-      f.time.value = localISO(new Date(now.getTime() + 60 * 60 * 1000));
+      const startDefault = new Date(now.getTime() + 60 * 60 * 1000);
+      f.time.value = localISO(startDefault);
       f.time.min = localISO(now);
       state.collegeCode = pre.collegeCode || null;
       state.couponCode = pre.couponCode || null;
@@ -635,6 +658,11 @@
       f.bags.value = pre.bags || (pre.service === 'events' ? 40 : 2);
       f.kg.value = pre.kg || (pre.service === 'events' ? 300 : 15);
       f.hours.value = pre.hours || 4;
+      syncDropFromHours();
+      if (f.dropWindow) f.dropWindow.value = '30min';
+      if (f.dropInstr) f.dropInstr.value = '';
+      if (f.recvName) f.recvName.value = '';
+      if (f.recvPhone) f.recvPhone.value = '';
       $('#bk-quote').innerHTML = '';
       if ($('#b-slot-info')) $('#b-slot-info').textContent = '';
       goStep(1);
@@ -679,11 +707,27 @@
     const err = $('#b-err-1');
     const btn = $('#bk-next1');
     err.textContent = '';
-    [f.from, f.to, f.time].forEach((i) => invalid(i, false));
+    [f.from, f.to, f.time, f.dropTime].filter(Boolean).forEach((i) => invalid(i, false));
     if (!f.from.value.trim()) { invalid(f.from, true); err.textContent = 'Please enter a pickup location.'; f.from.focus(); return; }
     if (!f.to.value.trim()) { invalid(f.to, true); err.textContent = 'Please enter a drop-off location.'; f.to.focus(); return; }
     const t = new Date(f.time.value);
     if (!f.time.value || isNaN(t) || t.getTime() < Date.now() - 60000) { invalid(f.time, true); err.textContent = 'Please choose a pickup time in the future.'; f.time.focus(); return; }
+    if (f.dropTime) {
+      const dt = new Date(f.dropTime.value);
+      if (!f.dropTime.value || isNaN(dt) || dt.getTime() <= t.getTime() + 55 * 60000) {
+        invalid(f.dropTime, true);
+        err.textContent = 'Drop-off time must be at least 1 hour after pickup time.';
+        f.dropTime.focus();
+        return;
+      }
+      if ((dt.getTime() - t.getTime()) > 48 * 3600000) {
+        invalid(f.dropTime, true);
+        err.textContent = 'Hold duration between pickup and drop-off cannot exceed 48 hours.';
+        f.dropTime.focus();
+        return;
+      }
+      syncHoursFromDrop();
+    }
 
     busy(btn, true, 'Checking…');
     try {
@@ -723,9 +767,10 @@
       const id = ++quoteReq;
       const d = details();
       try {
+        const dropIso = f.dropTime && f.dropTime.value ? new Date(f.dropTime.value).toISOString() : null;
         const [q, avail] = await Promise.all([
-          HM.quote({ serviceType: d.serviceType, pickup: pt(state.from), drop: pt(state.to), hours: d.holdHours, bags: d.bags, weightKg: d.weightKg }),
-          HM.api(`/availability?pickupTime=${encodeURIComponent(new Date(f.time.value).toISOString())}&holdHours=${d.holdHours}&serviceType=${d.serviceType}&bags=${d.bags}&weightKg=${d.weightKg}`, { silent: true }).catch(() => null)
+          HM.quote({ serviceType: d.serviceType, pickup: pt(state.from), drop: pt(state.to), pickupTime: new Date(f.time.value).toISOString(), ...(dropIso ? { dropTime: dropIso } : {}), hours: d.holdHours, bags: d.bags, weightKg: d.weightKg }),
+          HM.api(`/availability?pickupTime=${encodeURIComponent(new Date(f.time.value).toISOString())}${dropIso ? `&dropTime=${encodeURIComponent(dropIso)}` : ''}&holdHours=${d.holdHours}&serviceType=${d.serviceType}&bags=${d.bags}&weightKg=${d.weightKg}`, { silent: true }).catch(() => null)
         ]);
         if (id !== quoteReq) return;
         state.lastTotal = q.price.total;
@@ -769,7 +814,7 @@
       }
     }, 150);
   }
-  ['bags', 'kg', 'hours'].forEach((k) => f[k].addEventListener('input', liveQuote));
+  ['bags', 'kg', 'hours'].forEach((k) => f[k].addEventListener('input', () => { if (k === 'hours') syncDropFromHours(); liveQuote(); }));
   f.service.addEventListener('change', () => { if (state.step === 2) liveQuote(); });
   if ($('#b-apply-coupon')) $('#b-apply-coupon').addEventListener('click', liveQuote);
   if (f.coupon) f.coupon.addEventListener('change', liveQuote);
@@ -883,6 +928,14 @@
 
   async function createBooking(errEl, btn) {
     const d = details();
+    const dropIso = f.dropTime && f.dropTime.value ? new Date(f.dropTime.value).toISOString() : new Date(new Date(f.time.value).getTime() + d.holdHours * 3600000).toISOString();
+    const recvName = f.recvName ? f.recvName.value.trim() : '';
+    const recvPhoneRaw = f.recvPhone ? cleanPhone(f.recvPhone.value) : '';
+    if (recvName && !PHONE_RE.test(recvPhoneRaw)) {
+      errEl.textContent = 'Enter a valid 10-digit mobile number for the alternate receiver.';
+      if (f.recvPhone) f.recvPhone.focus();
+      return;
+    }
     busy(btn, true, 'Booking…');
     let res;
     try {
@@ -894,6 +947,10 @@
           pickup: placeBody(state.from),
           drop: placeBody(state.to),
           pickupTime: new Date(f.time.value).toISOString(),
+          dropTime: dropIso,
+          dropWindow: (f.dropWindow && f.dropWindow.value) || '30min',
+          ...(f.dropInstr && f.dropInstr.value.trim() ? { dropInstructions: f.dropInstr.value.trim() } : {}),
+          ...(recvName && recvPhoneRaw ? { dropContact: { name: recvName, phone: recvPhoneRaw } } : {}),
           holdHours: d.holdHours,
           bags: d.bags,
           weightKg: d.weightKg,
@@ -918,6 +975,10 @@
     $('#bd-otp').textContent = res.handoverOtp;
     $('#bd-vehicle').textContent = b.vehicle ? `${VEHICLE_NAMES[b.vehicle.type] || b.vehicle.type} ${b.vehicle.code} · ${b.locker}` : '—';
     $('#bd-total').textContent = inr(b.price.total);
+    if ($('#bd-schedule')) {
+      const fmtDt = (dt) => dt ? new Date(dt).toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+      $('#bd-schedule').textContent = `${fmtDt(b.pickupTime)} → ${fmtDt(b.dropTime)} (${b.dropWindow || '30min'})`;
+    }
     $('#bd-qr').innerHTML = HM.qrSvg(`HOLDMATE|${b.bookingId}|${b.locker || 'B3'}|${res.handoverOtp}`, 2);
     goStep(3);
     HM.confetti();

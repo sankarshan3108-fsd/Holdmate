@@ -8,12 +8,79 @@ const { VEHICLE_TYPES, VEHICLE_NAMES, DEFAULT_LOCKERS, AVG_SPEED_KMH, LIMITS } =
 const { suggestVehicle } = require('./pricing.service');
 const { roadKm, fromPoint, round1 } = require('../utils/geo');
 const { byLabel } = require('../utils/ids');
+const AppError = require('../utils/AppError');
 const notif = require('./notification.service');
 
 const ACTIVE = Booking.ACTIVE_STATUSES;
 const NEXT_STATUS = { booked: 'picked_up', picked_up: 'in_locker', in_locker: 'on_the_way', on_the_way: 'arrived' };
 const LIVE_WINDOW_MS = 5 * 60 * 1000; // a position newer than this counts as "live"
 const IMMEDIATE_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Resolve canonical pickup/drop schedule and holdHours on the server.
+ * When dropTime is passed, holdHours is always computed server-side as ceil((dropTime - pickupTime) / 1h).
+ * When dropTime is omitted, legacy callers passing pickupTime + holdHours compute dropTime = pickupTime + holdHours.
+ */
+function resolveSchedule({ pickupTime, dropTime, holdHours }) {
+  const start = pickupTime ? new Date(pickupTime) : new Date();
+  if (Number.isNaN(start.getTime())) {
+    throw new AppError(422, 'Pickup time must be a valid date/time.', 'BAD_TIME');
+  }
+  if (dropTime) {
+    const end = new Date(dropTime);
+    if (Number.isNaN(end.getTime())) {
+      throw new AppError(422, 'Drop-off time must be a valid date/time.', 'BAD_TIME');
+    }
+    const diffMs = end.getTime() - start.getTime();
+    if (diffMs <= 0) {
+      throw new AppError(422, 'Drop-off time must be later than pickup time.', 'BAD_TIME');
+    }
+    if (diffMs < 55 * 60 * 1000) {
+      throw new AppError(422, 'Minimum storage & drop-off duration is 1 hour.', 'BAD_TIME');
+    }
+    const derivedHours = Math.max(1, Math.ceil(diffMs / 3600000));
+    if (derivedHours > 48) {
+      throw new AppError(422, 'Hold duration between pickup and drop-off cannot exceed 48 hours.', 'BAD_TIME');
+    }
+    return { pickupTime: start, dropTime: end, holdHours: derivedHours, holdUntil: end };
+  }
+  const hours = Math.max(1, Math.min(48, Math.round(Number(holdHours) || 4)));
+  const end = new Date(start.getTime() + hours * 3600000);
+  return { pickupTime: start, dropTime: end, holdHours: hours, holdUntil: end };
+}
+
+function getDropTime(b) {
+  if (!b) return null;
+  if (b.dropTime) return new Date(b.dropTime);
+  if (b.holdUntil) return new Date(b.holdUntil);
+  if (b.pickupTime) return new Date(new Date(b.pickupTime).getTime() + (Number(b.holdHours) || 4) * 3600000);
+  return null;
+}
+
+function computeDropSla(b) {
+  const target = getDropTime(b);
+  if (!target || Number.isNaN(target.getTime())) return null;
+  const win = b.dropWindow || '30min';
+  const graceMin = win === '1hr' ? 60 : win === '30min' ? 30 : 10;
+  const graceMs = graceMin * 60000;
+  if (b.status === 'delivered') {
+    const doneAt = b.actualDeliveredAt ? new Date(b.actualDeliveredAt) : new Date(b.updatedAt || target);
+    const delayMinutes = Math.round((doneAt.getTime() - target.getTime()) / 60000);
+    const onTime = doneAt.getTime() <= target.getTime() + graceMs;
+    return { status: onTime ? 'completed_on_time' : 'completed_late', delayMinutes: Math.max(0, delayMinutes), targetAt: target.toISOString(), deliveredAt: doneAt.toISOString() };
+  }
+  if (b.status === 'cancelled') {
+    return { status: 'cancelled', targetAt: target.toISOString() };
+  }
+  const remainingMin = Math.round((target.getTime() - Date.now()) / 60000);
+  if (Date.now() > target.getTime() + graceMs) {
+    return { status: 'overdue', overdueMinutes: Math.abs(remainingMin), targetAt: target.toISOString() };
+  }
+  if (remainingMin <= 60) {
+    return { status: 'due_soon', minutesRemaining: Math.max(0, remainingMin), targetAt: target.toISOString() };
+  }
+  return { status: 'scheduled', minutesRemaining: remainingMin, targetAt: target.toISOString() };
+}
 
 function isImmediatePickup(pickupTime) {
   if (!pickupTime) return true;
@@ -32,7 +99,7 @@ function lockerStatusFor(bookingStatus) {
  * time-window overlap checks so future bookings do not lock physical lockers prematurely.
  * Returns { vehicle, locker, deferred } or null when every suitable locker is taken.
  */
-async function claimLocker({ minType, vehicleId, bookingObjectId, lockerStatus = 'holding', pickupTime, holdHours = 4 }) {
+async function claimLocker({ minType, vehicleId, bookingObjectId, lockerStatus = 'holding', pickupTime, dropTime, holdHours = 4 }) {
   if (mongoose.connection.readyState !== 1) {
     const isSmall = minType === 'bike' || minType === 'auto';
     return {
@@ -60,7 +127,7 @@ async function claimLocker({ minType, vehicleId, bookingObjectId, lockerStatus =
   }
 
   const start = pickupTime ? new Date(pickupTime) : new Date();
-  const end = new Date(start.getTime() + (Number(holdHours) || 4) * 3600000);
+  const end = dropTime ? new Date(dropTime) : new Date(start.getTime() + (Number(holdHours) || 4) * 3600000);
   const immediate = isImmediatePickup(start);
 
   for (const vehicle of vehicles) {
@@ -71,7 +138,7 @@ async function claimLocker({ minType, vehicleId, bookingObjectId, lockerStatus =
         vehicle: vehicle._id,
         status: { $in: ACTIVE },
         pickupTime: { $lt: end },
-        $or: [{ holdUntil: { $gt: start } }, { holdUntil: null }]
+        $or: [{ dropTime: { $gt: start } }, { holdUntil: { $gt: start } }, { holdUntil: null }]
       }).select('locker').lean()
     ]);
 
@@ -102,11 +169,11 @@ async function releaseLocker(lockerId, bookingObjectId) {
 }
 
 /** Check real locker availability across suitable vehicles for an advance or immediate time slot. */
-async function getSlotAvailability({ pickupTime, holdHours = 4, serviceType = 'standard', bags = 1, weightKg = 5 }) {
+async function getSlotAvailability({ pickupTime, dropTime, holdHours = 4, serviceType = 'standard', bags = 1, weightKg = 5 }) {
   const minType = suggestVehicle({ serviceType, bags: Number(bags) || 1, weightKg: Number(weightKg) || 5 });
   const allowed = VEHICLE_TYPES.slice(Math.max(0, VEHICLE_TYPES.indexOf(minType)));
   const start = pickupTime ? new Date(pickupTime) : new Date();
-  const end = new Date(start.getTime() + (Number(holdHours) || 4) * 3600000);
+  const end = dropTime ? new Date(dropTime) : new Date(start.getTime() + (Number(holdHours) || 4) * 3600000);
   const immediate = isImmediatePickup(start);
 
   if (mongoose.connection.readyState !== 1) {
@@ -120,7 +187,7 @@ async function getSlotAvailability({ pickupTime, holdHours = 4, serviceType = 's
     const overlapping = Array.from(memBookings.values()).filter((b) => {
       if (!ACTIVE.includes(b.status)) return false;
       const bStart = new Date(b.pickupTime || 0);
-      const bEnd = new Date(b.holdUntil || bStart.getTime() + (b.holdHours || 4) * 3600000);
+      const bEnd = getDropTime(b) || new Date(bStart.getTime() + (b.holdHours || 4) * 3600000);
       return bStart < end && bEnd > start;
     });
     const totalSuitableLockers = fleet.reduce((s, v) => s + v.total, 0);
@@ -129,6 +196,7 @@ async function getSlotAvailability({ pickupTime, holdHours = 4, serviceType = 's
       available: availableLockers > 0,
       immediate,
       pickupTime: start.toISOString(),
+      dropTime: end.toISOString(),
       holdUntil: end.toISOString(),
       recommendedVehicle: { type: minType, name: VEHICLE_NAMES[minType] },
       suitableVehicles: fleet.map((v) => v.code),
@@ -152,7 +220,7 @@ async function getSlotAvailability({ pickupTime, holdHours = 4, serviceType = 's
         vehicle: { $in: vehicleIds },
         status: { $in: ACTIVE },
         pickupTime: { $lt: end },
-        $or: [{ holdUntil: { $gt: start } }, { holdUntil: null }]
+        $or: [{ dropTime: { $gt: start } }, { holdUntil: { $gt: start } }, { holdUntil: null }]
       }).select('vehicle locker').lean()
     ]);
 
@@ -185,6 +253,7 @@ async function getSlotAvailability({ pickupTime, holdHours = 4, serviceType = 's
     available: availableLockers > 0,
     immediate,
     pickupTime: start.toISOString(),
+    dropTime: end.toISOString(),
     holdUntil: end.toISOString(),
     recommendedVehicle: { type: minType, name: VEHICLE_NAMES[minType] },
     suitableVehicles,
@@ -267,8 +336,9 @@ const captainRef = (v) => {
 };
 const lockerLabel = (l) => (l && l.label ? l.label : null);
 
-/** Public tracking view: no names, phone numbers or OTPs. */
+/** Public tracking view: no names, phone numbers, dropContact or OTPs. */
 function publicView(b) {
+  const dropTime = getDropTime(b);
   return {
     bookingId: b.bookingId,
     status: b.status,
@@ -277,6 +347,11 @@ function publicView(b) {
     pickup: b.pickup,
     drop: b.drop,
     pickupTime: b.pickupTime,
+    dropTime,
+    dropWindow: b.dropWindow || '30min',
+    actualPickedUpAt: b.actualPickedUpAt || null,
+    actualDeliveredAt: b.actualDeliveredAt || null,
+    dropSla: computeDropSla(b),
     vehicle: b.vehicle && b.vehicle._id ? { ...vehicleRef(b.vehicle), location: vehicleLocation(b.vehicle) } : null,
     locker: lockerLabel(b.locker),
     sealNumber: b.sealNumber || null,
@@ -288,6 +363,7 @@ function publicView(b) {
 function customerView(b) {
   const vBase = vehicleRef(b.vehicle);
   const cap = captainRef(b.vehicle);
+  const dropTime = getDropTime(b);
   return {
     bookingId: b.bookingId,
     serviceType: b.serviceType,
@@ -296,7 +372,17 @@ function customerView(b) {
     pickup: b.pickup,
     drop: b.drop,
     pickupTime: b.pickupTime,
+    dropTime,
+    dropWindow: b.dropWindow || '30min',
+    dropInstructions: b.dropInstructions || '',
+    dropContact: b.dropContact && (b.dropContact.name || b.dropContact.phone)
+      ? { name: b.dropContact.name || '', phone: b.dropContact.phone || '' }
+      : null,
     holdHours: b.holdHours,
+    holdUntil: dropTime,
+    actualPickedUpAt: b.actualPickedUpAt || null,
+    actualDeliveredAt: b.actualDeliveredAt || null,
+    dropSla: computeDropSla(b),
     bags: b.bags,
     weightKg: b.weightKg,
     distanceKm: b.distanceKm,
@@ -314,6 +400,7 @@ function customerView(b) {
       refundId: b.payment && b.payment.refundId,
       paidAt: b.payment && b.payment.paidAt,
       ...(b.payment && b.payment.receiptNumber ? { receiptNumber: b.payment.receiptNumber } : {}),
+      ...(b.payment && b.payment.adjustment ? { adjustment: b.payment.adjustment } : {}),
       ...(b.payment && b.payment.gatewayFeePaise != null ? { gatewayFeePaise: b.payment.gatewayFeePaise } : {}),
       ...(b.payment && b.payment.netSettlementPaise != null ? { netSettlementPaise: b.payment.netSettlementPaise } : {})
     },
@@ -345,10 +432,17 @@ function staffView(b) {
 }
 
 function pushStatus(booking, status, byUserId, extra = {}) {
+  const now = new Date();
   booking.status = status;
+  if (status === 'picked_up' && !booking.actualPickedUpAt) {
+    booking.actualPickedUpAt = now;
+  }
+  if (status === 'delivered' && !booking.actualDeliveredAt) {
+    booking.actualDeliveredAt = now;
+  }
   booking.statusHistory.push({
     status,
-    at: new Date(),
+    at: now,
     by: byUserId,
     ...(extra.actorName ? { actorName: extra.actorName } : {}),
     ...(extra.actorRole ? { actorRole: extra.actorRole } : {}),
@@ -358,6 +452,7 @@ function pushStatus(booking, status, byUserId, extra = {}) {
 
 module.exports = {
   ACTIVE, NEXT_STATUS, LIVE_WINDOW_MS, IMMEDIATE_WINDOW_MS, isImmediatePickup,
+  resolveSchedule, getDropTime, computeDropSla,
   lockerStatusFor, claimLocker, releaseLocker, syncLocker, getSlotAvailability, canCancel, isLive,
   eta, vehicleLocation, publicView, customerView, staffView, pushStatus
 };

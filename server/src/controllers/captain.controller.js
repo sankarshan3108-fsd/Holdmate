@@ -71,6 +71,9 @@ exports.jobs = async (req, res) => {
       const v = svc.staffView(b);
       delete v.price;
       delete v.payment;
+      if (v.dropContact && v.dropContact.phone) {
+        v.dropContact = { name: v.dropContact.name || 'Authorized Receiver', phone: `******${String(v.dropContact.phone).slice(-4)}` };
+      }
       return { ...v, nextStatus: svc.NEXT_STATUS[b.status] || null, supportPhone: '9361985853', driverPhone: req.user.phone || '9000000002' };
     });
     return res.json({
@@ -84,15 +87,22 @@ exports.jobs = async (req, res) => {
   const bookings = await populate(
     Booking.find({
       vehicle: { $in: vehicles.map((v) => v._id) },
-      $or: [{ status: { $in: svc.ACTIVE } }, { pickupTime: { $gte: start, $lt: end } }]
-    }).select('+handoverAttempts').sort({ pickupTime: 1 })
+      $or: [
+        { status: { $in: svc.ACTIVE } },
+        { pickupTime: { $gte: start, $lt: end } },
+        { dropTime: { $gte: start, $lt: end } }
+      ]
+    }).select('+handoverAttempts').sort({ dropTime: 1, pickupTime: 1 })
   );
 
-  // Pure execution view: strictly remove all prices and invoices for drivers
+  // Pure execution view: strictly remove all prices and invoices for drivers, and mask receiver phone
   const safeJobs = bookings.map((b) => {
     const v = svc.staffView(b);
     delete v.price;
     delete v.payment;
+    if (v.dropContact && v.dropContact.phone) {
+      v.dropContact = { name: v.dropContact.name || 'Authorized Receiver', phone: `******${String(v.dropContact.phone).slice(-4)}` };
+    }
     return {
       ...v,
       nextStatus: svc.NEXT_STATUS[b.status] || null,

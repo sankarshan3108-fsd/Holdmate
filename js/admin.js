@@ -349,6 +349,12 @@
     }
     const filterDate = $('#filter-date');
     if (filterDate) filterDate.addEventListener('change', () => { bookingsPage = 1; loadBookings(); });
+    const filterDropDate = $('#filter-drop-date');
+    if (filterDropDate) filterDropDate.addEventListener('change', () => { bookingsPage = 1; loadBookings(); });
+    const filterSla = $('#filter-sla');
+    if (filterSla) filterSla.addEventListener('change', () => { bookingsPage = 1; loadBookings(); });
+    const filterSort = $('#filter-sort');
+    if (filterSort) filterSort.addEventListener('change', () => { bookingsPage = 1; loadBookings(); });
     $('#filter-status').addEventListener('change', () => { bookingsPage = 1; loadBookings(); });
     $('#btn-refresh-admin-bookings').addEventListener('click', () => {
       loadStats();
@@ -530,9 +536,15 @@
     params.set('limit', String(bookingsLimit));
     const status = $('#filter-status')?.value;
     const date = $('#filter-date')?.value;
+    const dropDate = $('#filter-drop-date')?.value;
+    const sla = $('#filter-sla')?.value;
+    const sortBy = $('#filter-sort')?.value;
     const search = ($('#bk-search-input')?.value || '').trim();
     if (status) params.set('status', status);
     if (date) params.set('date', date);
+    if (dropDate) params.set('dropDate', dropDate);
+    if (sla) params.set('sla', sla);
+    if (sortBy && sortBy !== 'createdAt') params.set('sortBy', sortBy);
     if (search) params.set('search', search);
 
     try {
@@ -584,6 +596,15 @@
         ? '<span class="badge sev-error" style="margin-top:3px;">OTP LOCKED</span>'
         : (b.handoverAttempts ? `<div class="muted small">OTP fails: ${b.handoverAttempts}/5</div>` : '');
 
+      const slaPill = (() => {
+        if (!b.dropSla || b.status === 'cancelled') return '';
+        if (b.dropSla.status === 'overdue') return '<div style="margin-top:3px;"><span class="badge sev-error">DROP OVERDUE</span></div>';
+        if (b.dropSla.status === 'due_soon') return `<div style="margin-top:3px;"><span class="badge" style="background:rgba(245,158,11,0.18);color:#f59e0b;border:1px solid rgba(245,158,11,0.35);">DUE IN ${b.dropSla.minutesRemaining || 0}m</span></div>`;
+        if (b.dropSla.status === 'completed_on_time') return '<div style="margin-top:3px;"><span class="badge" style="background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.3);">ON TIME</span></div>';
+        if (b.dropSla.status === 'completed_late') return `<div style="margin-top:3px;"><span class="badge" style="background:rgba(245,158,11,0.14);color:#f59e0b;border:1px solid rgba(245,158,11,0.3);">+${b.dropSla.delayMinutes || 0}m LATE</span></div>`;
+        return '';
+      })();
+
       return `
         <tr>
           <td>
@@ -600,6 +621,7 @@
             <div style="font-size:0.85rem;"><b>From:</b> ${esc(b.pickup ? b.pickup.name : 'Coimbatore')}</div>
             <div style="font-size:0.85rem;color:var(--text-muted);"><b>To:</b> ${esc(b.drop ? b.drop.name : 'Destination')}</div>
             <div class="muted small" style="font-size:0.72rem;">Pickup: ${esc(fmtDateTime(b.pickupTime))}</div>
+            <div class="muted small" style="font-size:0.72rem;">Drop: ${esc(fmtDateTime(b.dropTime || b.holdUntil))} (${esc(b.dropWindow || '30min')})</div>
           </td>
           <td>
             <b>${b.bags || 1} Bag${(b.bags || 1) > 1 ? 's' : ''}</b>
@@ -614,12 +636,14 @@
           <td>${paymentBadgeHtml(b.payment)}</td>
           <td>
             <span class="badge badge-${esc(b.status)}">${esc(b.status.replace(/_/g, ' '))}</span>
+            ${slaPill}
             ${lockedBadge}
           </td>
           <td>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <button type="button" class="btn btn--light btn--sm" data-action="view-ticket" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;" title="Full Ticket & Audit Timeline">Audit</button>
               <button type="button" class="btn btn--light btn--sm" data-action="override" data-id="${esc(b.bookingId)}" data-status="${esc(b.status)}" style="padding:4px 8px;font-size:0.75rem;" title="Override Booking Status">Status</button>
+              ${b.status !== 'delivered' && b.status !== 'cancelled' ? `<button type="button" class="btn btn--light btn--sm" data-action="reschedule" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;" title="Reschedule Pickup / Drop-off">Schedule</button>` : ''}
               ${b.payment && b.payment.status === 'pending_verification' ? `<button type="button" class="btn btn--primary btn--sm" data-action="verify-upi" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;" title="Confirm bank UTR receipt">✓ Verify UPI</button>` : ''}
               <button type="button" class="btn btn--light btn--sm" data-action="reassign" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;">Reassign</button>
               <button type="button" class="btn btn--sm" data-action="whatsapp" data-id="${esc(b.bookingId)}" style="background:#22c55e;color:#fff;border-radius:6px;padding:4px 8px;border:none;font-weight:700;font-size:0.75rem;cursor:pointer;" title="Send WhatsApp alert to customer">WA</button>
@@ -628,6 +652,13 @@
         </tr>
       `;
     }).join('');
+
+    tbody.querySelectorAll('[data-action="reschedule"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const b = bookings.find((x) => x.bookingId === btn.getAttribute('data-id'));
+        if (b) openRescheduleModal(b);
+      });
+    });
 
     tbody.querySelectorAll('[data-action="view-ticket"]').forEach((btn) => {
       btn.addEventListener('click', () => openTicketModal(btn.getAttribute('data-id')));
@@ -970,6 +1001,53 @@
       }
     });
 
+    // Admin Reschedule Pickup / Drop-Off Modal
+    const rPickup = $('#resched-pickup');
+    const rDrop = $('#resched-drop-time');
+    const rHrs = $('#resched-hours');
+    if (rHrs) {
+      rHrs.addEventListener('change', () => {
+        const p = new Date(rPickup.value);
+        if (!Number.isNaN(p.getTime())) rDrop.value = toLocalInput(new Date(p.getTime() + Math.max(1, Math.min(48, Number(rHrs.value) || 4)) * 3600000));
+      });
+    }
+    if (rDrop) {
+      rDrop.addEventListener('change', () => {
+        const p = new Date(rPickup.value), d = new Date(rDrop.value);
+        if (!Number.isNaN(p.getTime()) && !Number.isNaN(d.getTime()) && d > p) rHrs.value = String(Math.max(1, Math.min(48, Math.ceil((d - p) / 3600000))));
+      });
+    }
+    if ($('#btn-cancel-resched')) $('#btn-cancel-resched').addEventListener('click', () => { $('#modal-reschedule').hidden = true; });
+    if ($('#btn-confirm-resched')) {
+      $('#btn-confirm-resched').addEventListener('click', async () => {
+        if (!activeReschedId) return;
+        const btn = $('#btn-confirm-resched');
+        btn.disabled = true;
+        try {
+          await HM.api(`/admin/bookings/${encodeURIComponent(activeReschedId)}/schedule`, {
+            method: 'PATCH',
+            body: {
+              pickupTime: new Date(rPickup.value).toISOString(),
+              dropTime: new Date(rDrop.value).toISOString(),
+              holdHours: Number(rHrs.value) || 4,
+              dropWindow: $('#resched-drop-win').value,
+              dropInstructions: $('#resched-drop-instr').value.trim()
+            }
+          });
+          $('#modal-reschedule').hidden = true;
+          showToast(`Updated pickup/drop-off schedule for ${activeReschedId}.`);
+          loadBookings();
+          if (activeInspectedBookingId === activeReschedId && !$('#modal-customer-ticket').hidden) {
+            openTicketModal(activeReschedId);
+          }
+        } catch (err) {
+          showToast(err.message, true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+
     // Superior Admin: Broadcast modal
     $('#btn-open-broadcast').addEventListener('click', () => { $('#modal-broadcast').hidden = false; });
     $('#btn-cancel-bc').addEventListener('click', () => { $('#modal-broadcast').hidden = true; });
@@ -1027,6 +1105,25 @@
         $('#btn-confirm-vc').disabled = false;
       }
     });
+  }
+
+  let activeReschedId = null;
+  function toLocalInput(dt) {
+    const d = dt ? new Date(dt) : new Date(Date.now() + 3600000);
+    if (Number.isNaN(d.getTime())) return '';
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function openRescheduleModal(booking) {
+    if (!booking) return;
+    activeReschedId = booking.bookingId;
+    $('#resched-booking-id').textContent = booking.bookingId;
+    $('#resched-pickup').value = toLocalInput(booking.pickupTime);
+    $('#resched-drop-time').value = toLocalInput(booking.dropTime || booking.holdUntil || (booking.pickupTime ? new Date(new Date(booking.pickupTime).getTime() + (booking.holdHours || 4) * 3600000) : Date.now() + 5 * 3600000));
+    $('#resched-hours').value = String(booking.holdHours || 4);
+    $('#resched-drop-win').value = booking.dropWindow || '30min';
+    $('#resched-drop-instr').value = booking.dropInstructions || '';
+    $('#modal-reschedule').hidden = false;
   }
 
   function openOverrideModal(bookingId, currentStatus) {
@@ -1301,9 +1398,11 @@
         </div>
 
         <div style="padding:12px;border-radius:12px;border:1px solid var(--line);margin-bottom:14px;font-size:0.86rem;">
-          <div><span style="color:#22c55e;">●</span> <b>Pickup:</b> ${esc(booking.pickup ? booking.pickup.name : '—')} · Scheduled: ${esc(fmtDateTime(booking.pickupTime))}</div>
-          <div style="margin-top:4px;"><span style="color:#ef4444;">●</span> <b>Drop-off:</b> ${esc(booking.drop ? booking.drop.name : '—')} · Hold: ${booking.holdHours || 4}h (until ${esc(fmtDateTime(booking.holdUntil))})</div>
-          <div class="muted small" style="margin-top:6px;">Handover OTP Failures: <b>${booking.handoverAttempts || 0}/5</b> ${booking.handoverLocked ? '· LOCKED' : ''} · GPS Pings Retained: <b>${pings.length}</b></div>
+          <div><span style="color:#22c55e;">●</span> <b>Pickup:</b> ${esc(booking.pickup ? booking.pickup.name : '—')} · Scheduled: ${esc(fmtDateTime(booking.pickupTime))}${booking.actualPickedUpAt ? ` · Actual: ${esc(fmtDateTime(booking.actualPickedUpAt))}` : ''}</div>
+          <div style="margin-top:4px;"><span style="color:#ef4444;">●</span> <b>Drop-off:</b> ${esc(booking.drop ? booking.drop.name : '—')} · Target: ${esc(fmtDateTime(booking.dropTime || booking.holdUntil))} (${booking.holdHours || 4}h · Window: ${esc(booking.dropWindow || '30min')})${booking.actualDeliveredAt ? ` · Delivered: ${esc(fmtDateTime(booking.actualDeliveredAt))}` : ''}</div>
+          ${booking.dropInstructions ? `<div class="muted small" style="margin-top:4px;">Drop Note: <b>${esc(booking.dropInstructions)}</b></div>` : ''}
+          ${booking.dropContact && booking.dropContact.name ? `<div class="muted small" style="margin-top:4px;">Authorized Drop Receiver: <b>${esc(booking.dropContact.name)}</b> (+91 ${esc(booking.dropContact.phone || '—')})</div>` : ''}
+          <div class="muted small" style="margin-top:6px;">Drop SLA: <b>${esc(booking.dropSla ? booking.dropSla.status.replace(/_/g, ' ').toUpperCase() : 'SCHEDULED')}</b> · Handover OTP Failures: <b>${booking.handoverAttempts || 0}/5</b> ${booking.handoverLocked ? '· LOCKED' : ''} · GPS Pings Retained: <b>${pings.length}</b></div>
         </div>
 
         ${photosHtml}
@@ -1326,6 +1425,7 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn btn--light btn--sm" id="btn-ticket-override" data-id="${esc(booking.bookingId)}" data-status="${esc(booking.status)}">Override Status</button>
             ${(booking.status !== 'delivered' && booking.status !== 'cancelled') ? `
+              <button type="button" class="btn btn--light btn--sm" id="btn-ticket-resched" data-id="${esc(booking.bookingId)}">Reschedule</button>
               <button type="button" class="btn btn--light btn--sm" id="btn-ticket-unlock" data-id="${esc(booking.bookingId)}">Reset OTP Lock &amp; New OTP</button>
             ` : ''}
             <button type="button" class="btn btn--sm" data-action="whatsapp" data-id="${esc(booking.bookingId)}" style="background:#22c55e;color:#fff;border-radius:8px;padding:8px 14px;border:none;font-weight:700;font-size:0.82rem;cursor:pointer;">
@@ -1341,6 +1441,10 @@
       const overrideBtn = content.querySelector('#btn-ticket-override');
       if (overrideBtn) {
         overrideBtn.addEventListener('click', () => openOverrideModal(booking.bookingId, booking.status));
+      }
+      const reschedBtn = content.querySelector('#btn-ticket-resched');
+      if (reschedBtn) {
+        reschedBtn.addEventListener('click', () => openRescheduleModal(booking));
       }
       const unlockBtn = content.querySelector('#btn-ticket-unlock');
       if (unlockBtn) {
@@ -1538,6 +1642,7 @@
       const cust = bi.customers || {};
       const fin = bi.financials || {};
       const rat = bi.ratings || {};
+      const sla = bi.sla || {};
 
       const cards = [
         { k: 'Daily / Weekly / 30d', v: `${w.daily || 0} / ${w.weekly || 0} / ${w.monthly || 0}`, sub: `Total all-time: ${w.total || 0}` },
@@ -1545,6 +1650,7 @@
         { k: 'Avg Order Value', v: `₹${fin.avgOrderValue || 0}`, sub: `Gross: ₹${Number(fin.grossRevenue || 0).toLocaleString('en-IN')}` },
         { k: 'Paid Settlement (Net)', v: `₹${Number(fin.netSettlementInr || 0).toLocaleString('en-IN')}`, sub: `Paid ₹${Number(fin.paidRevenue || 0).toLocaleString('en-IN')} − ₹${fin.gatewayFeesInr || 0} fees` },
         { k: 'Cancellation Rate', v: `${fin.cancellationPct || 0}%`, sub: `${fin.cancelledCount || 0} cancelled bookings` },
+        { k: 'On-Time Drop SLA', v: `${sla.onTimePct ?? 100}%`, sub: `${sla.onTimeDelivered || 0} on-time · ${sla.delayedDelivered || 0} delayed · ${sla.activeOverdue || 0} overdue` },
         { k: 'Customer Rating', v: rat.average ? `${rat.average} ★` : 'No reviews', sub: `${rat.approvedCount || 0} approved · ${rat.pendingModerationCount || 0} pending` }
       ];
       kpiEl.innerHTML = cards.map((c) => `

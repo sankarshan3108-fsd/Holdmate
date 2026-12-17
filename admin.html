@@ -597,6 +597,17 @@
             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
               <input id="bk-search-input" type="text" placeholder="ID, customer, phone, seal, route..." style="padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.86rem;min-width:220px;outline:none;" />
               <input id="filter-date" type="date" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.86rem;outline:none;" title="Filter by pickup date" />
+              <input id="filter-drop-date" type="date" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.86rem;outline:none;" title="Filter by drop-off date" />
+              <select id="filter-sla" style="padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.86rem;outline:none;" title="Drop-Off SLA Filter">
+                <option value="">All Drop SLAs</option>
+                <option value="overdue">Overdue / Late Drops</option>
+                <option value="on_time">On-Time / Scheduled</option>
+              </select>
+              <select id="filter-sort" style="padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.86rem;outline:none;" title="Sort Bookings">
+                <option value="createdAt">Newest Created</option>
+                <option value="pickupTime">Pickup Time ↑</option>
+                <option value="dropTime">Drop-Off Time ↑</option>
+              </select>
               <select id="filter-status" style="padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;font-size:0.88rem;outline:none;">
                 <option value="">All Statuses</option>
                 <option value="booked">Booked (Pending Pickup)</option>
@@ -1069,6 +1080,46 @@
       <div style="display:flex;gap:10px;justify-content:flex-end;">
         <button type="button" class="btn btn--ghost btn--sm" id="btn-cancel-reassign">Cancel</button>
         <button type="button" class="btn btn--primary btn--sm" id="btn-confirm-reassign">Assign Vehicle</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reschedule Pickup / Drop-Off Modal -->
+  <div class="a-modal" id="modal-reschedule" hidden>
+    <div class="a-modal-panel" style="max-width:520px;text-align:left;">
+      <h3 class="h3" style="margin-bottom:6px;">Reschedule Pickup &amp; Drop-Off</h3>
+      <p class="muted small">Booking: <b id="resched-booking-id" class="mono" style="color:var(--heading-color);">—</b></p>
+      <div style="margin:14px 0;display:flex;flex-direction:column;gap:10px;">
+        <div>
+          <label for="resched-pickup" style="display:block;margin-bottom:4px;font-weight:700;font-size:0.84rem;">Pickup Date &amp; Time</label>
+          <input id="resched-pickup" type="datetime-local" style="width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
+        </div>
+        <div>
+          <label for="resched-drop-time" style="display:block;margin-bottom:4px;font-weight:700;font-size:0.84rem;">Drop-Off Date &amp; Time</label>
+          <input id="resched-drop-time" type="datetime-local" style="width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label for="resched-hours" style="display:block;margin-bottom:4px;font-weight:700;font-size:0.84rem;">Hold Hours</label>
+            <input id="resched-hours" type="number" min="1" max="48" value="4" style="width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
+          </div>
+          <div>
+            <label for="resched-drop-win" style="display:block;margin-bottom:4px;font-weight:700;font-size:0.84rem;">Drop Window</label>
+            <select id="resched-drop-win" style="width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;">
+              <option value="30min">±30 min</option>
+              <option value="exact">Exact (±10 min)</option>
+              <option value="1hr">±1 hr</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="resched-drop-instr" style="display:block;margin-bottom:4px;font-weight:700;font-size:0.84rem;">Drop Gate / Handover Instructions</label>
+          <input id="resched-drop-instr" type="text" maxlength="300" placeholder="Optional gate note" style="width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-canvas);color:inherit;" />
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button type="button" class="btn btn--ghost btn--sm" id="btn-cancel-resched">Cancel</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-confirm-resched">Save Schedule</button>
       </div>
     </div>
   </div>

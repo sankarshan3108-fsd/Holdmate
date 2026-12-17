@@ -8,7 +8,7 @@ const { Booking } = require('../models');
 const { memBookings } = require('../models/memStore');
 const AppError = require('../utils/AppError');
 const { calculateQuote } = require('../services/pricing.service');
-const { publicView } = require('../services/booking.service');
+const { publicView, resolveSchedule } = require('../services/booking.service');
 const audit = require('../services/audit.service');
 
 // GET /api/places
@@ -19,12 +19,17 @@ exports.places = (req, res) => {
 
 // POST /api/quote
 exports.quote = (req, res) => {
-  const quote = calculateQuote(req.body);
+  const input = { ...req.body };
+  if (input.pickupTime && input.dropTime) {
+    const sched = resolveSchedule({ pickupTime: input.pickupTime, dropTime: input.dropTime, holdHours: input.hours });
+    input.hours = sched.holdHours;
+  }
+  const quote = calculateQuote(input);
   audit.recordFromReq(req, {
     category: 'quote',
     action: 'quote.calculated',
-    target: { type: 'quote', label: `${req.body.serviceType || 'standard'} (${quote.distanceKm} km)` },
-    message: `Quote ₹${quote.price.total} (${req.body.serviceType || 'standard'}, ${quote.distanceKm} km, ${req.body.bags || 1} bags, ${req.body.hours || 4}h)`,
+    target: { type: 'quote', label: `${input.serviceType || 'standard'} (${quote.distanceKm} km)` },
+    message: `Quote ₹${quote.price.total} (${input.serviceType || 'standard'}, ${quote.distanceKm} km, ${input.bags || 1} bags, ${input.hours || 4}h)`,
     metadata: { input: req.body, price: quote.price, distanceKm: quote.distanceKm, vehicle: quote.vehicle && quote.vehicle.type }
   });
   res.json({ quote });
