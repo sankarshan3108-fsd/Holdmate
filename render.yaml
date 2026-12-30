@@ -7,6 +7,8 @@ services:
     startCommand: npm --prefix server start
     healthCheckPath: /api/health
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: NODE_ENV
         value: production
       - key: MONGODB_URI
