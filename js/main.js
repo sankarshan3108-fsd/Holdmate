@@ -195,21 +195,24 @@
   }
 
   /* ==========================================================================
-     4. PRELOADER (≈1.5s, hard cap 3s)
+     4. PRELOADER (snappy DOM-ready reveal, hard cap 450ms — never stalls on CDNs)
      ========================================================================== */
   const preloader = $('#preloader');
   const plBar = $('#preloader-bar');
   const t0 = performance.now();
-  let pageLoaded = doc.readyState === 'complete';
+  let pageLoaded = doc.readyState !== 'loading';
+  if (!pageLoaded) {
+    doc.addEventListener('DOMContentLoaded', () => { pageLoaded = true; queueMeasure(); }, { once: true });
+  }
   window.addEventListener('load', () => { pageLoaded = true; queueMeasure(); }, { once: true });
-  const MIN_MS = reduced ? 200 : 1500;
-  const MAX_MS = 2800;
+  const MIN_MS = reduced ? 0 : 120;
+  const MAX_MS = 450;
   let preloaderDone = false;
 
   function preloaderTick() {
     if (preloaderDone || !preloader || !plBar) return;
     const el = performance.now() - t0;
-    const p = Math.min(el / MIN_MS, pageLoaded ? 1 : 0.9);
+    const p = Math.min(el / Math.max(1, MIN_MS), pageLoaded ? 1 : 0.9);
     plBar.style.transform = `scaleX(${p})`;
     if ((el >= MIN_MS && pageLoaded) || el >= MAX_MS) finishPreloader();
   }
@@ -226,11 +229,11 @@
       measure();
       if (lenis) lenis.resize();
       doc.dispatchEvent(new CustomEvent('hm:ready'));
-    }, reduced || !preloader ? 0 : 250);
+    }, reduced || !preloader ? 0 : 180);
   }
   if (preloader && plBar) {
     tasks.add(preloaderTick);
-    setTimeout(finishPreloader, 3000); // safety net even if rAF is throttled
+    setTimeout(finishPreloader, 600); // safety net even if rAF is throttled
   } else {
     finishPreloader();
   }
@@ -515,18 +518,18 @@
           const dx = a.x - b.x, dy = a.y - b.y;
           const d2 = dx * dx + dy * dy;
           if (d2 < max2) {
-            ctx.strokeStyle = `rgba(94,200,255,${(0.16 * (1 - d2 / max2)).toFixed(3)})`;
+            ctx.strokeStyle = `rgba(29,185,160,${(0.18 * (1 - d2 / max2)).toFixed(3)})`;
             ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
           }
         }
         const pdx = a.x - pointer.x, pdy = a.y - pointer.y;
         const pd2 = pdx * pdx + pdy * pdy;
         if (pd2 < 32000) {
-          ctx.strokeStyle = `rgba(94,200,255,${(0.35 * (1 - pd2 / 32000)).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(29,185,160,${(0.38 * (1 - pd2 / 32000)).toFixed(3)})`;
           ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(pointer.x, pointer.y); ctx.stroke();
         }
       }
-      ctx.fillStyle = 'rgba(227,237,255,.75)';
+      ctx.fillStyle = 'rgba(29,185,160,.75)';
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
@@ -864,23 +867,36 @@
   (function slider() {
     const track = $('#t-track');
     if (!track) return;
-    const slides = $$('.testi__slide', track);
     const dotsEl = $('#t-dots');
+    let slides = [];
+    let dots = [];
     let i = 0, hover = false, visible = false;
-    const dots = slides.map((_, k) => {
-      const d = doc.createElement('button');
-      d.type = 'button'; d.setAttribute('role', 'tab');
-      d.setAttribute('aria-label', `Testimonial ${k + 1}`);
-      d.addEventListener('click', () => go(k));
-      dotsEl.appendChild(d);
-      return d;
-    });
+
     function go(k) {
-      i = (k + slides.length) % slides.length;
+      if (!slides.length) return;
+      i = ((k % slides.length) + slides.length) % slides.length;
       track.style.transform = `translate3d(${-i * 100}%, 0, 0)`;
       dots.forEach((d, n) => d.setAttribute('aria-selected', String(n === i)));
       slides.forEach((s, n) => s.setAttribute('aria-hidden', String(n !== i)));
     }
+
+    function rebuild() {
+      slides = $$('.testi__slide', track);
+      if (dotsEl) {
+        dotsEl.innerHTML = '';
+        dots = slides.map((_, k) => {
+          const d = doc.createElement('button');
+          d.type = 'button'; d.setAttribute('role', 'tab');
+          d.setAttribute('aria-label', `Testimonial ${k + 1}`);
+          d.addEventListener('click', () => go(k));
+          dotsEl.appendChild(d);
+          return d;
+        });
+      }
+      go(0);
+    }
+
+    HM._rebuildTestiSlider = rebuild;
     $('#t-prev').addEventListener('click', () => go(i - 1));
     $('#t-next').addEventListener('click', () => go(i + 1));
     const vp = $('.testi__viewport');
@@ -891,7 +907,7 @@
     vp.addEventListener('pointerup', (e) => { if (sx === null) return; const d = e.clientX - sx; if (Math.abs(d) > 50) go(i + (d < 0 ? 1 : -1)); sx = null; });
     HM.whenVisible(vp, (v) => { visible = v; });
     setInterval(() => { if (visible && !hover && !doc.hidden && !reduced) go(i + 1); }, 6500);
-    go(0);
+    rebuild();
   })();
 
   /* ==========================================================================
@@ -1075,7 +1091,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
             <div>
               <b class="mono" style="font-size:1.1rem;">${escHtml(tr.bookingId)}</b>
-              ${tr.sealNumber ? `<span class="mono small" style="margin-left:8px;color:var(--sky);font-weight:700;">🏷️ ${escHtml(tr.sealNumber)}</span>` : ''}
+              ${tr.sealNumber ? `<span class="mono small" style="margin-left:8px;color:var(--sky);font-weight:700;">${escHtml(tr.sealNumber)}</span>` : ''}
             </div>
             <span style="padding:3px 10px;border-radius:999px;font-size:0.75rem;font-weight:800;text-transform:uppercase;background:var(--light);color:var(--sky);">${escHtml(String(tr.status).replace(/_/g, ' '))}</span>
           </div>
@@ -1091,10 +1107,15 @@
   /* ---------- Live Trust Metrics, Verified Reviews & Partner Colleges ---------- */
   (async function loadTrustAndColleges() {
     if (!HM.api) return;
+    if (!$('#trust-completed') && !$('#t-track') && !$('#home-college-chips')) return;
     const escHtml = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+    const [trust, data] = await Promise.all([
+      HM.api('/trust/summary', { silent: true }).catch(() => null),
+      HM.api('/colleges', { silent: true }).catch(() => null)
+    ]);
+
     try {
-      const trust = await HM.api('/trust/summary', { silent: true });
       if (trust && trust.stats) {
         const st = trust.stats;
         const cEl = $('#trust-completed'); if (cEl) cEl.textContent = Number(st.completedBookings || 0).toLocaleString('en-IN');
@@ -1111,23 +1132,23 @@
               <blockquote>“${escHtml(rv.comment || 'Smooth verified locker handover.')}”</blockquote>
               ${rv.photoUrl ? `<img src="${escHtml(rv.photoUrl)}" alt="Verified customer luggage photo" style="width:100%;max-height:140px;object-fit:cover;border-radius:10px;margin:8px 0;" />` : ''}
               <figcaption>
-                <span class="avatar-ph" style="display:grid;place-items:center;font-weight:800;font-size:.85rem;">${escHtml((rv.reviewerName || 'VT').slice(0, 2).toUpperCase())}</span>
+                <span class="avatar-ph" style="display:grid;place-items:center;font-weight:800;font-size:.85rem;">${escHtml(rv.isAnonymous ? 'AN' : (rv.reviewerName || 'VT').slice(0, 2).toUpperCase())}</span>
                 <span><b>${escHtml(rv.reviewerName)} · ${'★'.repeat(rv.rating)}</b><small>Verified Booking ${escHtml(rv.bookingId)}</small></span>
               </figcaption>
             </figure>
           `).join('');
+          if (typeof HM._rebuildTestiSlider === 'function') HM._rebuildTestiSlider();
         }
       }
     } catch (e) {}
 
     try {
-      const data = await HM.api('/colleges', { silent: true });
       const chipsWrap = $('#home-college-chips');
       const colleges = (data && data.colleges) || [];
       if (chipsWrap && colleges.length) {
         chipsWrap.innerHTML = colleges.map((c) => `
           <button type="button" class="chip" data-college-quick="${escHtml(c.code)}" data-college-name="${escHtml(c.pickupSpots?.[0]?.name || c.name)}" data-college-lat="${c.lat}" data-college-lng="${c.lng}" data-college-coupon="${escHtml(c.defaultCouponCode || '')}" style="cursor:pointer;">
-            🎓 ${escHtml(c.shortName || c.code)}${c.defaultCouponCode ? ` · <b style="color:var(--sky);">${escHtml(c.defaultCouponCode)}</b>` : ''} (${Number(c.bookingCount || 0)} trips)
+            ${escHtml(c.shortName || c.code)}${c.defaultCouponCode ? ` · <b style="color:var(--sky);">${escHtml(c.defaultCouponCode)}</b>` : ''} (${Number(c.bookingCount || 0)} trips)
           </button>
         `).join('');
 

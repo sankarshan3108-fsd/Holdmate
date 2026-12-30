@@ -69,7 +69,7 @@
     $('#sc-event-note').textContent = c.eventPricingNote || 'Special student & semester-break rates eligible on all advance bookings.';
 
     const spots = Array.isArray(c.pickupSpots) && c.pickupSpots.length ? c.pickupSpots : ['Main Campus Gate'];
-    $('#sc-spots').innerHTML = spots.map((sp) => `<span class="spot-pill">📍 ${esc(typeof sp === 'object' && sp ? sp.name : sp)}</span>`).join('');
+    $('#sc-spots').innerHTML = spots.map((sp) => `<span class="spot-pill">${esc(typeof sp === 'object' && sp ? sp.name : sp)}</span>`).join('');
 
     const coupon = c.defaultCouponCode || 'COLLEGE20';
     const refParams = new URLSearchParams({ college: c.code, coupon });
@@ -170,7 +170,7 @@
       }
       chipsEl.innerHTML = colleges.map((c) => `
         <button type="button" class="campus-chip" data-code="${esc(c.code)}">
-          🎓 ${esc(c.shortName || c.name)} (${c.bookingCount || 0})
+          ${esc(c.shortName || c.name)} (${c.bookingCount || 0})
         </button>
       `).join('');
       chipsEl.querySelectorAll('.campus-chip').forEach((btn) => {

@@ -146,7 +146,7 @@ p { margin: 0; }
 
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
 .brand:hover { color: var(--ink); }
-.brand__mark { width: 34px; height: 28px; flex: none; }
+.brand__mark { width: 36px; height: 29px; flex: none; }
 .brand__word { font-family: var(--font-head); font-weight: 800; font-size: 1.3rem; letter-spacing: -0.03em; }
 .brand__word span { color: var(--teal); }
 

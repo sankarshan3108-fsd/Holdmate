@@ -12,12 +12,14 @@
   const FALLBACK_KM = 5; // used for "from" prices until a destination is chosen
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const state = { from: '', to: '', hours: 4, range: 'bike', places: [], quotes: {} };
+  const HOUR = 3600000;
+  const state = { from: '', to: '', pickup: null, drop: null, range: 'bike', places: [], quotes: {} };
 
   const el = {
     from: $('#q-from'),
     to: $('#q-to'),
-    hours: $('#q-hours'),
+    pickup: $('#q-pickup'),
+    drop: $('#q-drop'),
     weights: $('#q-weights'),
     price: $('#q-price'),
     detail: $('#q-detail'),
@@ -28,8 +30,18 @@
     caption: $('#scale-caption')
   };
 
-  const hoursLabel = (h) => (h === 24 ? '1 day' : h === 48 ? '2 days' : `${h} hour`);
-  const holdLabel = (h) => (h === 24 ? '1-day' : h === 48 ? '2-day' : `${h}-hour`);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const durationLabel = (h) => {
+    if (h < 24) return plural(h, 'hour');
+    const rest = h % 24;
+    return plural(Math.floor(h / 24), 'day') + (rest ? ' ' + plural(rest, 'hour') : '');
+  };
+  const pad = (n) => String(n).padStart(2, '0');
+  /** Date -> value for <input type="datetime-local"> in the visitor's time zone */
+  const toLocalInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const fromLocalInput = (v) => { const d = v ? new Date(v) : null; return d && !Number.isNaN(d.getTime()) ? d : null; };
+  /* Hold time is worked out from pickup to drop-off, the same way the server does it */
+  const holdHours = () => (state.pickup && state.drop ? Math.max(1, Math.ceil((state.drop - state.pickup) / HOUR)) : 4);
   const placeByName = (name) => state.places.find((p) => p.name === name) || null;
 
   /* Campus QR links: /?college=KARUNYA&coupon=KARUNYA10 carry through to the booking */
@@ -100,7 +112,44 @@
 
   el.from.addEventListener('change', () => { state.from = el.from.value; requestQuotes(); });
   el.to.addEventListener('change', () => { state.to = el.to.value; requestQuotes(); });
-  el.hours.addEventListener('change', () => { state.hours = Number(el.hours.value) || 4; requestQuotes(); });
+
+  /* ---------- Pickup and drop-off times ---------- */
+  function setTimes(pickup, drop) {
+    state.pickup = pickup;
+    state.drop = drop;
+    el.pickup.value = toLocalInput(pickup);
+    el.drop.value = toLocalInput(drop);
+    el.pickup.min = toLocalInput(new Date());
+    el.drop.min = toLocalInput(new Date(pickup.getTime() + HOUR));
+    el.drop.max = toLocalInput(new Date(pickup.getTime() + 48 * HOUR));
+  }
+  (function defaultTimes() {
+    // Next half hour, at least 30 minutes from now; bags back 4 hours later
+    const p = new Date(Date.now() + 30 * 60000);
+    p.setSeconds(0, 0);
+    p.setMinutes(p.getMinutes() <= 30 ? 30 : 60);
+    setTimes(p, new Date(p.getTime() + 4 * HOUR));
+  })();
+
+  function scheduleProblem() {
+    if (!state.pickup || !state.drop) return 'Choose pickup and drop-off times.';
+    if (state.pickup.getTime() < Date.now() - 5 * 60000) return 'That pickup time has passed. Choose a later one.';
+    const diff = state.drop - state.pickup;
+    if (diff <= 0) return 'Drop-off has to be after pickup.';
+    if (diff < 55 * 60000) return 'Drop-off has to be at least 1 hour after pickup.';
+    if (diff > 48 * HOUR) return 'We hold bags for up to 48 hours. Choose an earlier drop-off.';
+    return '';
+  }
+
+  el.pickup.addEventListener('change', () => {
+    const p = fromLocalInput(el.pickup.value);
+    if (!p) { state.pickup = null; requestQuotes(); return; }
+    // Moving the pickup keeps the same hold length
+    const keep = state.pickup && state.drop ? state.drop - state.pickup : 4 * HOUR;
+    setTimes(p, new Date(p.getTime() + Math.min(Math.max(keep, HOUR), 48 * HOUR)));
+    requestQuotes();
+  });
+  el.drop.addEventListener('change', () => { state.drop = fromLocalInput(el.drop.value); requestQuotes(); });
 
   /* ---------- Quotes: one per range, so the scale and the tag agree ---------- */
   let quoteSeq = 0;
@@ -114,7 +163,16 @@
     const seq = ++quoteSeq;
     const from = placeByName(state.from);
     const to = placeByName(state.to);
-    const base = { serviceType: 'standard', hours: state.hours };
+    const problem = scheduleProblem();
+    if (problem) {
+      quoteSeq++; // drop any reply still on its way
+      state.quotes = {};
+      el.price.textContent = '₹ ...';
+      el.detail.textContent = problem;
+      el.zone.hidden = true;
+      return;
+    }
+    const base = { serviceType: 'standard', hours: holdHours(), pickupTime: state.pickup.toISOString(), dropTime: state.drop.toISOString() };
     if (from && to) {
       base.pickup = { lat: from.lat, lng: from.lng };
       base.drop = { lat: to.lat, lng: to.lng };
@@ -142,8 +200,8 @@
       if (slot) slot.innerHTML = q ? `from <b>${HM.rupees(q.price.total)}</b>` : 'Price unavailable';
     });
     el.caption.textContent = hasRoute
-      ? `Starting prices from ${state.from} to ${state.to} with a ${holdLabel(state.hours)} hold.`
-      : `Starting prices for a ${FALLBACK_KM} km trip with a ${holdLabel(state.hours)} hold. Pick a destination on the tag for yours.`;
+      ? `Starting prices from ${state.from} to ${state.to}, holding bags for ${durationLabel(holdHours())}.`
+      : `Starting prices for a ${FALLBACK_KM} km trip, holding bags for ${durationLabel(holdHours())}. Pick a destination on the tag for yours.`;
   }
 
   function renderTag() {
@@ -157,7 +215,7 @@
     }
     el.price.textContent = HM.rupees(q.price.total);
     if (state.to) {
-      el.detail.textContent = `${r.name}, ${q.distanceKm} km, ${hoursLabel(state.hours)}${state.hours < 24 ? 's' : ''} of holding`;
+      el.detail.textContent = `${r.name}, ${q.distanceKm} km, held for ${durationLabel(q.hours || holdHours())}`;
       if (q.zone && q.zone.allInside === false) {
         el.zone.hidden = false;
         el.zone.textContent = `One of these places is outside our ${q.zone.radiusKm} km area. Call +91 93619 85853 and we'll see what we can do.`;
@@ -175,11 +233,19 @@
       (state.from ? el.to : el.from).focus();
       return;
     }
+    const problem = scheduleProblem();
+    if (problem) {
+      el.detail.textContent = problem;
+      (problem.startsWith('That pickup') ? el.pickup : el.drop).focus();
+      return;
+    }
     const r = HM.rangeById(state.range);
     const draft = {
       from: placeByName(state.from),
       to: placeByName(state.to),
-      hours: state.hours,
+      pickupTime: state.pickup.toISOString(),
+      dropTime: state.drop.toISOString(),
+      hours: holdHours(),
       range: r.id,
       bags: r.bags,
       weightKg: r.weightKg,
@@ -188,7 +254,14 @@
     };
     try { sessionStorage.setItem('hm_booking_draft', JSON.stringify(draft)); } catch (err) { /* private mode */ }
 
-    const q = new URLSearchParams({ from: state.from, to: state.to, hours: String(state.hours), range: r.id });
+    const q = new URLSearchParams({
+      from: state.from,
+      to: state.to,
+      pickup: toLocalInput(state.pickup),
+      drop: toLocalInput(state.drop),
+      hours: String(holdHours()),
+      range: r.id
+    });
     if (campus.college) q.set('college', campus.college);
     if (campus.coupon) q.set('coupon', campus.coupon);
     const target = '/dashboard.html#book?' + q.toString();
@@ -216,6 +289,7 @@
     delivered:  { title: 'Delivered', say: () => 'Handed over with your OTP. Thanks for using HoldMate.' },
     cancelled:  { title: 'Cancelled', say: () => 'This booking was cancelled.' }
   };
+  const DROP_WINDOW = { exact: 'within 10 min', '30min': 'within 30 min', '1hr': 'within 1 hour' };
   const STEPS = [
     ['booked', 'Booked'], ['picked_up', 'Picked up'], ['in_locker', 'In locker'],
     ['on_the_way', 'On the way'], ['arrived', 'Arrived'], ['delivered', 'Delivered']
@@ -244,7 +318,11 @@
       t.locker ? ['Locker', t.locker] : null,
       t.pickup && t.pickup.name ? ['From', t.pickup.name] : null,
       t.drop && t.drop.name ? ['To', t.drop.name] : null,
-      t.eta && t.eta.minutes > 0 ? ['Arrives in', `About ${t.eta.minutes} min`] : null
+      t.eta && t.eta.minutes > 0 ? ['Arrives in', `About ${t.eta.minutes} min`] : null,
+      t.dropTime && !['delivered', 'cancelled'].includes(t.status)
+        ? ['Drop-off', `${fmtTime(t.dropTime)} (${DROP_WINDOW[t.dropWindow] || DROP_WINDOW['30min']})`] : null,
+      t.dropSla && t.dropSla.status === 'overdue' ? ['Running late', `${t.dropSla.overdueMinutes} min`] : null,
+      t.dropSla && t.dropSla.status === 'completed_on_time' ? ['Handed back', 'On time'] : null
     ].filter(Boolean);
 
     const steps = t.status === 'cancelled' ? '' : `<ol class="tr-steps" aria-label="Progress">${STEPS.map(([k, label], i) => {

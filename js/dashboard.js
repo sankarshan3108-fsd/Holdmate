@@ -6,8 +6,8 @@
   'use strict';
 
   document.addEventListener('DOMContentLoaded', async () => {
-    // 1. Auth Guard
-    const user = await HM.auth.refresh();
+    // 1. Auth Guard (reuse in-flight HM.auth.ready promise from api.js to avoid duplicate /auth/me call)
+    const user = await (HM.auth.ready || HM.auth.refresh());
     if (!user) {
       const currentPath = window.location.pathname + window.location.search + window.location.hash;
       window.location.href = '/login.html?redirect=' + encodeURIComponent(currentPath);
@@ -56,7 +56,7 @@
         dashSocket.on('connect', () => {
           dashSocket.emit('portal:join', token, (ack) => {
             if (pill && ack && ack.ok) {
-              pill.textContent = '🟢 Live Synced';
+              pill.textContent = '● Live Synced';
               pill.style.background = 'rgba(16,185,129,0.16)';
               pill.style.color = '#34d399';
               pill.style.borderColor = 'rgba(16,185,129,0.35)';
@@ -66,7 +66,7 @@
 
         dashSocket.on('disconnect', () => {
           if (pill) {
-            pill.textContent = '🟠 Reconnecting';
+            pill.textContent = '● Reconnecting';
             pill.style.background = 'rgba(245,158,11,0.16)';
             pill.style.color = '#f59e0b';
           }
@@ -76,7 +76,13 @@
           if (p && p.bookingId && p.status) {
             HM.toast(`${p.bookingId} status → ${String(p.status).replace(/_/g, ' ').toUpperCase()}${p.byAdmin ? ' (by Operations)' : ''}`, 'ok');
           }
-          scheduleBookingsSync();
+          clearTimeout(dashSyncTimer);
+          dashSyncTimer = setTimeout(async () => {
+            await loadBookings();
+            if (p && p.status === 'delivered' && p.bookingId) {
+              maybeAutoPromptReview(Object.values(bookingsCache), p.bookingId);
+            }
+          }, 250);
         });
 
         dashSocket.on('sync:booking_assigned', (p) => {
@@ -117,7 +123,7 @@
           const titleEl = document.getElementById('dash-banner-title');
           const msgEl = document.getElementById('dash-banner-msg');
           if (banner && titleEl && msgEl) {
-            titleEl.textContent = `📢 ${notice.title || 'Operations Notice'}`;
+            titleEl.textContent = `${notice.title || 'Operations Notice'}`;
             msgEl.textContent = notice.message || '';
             banner.style.borderColor = notice.severity === 'critical' ? 'rgba(239,68,68,0.55)' : notice.severity === 'warn' ? 'rgba(245,158,11,0.55)' : 'rgba(36,211,181,0.45)';
             banner.style.background = notice.severity === 'critical' ? 'rgba(239,68,68,0.14)' : notice.severity === 'warn' ? 'rgba(245,158,11,0.14)' : 'rgba(36,211,181,0.12)';
@@ -315,7 +321,10 @@
           throw new Error('Could not create payment order.');
         }
 
-        // If Razorpay SDK is available and key is configured
+        // Lazy-load Razorpay SDK when needed and open checkout if configured
+        if (orderData.keyId && typeof window.Razorpay !== 'function' && HM.loadRazorpay) {
+          await HM.loadRazorpay();
+        }
         if (typeof window.Razorpay === 'function' && orderData.keyId) {
           const options = {
             key: orderData.keyId,
@@ -323,14 +332,14 @@
             currency: orderData.currency || 'INR',
             name: 'HoldMate Cloakrooms',
             description: `Payment for Booking ${bookingId}`,
-            image: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B49C6'/%3E%3Cpath d='M20 30v-6a12 12 0 0 1 24 0v6' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Crect x='14' y='29' width='36' height='24' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='41' r='4' fill='%230B49C6'/%3E%3C/svg%3E",
+            image: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 48'%3E%3Cpath d='M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z' fill='%23017869'/%3E%3Cpath d='M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z' fill='%231DB9A0'/%3E%3C/svg%3E",
             order_id: orderData.orderId.startsWith('order_sim_') ? undefined : orderData.orderId,
             prefill: {
               name: user.name || 'Valued Customer',
               email: user.email || 'customer@holdmate.in',
               contact: user.phone || '9000000009'
             },
-            theme: { color: '#0B49C6' },
+            theme: { color: '#017869' },
             handler: async function (response) {
               await verifyPayment(bookingId, response.razorpay_order_id || orderData.orderId, response.razorpay_payment_id || `pay_${Date.now()}`, response.razorpay_signature);
             },
@@ -403,8 +412,26 @@
 
     const reserveModal = document.getElementById('reserve-modal');
     const qTimeInput = document.getElementById('q-time');
+    const qDropTimeInput = document.getElementById('q-drop-time');
+    const qHoursInput = document.getElementById('q-hours');
     const pad = (n) => String(n).padStart(2, '0');
     const localISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+    function syncQDropFromHours() {
+      if (!qTimeInput || !qDropTimeInput || !qTimeInput.value) return;
+      const p = new Date(qTimeInput.value);
+      if (isNaN(p.getTime())) return;
+      const hrs = Math.max(1, Math.min(48, Number(qHoursInput?.value) || 4));
+      qDropTimeInput.min = localISO(new Date(p.getTime() + 3600000));
+      qDropTimeInput.value = localISO(new Date(p.getTime() + hrs * 3600000));
+    }
+    function syncQHoursFromDrop() {
+      if (!qTimeInput || !qDropTimeInput || !qTimeInput.value || !qDropTimeInput.value) return;
+      const p = new Date(qTimeInput.value);
+      const d = new Date(qDropTimeInput.value);
+      if (isNaN(p.getTime()) || isNaN(d.getTime()) || d.getTime() <= p.getTime()) return;
+      if (qHoursInput) qHoursInput.value = String(Math.max(1, Math.min(48, Math.ceil((d.getTime() - p.getTime()) / 3600000))));
+    }
 
     if (qTimeInput) {
       const now = new Date();
@@ -412,6 +439,15 @@
         qTimeInput.value = localISO(new Date(now.getTime() + 60 * 60 * 1000));
       }
       qTimeInput.min = localISO(now);
+      syncQDropFromHours();
+      qTimeInput.addEventListener('change', syncQDropFromHours);
+    }
+    if (qDropTimeInput) qDropTimeInput.addEventListener('change', () => { syncQHoursFromDrop(); refreshSlotAvailability(); });
+    if (qHoursInput) {
+      qHoursInput.addEventListener('input', syncQDropFromHours);
+      qHoursInput.addEventListener('change', syncQDropFromHours);
+      const hStepper = qHoursInput.closest('[data-stepper]');
+      if (hStepper) hStepper.addEventListener('click', () => setTimeout(syncQDropFromHours, 0));
     }
 
     async function openReserveModal(pre) {
@@ -434,7 +470,7 @@
       const dropStr = needsDrop
         ? ((pre && pre.to && pre.to.name) || (qDrop ? qDrop.value.trim() : 'Coimbatore Airport'))
         : pickupStr;
-      const hoursVal = parseInt((pre && pre.hours) || (qHours ? qHours.value : 4), 10) || 4;
+      const hoursVal = Math.max(1, Math.min(48, parseInt((pre && pre.hours) || (qHours ? qHours.value : 4), 10) || 4));
       const bagsVal = parseInt((pre && pre.bags) || (qBags ? qBags.value : 2), 10) || 2;
       const kgVal = parseFloat((pre && pre.kg) || (qKg ? qKg.value : 15)) || 15;
 
@@ -443,6 +479,27 @@
         pickupTime = new Date(Date.now() + 60 * 60 * 1000);
         if (qTimeInput) qTimeInput.value = localISO(pickupTime);
       }
+      let dropTime = qDropTimeInput && qDropTimeInput.value
+        ? new Date(qDropTimeInput.value)
+        : new Date(pickupTime.getTime() + hoursVal * 3600000);
+      if (isNaN(dropTime.getTime()) || dropTime.getTime() <= pickupTime.getTime()) {
+        dropTime = new Date(pickupTime.getTime() + hoursVal * 3600000);
+        if (qDropTimeInput) qDropTimeInput.value = localISO(dropTime);
+      }
+      const computedHours = Math.max(1, Math.ceil((dropTime.getTime() - pickupTime.getTime()) / 3600000));
+      if (computedHours > 48) {
+        HM.toast('Maximum hold duration between pickup and drop-off is 48 hours.', 'err');
+        return;
+      }
+      const dropWindowVal = document.getElementById('q-drop-window')?.value || '30min';
+      const dropInstrVal = (document.getElementById('q-drop-instr')?.value || '').trim();
+      const recvNameVal = (document.getElementById('q-recv-name')?.value || '').trim();
+      const recvPhoneVal = (document.getElementById('q-recv-phone')?.value || '').replace(/[\s\-()]/g, '').replace(/^(\+91|91|0)(?=\d{10}$)/, '');
+      if (recvNameVal && !/^[6-9]\d{9}$/.test(recvPhoneVal)) {
+        HM.toast('Enter a valid 10-digit Indian mobile number for alternate receiver.', 'err');
+        return;
+      }
+      const dropContact = recvNameVal && recvPhoneVal ? { name: recvNameVal, phone: recvPhoneVal } : null;
 
       HM.toast('Preparing guaranteed quote & van dispatch...', 'ok');
 
@@ -463,7 +520,9 @@
             serviceType,
             pickup: { lat: pickupPlace.lat, lng: pickupPlace.lng },
             ...(needsDrop ? { drop: { lat: dropPlace.lat, lng: dropPlace.lng } } : {}),
-            hours: hoursVal,
+            pickupTime: pickupTime.toISOString(),
+            dropTime: dropTime.toISOString(),
+            hours: computedHours,
             bags: bagsVal,
             weightKg: kgVal
           });
@@ -518,10 +577,14 @@
       currentReserveData = {
         pickup: pickupPlace,
         drop: dropPlace,
-        hours: hoursVal,
+        hours: computedHours,
         bags: bagsVal,
         weightKg: kgVal,
         pickupTime: pickupTime.toISOString(),
+        dropTime: dropTime.toISOString(),
+        dropWindow: dropWindowVal,
+        dropInstructions: dropInstrVal,
+        dropContact,
         serviceType,
         collegeCode: selectedCollege,
         couponCode: enteredCoupon,
@@ -540,17 +603,21 @@
       const bVal = document.getElementById('res-bags-val');
       if (bVal) bVal.textContent = `${bagsVal} Bags · ${kgVal} kg`;
       const hVal = document.getElementById('res-hours-val');
-      if (hVal) hVal.textContent = `${hoursVal} Hours Hold`;
+      if (hVal) hVal.textContent = `${computedHours} Hours Hold`;
       const vVal = document.getElementById('res-van-val');
       if (vVal) vVal.textContent = `${quote.vehicle.name} · Compartment Assigned`;
       const sVal = document.getElementById('res-schedule-val');
       if (sVal) sVal.textContent = pickupTime.toLocaleDateString('en-IN', {
         month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
       });
+      const dsVal = document.getElementById('res-drop-schedule-val');
+      if (dsVal) {
+        dsVal.textContent = `${dropTime.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (${dropWindowVal})`;
+      }
       const tPrice = document.getElementById('res-total-price');
       if (tPrice) tPrice.textContent = `₹${quote.price.total}`;
       const btnText = document.getElementById('rzp-btn-text');
-      if (btnText) btnText.textContent = `💳 Pay ₹${quote.price.total} with Razorpay`;
+      if (btnText) btnText.textContent = `Pay ₹${quote.price.total} with Razorpay`;
       const payBtn = document.getElementById('btn-submit-razorpay');
       if (payBtn) payBtn.disabled = false;
 
@@ -608,8 +675,8 @@
         const btnText = document.getElementById('rzp-btn-text');
         if (btnText && currentReserveQuote) {
           btnText.textContent = tab === 'upi_direct'
-            ? `⚡ Confirm Direct UPI ₹${currentReserveQuote.price.total} (0% Fee)`
-            : `💳 Pay ₹${currentReserveQuote.price.total} with Razorpay`;
+            ? `Confirm Direct UPI ₹${currentReserveQuote.price.total} (0% Fee)`
+            : `Pay ₹${currentReserveQuote.price.total} with Razorpay`;
         }
       });
     });
@@ -648,7 +715,7 @@
 
         btnSubmitRazorpay.disabled = true;
         const btnText = document.getElementById('rzp-btn-text');
-        if (btnText) btnText.textContent = '⏳ Creating Reservation & Locker...';
+        if (btnText) btnText.textContent = 'Creating Reservation & Locker...';
 
         try {
           // 1. Create booking in MongoDB
@@ -667,6 +734,10 @@
                 lng: currentReserveData.drop.lng
               },
               pickupTime: currentReserveData.pickupTime,
+              dropTime: currentReserveData.dropTime,
+              dropWindow: currentReserveData.dropWindow || '30min',
+              ...(currentReserveData.dropInstructions ? { dropInstructions: currentReserveData.dropInstructions } : {}),
+              ...(currentReserveData.dropContact ? { dropContact: currentReserveData.dropContact } : {}),
               holdHours: currentReserveData.hours,
               bags: currentReserveData.bags,
               weightKg: currentReserveData.weightKg,
@@ -686,7 +757,7 @@
           const whatsappUrl = bookingRes.whatsappUrl;
 
           const useUpiDirect = selectedPaymentMethod === 'upi_direct';
-          if (btnText) btnText.textContent = useUpiDirect ? '⚡ Generating 0% Direct UPI QR...' : '⚡ Connecting to Razorpay Gateway...';
+          if (btnText) btnText.textContent = useUpiDirect ? 'Generating 0% Direct UPI QR...' : 'Connecting to Razorpay Gateway...';
 
           // 2. Create Order (Razorpay or Direct Merchant UPI)
           const orderData = await HM.api('/payments/create-order', {
@@ -698,51 +769,56 @@
             const utrVal = (document.getElementById('rzp-utr-input')?.value || '').trim() || `UTR${Date.now().toString().slice(-8)}`;
             await new Promise((r) => setTimeout(r, 450));
             await finalizePayment(b, otp, whatsappUrl, orderData.orderId, utrVal, 'upi_direct');
-          } else if (typeof window.Razorpay === 'function' && orderData.keyId && !orderData.isTest) {
-            // Live Razorpay SDK Popup
-            const rzp = new window.Razorpay({
-              key: orderData.keyId,
-              amount: orderData.amount,
-              currency: orderData.currency || 'INR',
-              name: 'HoldMate Cloakrooms',
-              description: `Mobile Locker ${b.bookingId}`,
-              order_id: orderData.orderId,
-              prefill: {
-                name: user.name || 'Valued Member',
-                email: user.email || 'customer@holdmate.in',
-                contact: user.phone || '9000000009'
-              },
-              theme: { color: '#0B49C6' },
-              handler: async function (resp) {
-                await finalizePayment(b, otp, whatsappUrl, resp.razorpay_order_id, resp.razorpay_payment_id, resp.razorpay_signature);
-              },
-              modal: {
-                ondismiss: function () {
-                  btnSubmitRazorpay.disabled = false;
-                  if (btnText) btnText.textContent = `💳 Pay ₹${currentReserveQuote.price.total} with Razorpay`;
-                  HM.toast('Payment cancelled.', 'err');
-                  if (HM.track) {
-                    HM.track('client.payment_dismissed', {
-                      category: 'payment',
-                      severity: 'warn',
-                      bookingId: b.bookingId,
-                      message: `Customer closed Razorpay checkout for ${b.bookingId}`
-                    });
+          } else {
+            if (orderData.keyId && !orderData.isTest && typeof window.Razorpay !== 'function' && HM.loadRazorpay) {
+              await HM.loadRazorpay();
+            }
+            if (typeof window.Razorpay === 'function' && orderData.keyId && !orderData.isTest) {
+              // Live Razorpay SDK Popup
+              const rzp = new window.Razorpay({
+                key: orderData.keyId,
+                amount: orderData.amount,
+                currency: orderData.currency || 'INR',
+                name: 'HoldMate Cloakrooms',
+                description: `Mobile Locker ${b.bookingId}`,
+                order_id: orderData.orderId,
+                prefill: {
+                  name: user.name || 'Valued Member',
+                  email: user.email || 'customer@holdmate.in',
+                  contact: user.phone || '9000000009'
+                },
+                theme: { color: '#017869' },
+                handler: async function (resp) {
+                  await finalizePayment(b, otp, whatsappUrl, resp.razorpay_order_id, resp.razorpay_payment_id, resp.razorpay_signature);
+                },
+                modal: {
+                  ondismiss: function () {
+                    btnSubmitRazorpay.disabled = false;
+                    if (btnText) btnText.textContent = `Pay ₹${currentReserveQuote.price.total} with Razorpay`;
+                    HM.toast('Payment cancelled.', 'err');
+                    if (HM.track) {
+                      HM.track('client.payment_dismissed', {
+                        category: 'payment',
+                        severity: 'warn',
+                        bookingId: b.bookingId,
+                        message: `Customer closed Razorpay checkout for ${b.bookingId}`
+                      });
+                    }
                   }
                 }
-              }
-            });
-            rzp.open();
-          } else {
-            // Instant Test / Simulation Mode with realistic banking step
-            await new Promise((r) => setTimeout(r, 600));
-            await finalizePayment(b, otp, whatsappUrl, orderData.orderId, `pay_rzp_mock_${Date.now()}`, 'mock_signature');
+              });
+              rzp.open();
+            } else {
+              // Instant Test / Simulation Mode with realistic banking step
+              await new Promise((r) => setTimeout(r, 600));
+              await finalizePayment(b, otp, whatsappUrl, orderData.orderId, `pay_rzp_mock_${Date.now()}`, 'mock_signature');
+            }
           }
         } catch (err) {
           console.error('Reservation error:', err);
           HM.toast(err.message || 'Could not complete reservation.', 'err');
           btnSubmitRazorpay.disabled = false;
-          if (btnText) btnText.textContent = `💳 Pay ₹${currentReserveQuote.price.total} with Razorpay`;
+          if (btnText) btnText.textContent = `Pay ₹${currentReserveQuote.price.total} with Razorpay`;
         }
       });
     }
@@ -799,7 +875,26 @@
     }
 
     let bookingsCache = {};
+    let reviewedBookingIds = new Set();
+    let reviewPromptedOnLoad = false;
     const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+    function isReviewDismissed(id) {
+      try { return localStorage.getItem('hm_rev_dismissed_' + id) === '1'; } catch { return false; }
+    }
+    function dismissReviewPrompt(id) {
+      try { localStorage.setItem('hm_rev_dismissed_' + id, '1'); } catch {}
+    }
+    function maybeAutoPromptReview(bookings, preferredId) {
+      if (document.getElementById('hm-review-modal')) return;
+      const list = Array.isArray(bookings) ? bookings : [];
+      const target = preferredId
+        ? list.find((b) => b && b.bookingId === preferredId && b.status === 'delivered')
+        : list.find((b) => b && b.status === 'delivered' && !reviewedBookingIds.has(b.bookingId) && !isReviewDismissed(b.bookingId));
+      if (!target) return;
+      if (reviewedBookingIds.has(target.bookingId) || isReviewDismissed(target.bookingId)) return;
+      openReviewModal(target.bookingId, true);
+    }
 
     // -------------------------------------------------------------
     // LOAD USER BOOKINGS FROM MONGODB
@@ -810,8 +905,12 @@
       container.innerHTML = '<p class="muted" style="text-align:center;padding:40px 0;">Syncing bookings...</p>';
 
       try {
-        const res = await HM.api('/bookings', { silent: true }).catch(() => null);
+        const [res, myRevRes] = await Promise.all([
+          HM.api('/bookings', { silent: true }).catch(() => null),
+          HM.api('/reviews/mine', { silent: true }).catch(() => null)
+        ]);
         const bookings = (res && res.bookings) || [];
+        reviewedBookingIds = new Set((myRevRes && Array.isArray(myRevRes.bookingIds)) ? myRevRes.bookingIds : []);
         bookingsCache = {};
         bookings.forEach((item) => {
           if (item && item.bookingId) bookingsCache[item.bookingId] = item;
@@ -829,7 +928,7 @@
           if (statPay) {
             const pSt = active.payment && active.payment.status;
             if (active.status === 'cancelled') {
-              statPay.textContent = pSt === 'refunded' ? '↩ Refunded' : pSt === 'refund_pending' ? '⏳ Refund Pending' : 'Cancelled';
+              statPay.textContent = pSt === 'refunded' ? '↩ Refunded' : pSt === 'refund_pending' ? 'Refund Pending' : 'Cancelled';
               statPay.style.color = '#94a3b8';
             } else if (pSt === 'paid') {
               statPay.textContent = '✔ Paid';
@@ -844,7 +943,7 @@
         if (bookings.length === 0) {
           container.innerHTML = `
             <div style="text-align:center;padding:50px 0;">
-              <div style="font-size:3rem;margin-bottom:12px;">🧳</div>
+              
               <h3 class="h4" style="margin-bottom:6px;">No Active Luggage Bookings</h3>
               <p class="muted small" style="margin-bottom:20px;">Reserve a mobile locker on wheels and travel light in Coimbatore.</p>
               <button type="button" class="btn btn--primary btn-book-locker" id="btn-book-first-locker" data-action="book-new">+ Book Your First Locker</button>
@@ -853,6 +952,10 @@
         }
 
         container.innerHTML = bookings.map((b) => renderBookingCard(b)).join('');
+        if (!reviewPromptedOnLoad) {
+          reviewPromptedOnLoad = true;
+          setTimeout(() => maybeAutoPromptReview(bookings), 450);
+        }
       } catch (e) {
         console.error('Error fetching bookings:', e);
         container.innerHTML = '<p class="muted" style="text-align:center;padding:30px 0;">Unable to connect to bookings database.</p>';
@@ -872,9 +975,9 @@
 
       const badgeMap = {
         paid: { cls: 'paid', text: '✔ PAID' },
-        pending_verification: { cls: 'pending', text: '⏳ UTR VERIFYING' },
+        pending_verification: { cls: 'pending', text: 'UTR VERIFYING' },
         refunded: { cls: 'pending', text: '↩ REFUNDED' },
-        refund_pending: { cls: 'pending', text: '⏳ REFUND PENDING' },
+        refund_pending: { cls: 'pending', text: 'REFUND PENDING' },
         failed: { cls: 'pending', text: '✖ PAYMENT FAILED' },
         pending: { cls: 'pending', text: isCancelled ? 'CANCELLED' : 'PENDING PAYMENT' },
       };
@@ -944,11 +1047,23 @@
             <div class="tg-item">
               <span class="k">Pickup Location</span>
               <span class="v">${escHtml(b.pickup ? b.pickup.name : 'Coimbatore Junction')}</span>
+              <small class="muted" style="font-size:0.74rem;display:block;margin-top:2px;">${b.pickupTime ? new Date(b.pickupTime).toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</small>
             </div>
             <div class="tg-item">
               <span class="k">Drop-off Destination</span>
               <span class="v">${escHtml(b.drop ? b.drop.name : 'Coimbatore Airport')}</span>
+              <small class="muted" style="font-size:0.74rem;display:block;margin-top:2px;">Target: ${b.dropTime || b.holdUntil ? new Date(b.dropTime || b.holdUntil).toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'} (${escHtml(b.dropWindow || '30min')})</small>
             </div>
+            ${b.dropSla && !isCancelled ? `
+              <div class="tg-item" style="grid-column:span 2;">
+                <span class="k">Drop-Off SLA &amp; Handover</span>
+                <span class="v" style="font-size:0.86rem;color:${b.dropSla.status === 'overdue' || b.dropSla.status === 'completed_late' ? '#ef4444' : '#10b981'};">
+                  ${b.dropSla.status === 'completed_on_time' ? '✔ Delivered On Time' : b.dropSla.status === 'completed_late' ? `Delivered (+${b.dropSla.delayMinutes}m)` : b.dropSla.status === 'overdue' ? `Drop Overdue (${b.dropSla.overdueMinutes}m)` : b.dropSla.status === 'due_soon' ? `Drop due in ${b.dropSla.minutesRemaining} min` : `Scheduled (${b.holdHours || 4}h hold)`}
+                </span>
+                ${b.dropInstructions ? `<small class="muted" style="font-size:0.75rem;display:block;margin-top:2px;">Note: ${escHtml(b.dropInstructions)}</small>` : ''}
+                ${b.dropContact && b.dropContact.name ? `<small class="muted" style="font-size:0.75rem;display:block;margin-top:2px;">Authorized receiver: ${escHtml(b.dropContact.name)} (${escHtml(b.dropContact.phone)})</small>` : ''}
+              </div>
+            ` : ''}
             <div class="tg-item">
               <span class="k">Assigned Locker</span>
               <span class="v" style="color:var(--accent-cyan);">${escHtml(b.locker || 'B3')} (${escHtml(b.vehicle ? b.vehicle.code : 'HM-01')})</span>
@@ -989,7 +1104,7 @@
                 </button>
               ` : payStatus === 'pending_verification' ? `
                 <div style="color:#f59e0b;font-weight:700;display:flex;align-items:center;gap:6px;font-size:0.88rem;">
-                  <span>⏳ UPI UTR Submitted (${escHtml(b.payment?.ref || '')}) · Verifying</span>
+                  <span>UPI UTR Submitted (${escHtml(b.payment?.ref || '')}) · Verifying</span>
                 </div>
               ` : isPaid ? `
                 <div style="color:var(--accent-green);font-weight:700;display:flex;align-items:center;gap:6px;font-size:0.9rem;">
@@ -1002,21 +1117,23 @@
                   <span>Live GPS Radar</span>
                 </button>
                 <button type="button" class="btn btn--light btn--sm" data-qr-booking="${escHtml(b.bookingId)}">
-                  <span>📱 Handover QR</span>
+                  <span>Handover QR</span>
                 </button>
                 <button type="button" class="btn btn--sm" data-whatsapp-booking="${escHtml(b.bookingId)}" data-whatsapp-url="${escHtml(b.whatsappUrl || '')}" style="background:#22c55e;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding:8px 14px;border:none;cursor:pointer;">
-                  <span>📲 WhatsApp</span>
+                  <span>WhatsApp</span>
                 </button>
               ` : ''}
               ${isPaid ? `
-                <button type="button" class="btn btn--light btn--sm" data-receipt-booking="${escHtml(b.bookingId)}">📄 Receipt</button>
+                <button type="button" class="btn btn--light btn--sm" data-receipt-booking="${escHtml(b.bookingId)}">Receipt</button>
               ` : ''}
               ${b.canCancel && status === 'booked' ? `
-                <button type="button" class="btn btn--light btn--sm" data-modify-booking="${escHtml(b.bookingId)}">✏️ Modify</button>
+                <button type="button" class="btn btn--light btn--sm" data-modify-booking="${escHtml(b.bookingId)}">Modify</button>
               ` : ''}
-              ${status === 'delivered' ? `
-                <button type="button" class="btn btn--light btn--sm" data-review-booking="${escHtml(b.bookingId)}">⭐ Rate &amp; Review</button>
-              ` : ''}
+              ${status === 'delivered' ? (
+                reviewedBookingIds.has(b.bookingId)
+                  ? '<span class="muted small" style="display:inline-flex;align-items:center;padding:6px 10px;">✔ Review Submitted</span>'
+                  : `<button type="button" class="btn btn--light btn--sm" data-review-booking="${escHtml(b.bookingId)}">Rate &amp; Review</button>`
+              ) : ''}
               <button type="button" class="btn btn--light btn--sm" data-rebook-booking="${escHtml(b.bookingId)}">↻ Rebook</button>
             </div>
             ${b.canCancel && status === 'booked' ? `
@@ -1216,7 +1333,7 @@
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
                   <div>
                     <b style="font-size:1.15rem;color:var(--accent-cyan);font-family:'JetBrains Mono', monospace;">Booking ${escHtml(b.bookingId)}</b>
-                    <span style="margin-left:10px;font-size:0.8rem;background:rgba(34,197,94,0.2);color:#4ade80;border:1px solid rgba(34,197,94,0.4);padding:3px 10px;border-radius:999px;">🏷️ E-TAG ${escHtml(b.sealNumber || 'ACTIVE')}</span>
+                    <span style="margin-left:10px;font-size:0.8rem;background:rgba(34,197,94,0.2);color:#4ade80;border:1px solid rgba(34,197,94,0.4);padding:3px 10px;border-radius:999px;">E-TAG ${escHtml(b.sealNumber || 'ACTIVE')}</span>
                   </div>
                   <span class="pay-badge paid">${escHtml((b.status || 'active').replace(/_/g, ' ').toUpperCase())}</span>
                 </div>
@@ -1227,7 +1344,7 @@
                   <div><span class="muted small">Route:</span> <b>${escHtml(b.pickup?.name || '')} → ${escHtml(b.drop?.name || '')}</b></div>
                 </div>
                 <button type="button" class="btn btn--sm" data-whatsapp-booking="${escHtml(b.bookingId)}" style="background:#22c55e;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:10px 18px;border:none;cursor:pointer;">
-                  <span>📲 Send Live Coordinates &amp; Status to WhatsApp</span>
+                  <span>Send Live Coordinates &amp; Status to WhatsApp</span>
                 </button>
               </div>`;
           }
@@ -1295,29 +1412,67 @@
       const b = bookingsCache[id];
       if (!b) return;
       const curTime = b.pickupTime ? localISO(new Date(b.pickupTime)) : localISO(new Date(Date.now() + 7200000));
+      const curDropTime = (b.dropTime || b.holdUntil)
+        ? localISO(new Date(b.dropTime || b.holdUntil))
+        : localISO(new Date((b.pickupTime ? new Date(b.pickupTime).getTime() : Date.now() + 7200000) + (Number(b.holdHours) || 4) * 3600000));
       const modal = makeDashOverlay('hm-modify-modal', `
-        <h3 style="margin:0 0 6px;">✏️ Modify Reservation ${escHtml(id)}</h3>
-        <p class="muted small" style="margin:0 0 14px;">Available before pickup (&gt;60 min notice). Lockers are re-checked automatically.</p>
-        <div class="field" style="margin-bottom:10px;"><label>New Pickup Date &amp; Time</label><input id="mod-time" type="datetime-local" value="${escHtml(curTime)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
-        <div class="field" style="margin-bottom:10px;"><label>Hold Duration (hours)</label><input id="mod-hours" type="number" min="1" max="48" value="${Number(b.holdHours || 4)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
-        <div class="field" style="margin-bottom:14px;"><label>Notes / Instructions</label><input id="mod-notes" type="text" value="${escHtml(b.notes || '')}" placeholder="Optional captain note" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+        <h3 style="margin:0 0 6px;">Modify Reservation ${escHtml(id)}</h3>
+        <p class="muted small" style="margin:0 0 14px;">Available before pickup (&gt;60 min notice). Lockers &amp; fare recalculate automatically.</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+          <div class="field"><label>Pickup Date &amp; Time</label><input id="mod-time" type="datetime-local" value="${escHtml(curTime)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+          <div class="field"><label>Drop-Off Date &amp; Time</label><input id="mod-drop-time" type="datetime-local" value="${escHtml(curDropTime)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+          <div class="field"><label>Hold Duration (hours)</label><input id="mod-hours" type="number" min="1" max="48" value="${Number(b.holdHours || 4)}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+          <div class="field"><label>Drop Window</label>
+            <select id="mod-drop-win" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;">
+              <option value="30min" ${(!b.dropWindow || b.dropWindow === '30min') ? 'selected' : ''}>±30 min</option>
+              <option value="exact" ${b.dropWindow === 'exact' ? 'selected' : ''}>Exact (±10m)</option>
+              <option value="1hr" ${b.dropWindow === '1hr' ? 'selected' : ''}>±1 hr</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:10px;"><label>Drop-Off Location</label><input id="mod-drop-place" list="places" type="text" value="${escHtml(b.drop ? b.drop.name : '')}" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+        <div class="field" style="margin-bottom:10px;"><label>Drop Gate / Handover Instructions</label><input id="mod-drop-instr" type="text" value="${escHtml(b.dropInstructions || '')}" placeholder="e.g. Call at Arrival Gate 2" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
+        <div class="field" style="margin-bottom:14px;"><label>General Notes</label><input id="mod-notes" type="text" value="${escHtml(b.notes || '')}" placeholder="Optional captain note" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
         <div style="display:flex;gap:10px;justify-content:flex-end;">
           <button type="button" id="mod-cancel" class="btn btn--light btn--sm">Close</button>
           <button type="button" id="mod-save" class="btn btn--primary btn--sm">Save Changes</button>
         </div>
       `);
+      const modTimeEl = document.getElementById('mod-time');
+      const modDropEl = document.getElementById('mod-drop-time');
+      const modHrsEl = document.getElementById('mod-hours');
+      modHrsEl.addEventListener('change', () => {
+        const p = new Date(modTimeEl.value);
+        if (!isNaN(p.getTime())) modDropEl.value = localISO(new Date(p.getTime() + Math.max(1, Math.min(48, Number(modHrsEl.value) || 4)) * 3600000));
+      });
+      modDropEl.addEventListener('change', () => {
+        const p = new Date(modTimeEl.value), d = new Date(modDropEl.value);
+        if (!isNaN(p.getTime()) && !isNaN(d.getTime()) && d > p) modHrsEl.value = String(Math.max(1, Math.min(48, Math.ceil((d - p) / 3600000))));
+      });
       document.getElementById('mod-cancel').addEventListener('click', () => modal.remove());
       document.getElementById('mod-save').addEventListener('click', async () => {
         try {
-          await HM.api(`/bookings/${encodeURIComponent(id)}`, {
+          const dropName = document.getElementById('mod-drop-place').value.trim();
+          let dropObj = b.drop;
+          if (dropName && (!b.drop || dropName !== b.drop.name)) {
+            dropObj = (HM.resolvePlace ? await HM.resolvePlace(dropName) : null);
+            if (!dropObj) { HM.toast(`Could not locate drop-off "${dropName}". Pick from suggestions.`, 'err'); return; }
+          }
+          const res = await HM.api(`/bookings/${encodeURIComponent(id)}`, {
             method: 'PATCH',
             body: {
-              pickupTime: new Date(document.getElementById('mod-time').value).toISOString(),
-              holdHours: Number(document.getElementById('mod-hours').value) || 4,
+              pickupTime: new Date(modTimeEl.value).toISOString(),
+              dropTime: new Date(modDropEl.value).toISOString(),
+              holdHours: Number(modHrsEl.value) || 4,
+              drop: dropObj,
+              dropWindow: document.getElementById('mod-drop-win').value,
+              dropInstructions: document.getElementById('mod-drop-instr').value.trim(),
               notes: document.getElementById('mod-notes').value.trim()
             }
           });
-          HM.toast(`Reservation ${id} updated.`, 'ok');
+          HM.toast(res.priceDelta ? `Reservation ${id} updated (Fare ${res.priceDelta > 0 ? `+₹${res.priceDelta}` : `-₹${Math.abs(res.priceDelta)}`}).` : `Reservation ${id} updated.`, 'ok');
           modal.remove();
           await loadBookings();
         } catch (err) {
@@ -1326,10 +1481,11 @@
       });
     }
 
-    function openReviewModal(id) {
+    function openReviewModal(id, autoTriggered = false) {
+      let uploadedPhotoUrl = null;
       const modal = makeDashOverlay('hm-review-modal', `
-        <h3 style="margin:0 0 6px;">⭐ Rate Booking ${escHtml(id)}</h3>
-        <p class="muted small" style="margin:0 0 14px;">Verified reviews help other travelers in Coimbatore.</p>
+        <h3 style="margin:0 0 6px;">${autoTriggered ? `Luggage Handed Over (${escHtml(id)})!` : `Rate Booking ${escHtml(id)}`}</h3>
+        <p class="muted small" style="margin:0 0 14px;">${autoTriggered ? 'Got your bags back safely? Share a quick review for other Coimbatore travelers (completely optional).' : 'Verified reviews help other travelers in Coimbatore.'}</p>
         <div class="field" style="margin-bottom:10px;"><label>Rating (1 to 5 Stars)</label>
           <select id="rev-rating" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;">
             <option value="5">★★★★★ (5 - Excellent)</option>
@@ -1339,18 +1495,51 @@
             <option value="1">★ (1 - Poor)</option>
           </select>
         </div>
-        <div class="field" style="margin-bottom:10px;"><label>Your Feedback</label><textarea id="rev-comment" rows="3" placeholder="How was pickup speed, seal safety & handover?" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;"></textarea></div>
+        <div class="field" style="margin-bottom:10px;"><label>Your Feedback (Optional)</label><textarea id="rev-comment" rows="3" placeholder="How was pickup speed, seal safety &amp; handover?" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;"></textarea></div>
+        <div class="field" style="margin-bottom:10px;"><label class="small">Optional Photo</label>
+          <input type="file" id="rev-photo-file" accept="image/*" style="width:100%;font-size:0.8rem;" />
+          <div id="rev-photo-status" class="muted small" style="margin-top:4px;"></div>
+        </div>
         <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;margin-bottom:14px;cursor:pointer;">
-          <input type="checkbox" id="rev-consent" checked />
-          <span>Allow HoldMate to display my first name &amp; review publicly</span>
+          <input type="checkbox" id="rev-anonymous" />
+          <span>Post anonymously (hide my name on public homepage)</span>
         </label>
         <div style="display:flex;gap:10px;justify-content:flex-end;">
-          <button type="button" id="rev-close" class="btn btn--light btn--sm">Cancel</button>
+          <button type="button" id="rev-close" class="btn btn--light btn--sm">Skip / Maybe Later</button>
           <button type="button" id="rev-submit" class="btn btn--primary btn--sm">Submit Review</button>
         </div>
       `);
-      document.getElementById('rev-close').addEventListener('click', () => modal.remove());
+      document.getElementById('rev-close').addEventListener('click', () => {
+        dismissReviewPrompt(id);
+        modal.remove();
+      });
+      const fileInp = document.getElementById('rev-photo-file');
+      if (fileInp) {
+        fileInp.addEventListener('change', (ev) => {
+          const f = ev.target.files && ev.target.files[0];
+          const st = document.getElementById('rev-photo-status');
+          if (!f) { uploadedPhotoUrl = null; return; }
+          if (f.size > 5 * 1024 * 1024) {
+            if (st) st.textContent = 'Photo must be under 5 MB.';
+            fileInp.value = '';
+            return;
+          }
+          const r = new FileReader();
+          r.onload = async () => {
+            try {
+              if (st) st.textContent = 'Uploading photo...';
+              const up = await HM.api('/upload', { method: 'POST', body: { image: r.result, bookingId: id } });
+              uploadedPhotoUrl = up && up.url ? up.url : null;
+              if (st) st.textContent = uploadedPhotoUrl ? 'Photo attached ✔' : 'Photo upload failed.';
+            } catch (e) {
+              if (st) st.textContent = e.message || 'Upload failed.';
+            }
+          };
+          r.readAsDataURL(f);
+        });
+      }
       document.getElementById('rev-submit').addEventListener('click', async () => {
+        const isAnonymous = document.getElementById('rev-anonymous').checked;
         try {
           await HM.api('/reviews', {
             method: 'POST',
@@ -1358,11 +1547,16 @@
               bookingId: id,
               rating: Number(document.getElementById('rev-rating').value),
               comment: document.getElementById('rev-comment').value.trim(),
-              consentToPublish: document.getElementById('rev-consent').checked
+              photoUrl: uploadedPhotoUrl,
+              isAnonymous,
+              consentToPublish: !isAnonymous
             }
           });
-          HM.toast('Review submitted for moderation! Thank you.', 'ok');
+          reviewedBookingIds.add(id);
+          dismissReviewPrompt(id);
+          HM.toast('Review submitted for Admin approval! Thank you.', 'ok');
           modal.remove();
+          await loadBookings();
         } catch (err) {
           HM.toast(err.message || 'Could not submit review.', 'err');
         }
@@ -1376,11 +1570,12 @@
         if (!r) return;
         const modal = makeDashOverlay('hm-receipt-modal', `
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <h3 style="margin:0;">📄 Digital Payment Receipt</h3>
+            <h3 style="margin:0;">Digital Payment Receipt</h3>
             <span class="mono small" style="color:var(--brand-neon);">${escHtml(r.receiptNumber)}</span>
           </div>
           <div style="padding:12px;border-radius:12px;border:1px solid var(--border-card);background:var(--bg-surface-elevated);font-size:0.86rem;line-height:1.7;">
             <div><b>Booking:</b> ${escHtml(r.bookingId)} · <b>Route:</b> ${escHtml(r.route)}</div>
+            <div><b>Schedule:</b> ${r.pickupTime ? new Date(r.pickupTime).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '—'} → ${r.dropTime ? new Date(r.dropTime).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '—'} (${escHtml(r.dropWindow || '30min')})</div>
             <div><b>Customer:</b> ${escHtml(r.customer)} · <b>Bags:</b> ${r.bags} (${r.weightKg} kg, ${r.holdHours}h)</div>
             <div><b>Payment:</b> ${escHtml((r.payment.status || '').toUpperCase())} via ${escHtml((r.payment.provider || 'razorpay').toUpperCase())} (${escHtml((r.payment.method || 'upi').toUpperCase())})</div>
             <div><b>Transaction Ref:</b> <span class="mono">${escHtml(r.payment.ref || '—')}</span></div>
@@ -1401,7 +1596,7 @@
     if (groupBtn) {
       groupBtn.addEventListener('click', () => {
         const modal = makeDashOverlay('hm-group-modal', `
-          <h3 style="margin:0 0 6px;">👥 Create Group Booking (Up to 15% Off)</h3>
+          <h3 style="margin:0 0 6px;">Create Group Booking (Up to 15% Off)</h3>
           <p class="muted small" style="margin:0 0 14px;">Book multiple bags/lockers under one Group ID while keeping member contact info private.</p>
           <div class="field" style="margin-bottom:8px;"><label>Pickup Hotspot</label><input id="grp-pickup" value="Coimbatore Junction" style="width:100%;padding:8px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
           <div class="field" style="margin-bottom:8px;"><label>Drop Destination</label><input id="grp-drop" value="Coimbatore Airport" style="width:100%;padding:8px;border-radius:10px;border:1px solid var(--border-card);background:var(--bg-input);color:inherit;" /></div>
@@ -1451,12 +1646,14 @@
       const badge = document.getElementById('q-slot-badge');
       if (!badge) return;
       const tVal = document.getElementById('q-time')?.value;
+      const dtVal = document.getElementById('q-drop-time')?.value;
       const hVal = Number(document.getElementById('q-hours')?.value) || 4;
       const bVal = Number(document.getElementById('q-bags')?.value) || 2;
       const kVal = Number(document.getElementById('q-kg')?.value) || 15;
       try {
         const iso = tVal ? new Date(tVal).toISOString() : new Date(Date.now() + 3600000).toISOString();
-        const res = await HM.api(`/availability?pickupTime=${encodeURIComponent(iso)}&holdHours=${hVal}&bags=${bVal}&weightKg=${kVal}`, { silent: true });
+        const dropQs = dtVal ? `&dropTime=${encodeURIComponent(new Date(dtVal).toISOString())}` : '';
+        const res = await HM.api(`/availability?pickupTime=${encodeURIComponent(iso)}${dropQs}&holdHours=${hVal}&bags=${bVal}&weightKg=${kVal}`, { silent: true });
         const av = res && res.availability;
         if (av) {
           badge.innerHTML = av.available
@@ -1484,7 +1681,7 @@
           if (recentBar && Array.isArray(ins.savedLocations) && ins.savedLocations.length) {
             recentBar.hidden = false;
             recentBar.innerHTML = `<span class="muted small" style="align-self:center;">Recently used:</span>` +
-              ins.savedLocations.slice(0, 4).map((loc) => `<button type="button" class="chip" data-quick-loc="${escHtml(loc.name)}">🕒 ${escHtml(loc.name)}</button>`).join('');
+              ins.savedLocations.slice(0, 4).map((loc) => `<button type="button" class="chip" data-quick-loc="${escHtml(loc.name)}">${escHtml(loc.name)}</button>`).join('');
           }
         }
         const colSel = document.getElementById('q-college');
@@ -1492,7 +1689,7 @@
           colRes.colleges.forEach((c) => {
             const opt = document.createElement('option');
             opt.value = c.code;
-            opt.textContent = `🎓 ${c.shortName || c.code} (${c.defaultCouponCode || 'Promo'})`;
+            opt.textContent = `${c.shortName || c.code} (${c.defaultCouponCode || 'Promo'})`;
             opt.dataset.pickup = (c.pickupSpots && c.pickupSpots[0] && c.pickupSpots[0].name) || c.name;
             opt.dataset.coupon = c.defaultCouponCode || '';
             colSel.appendChild(opt);

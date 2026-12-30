@@ -79,6 +79,12 @@
 .tag__select:focus-visible { box-shadow: 0 2px 0 0 var(--teal); }
 .tag__field:focus-within { border-bottom-color: var(--teal); }
 .tag__select option { font-family: var(--font-body); font-weight: 400; }
+.tag__time {
+  background-image: none; padding-right: 0;
+  font-family: var(--font-body); font-weight: 600; font-size: 0.98rem;
+  min-width: 0;
+}
+.tag__time::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .75; }
 
 .tag__weights { border: 0; padding: 0; margin: 18px 0 0; min-width: 0; }
 .tag__weights legend { padding: 0; margin-bottom: 8px; font-size: 0.85rem; font-weight: 600; color: #4E4220; }

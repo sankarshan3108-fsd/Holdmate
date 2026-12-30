@@ -300,6 +300,110 @@ test('E-Tag tracking resolves both public /api/track/:id and authenticated getMi
   assert.equal(mineRes.body.booking.sealNumber, sealNumber);
 });
 
+test('Post-handover anonymous vs named review workflow, moderation visibility, and PII/role guards', async (t) => {
+  await growthSvc.ensureEcosystemSeeded();
+  const custA = makeCustomer({ phone: '9555511111', name: 'Meera Krishnan' });
+  const custB = makeCustomer({ phone: '9555522222', name: 'Rahul Menon' });
+  const adminUser = makeCustomer({ role: 'admin', name: 'Ops Admin' });
+
+  const bPendingId = 'HM-REV01';
+  const bAnonId = 'HM-REV02';
+  const bRejId = 'HM-REV03';
+  const bBookedId = 'HM-REV04';
+
+  const makeBk = (bookingId, user, status = 'delivered') => ({
+    _id: new mongoose.Types.ObjectId(),
+    bookingId,
+    user: { _id: user._id, phone: user.phone, name: user.name },
+    serviceType: 'standard',
+    pickup: { name: 'RS Puram', lat: 11.0089, lng: 76.95 },
+    drop: { name: 'Coimbatore Junction', lat: 10.9965, lng: 76.9667 },
+    pickupTime: new Date(),
+    holdHours: 4,
+    price: { total: 150 },
+    status,
+    payment: { status: 'paid' },
+    statusHistory: []
+  });
+
+  memBookings.set(bPendingId, makeBk(bPendingId, custA, 'delivered'));
+  memBookings.set(bAnonId, makeBk(bAnonId, custA, 'delivered'));
+  memBookings.set(bRejId, makeBk(bRejId, custB, 'delivered'));
+  memBookings.set(bBookedId, makeBk(bBookedId, custA, 'booked'));
+
+  t.after(() => {
+    [bPendingId, bAnonId, bRejId, bBookedId].forEach((id) => {
+      memBookings.delete(id);
+      memReviews.delete(id);
+    });
+  });
+
+  // 1. Cannot review undelivered booking or someone else's booking
+  await assert.rejects(
+    () => growthCtrl.submitReview({ user: custA, body: { bookingId: bBookedId, rating: 5, comment: 'Too early' } }, mockRes()),
+    { code: 'BOOKING_NOT_DELIVERED' }
+  );
+  await assert.rejects(
+    () => growthCtrl.submitReview({ user: custB, body: { bookingId: bAnonId, rating: 5, comment: 'Not mine' } }, mockRes()),
+    { code: 'FORBIDDEN' }
+  );
+
+  // Submit named review (pending) & anonymous review & to-be-rejected review
+  await growthCtrl.submitReview({
+    user: custA,
+    body: { bookingId: bPendingId, rating: 5, comment: 'Show my name', isAnonymous: false }
+  }, mockRes());
+  await growthCtrl.submitReview({
+    user: custA,
+    body: { bookingId: bAnonId, rating: 4, comment: 'Keep me anonymous', isAnonymous: true }
+  }, mockRes());
+  await growthCtrl.submitReview({
+    user: custB,
+    body: { bookingId: bRejId, rating: 2, comment: 'Spam test review', isAnonymous: false }
+  }, mockRes());
+
+  // Verify /api/reviews/mine lists user's submitted bookings
+  const myIdsRes = mockRes();
+  await growthCtrl.myReviewedBookingIds({ user: custA }, myIdsRes);
+  assert.ok(myIdsRes.body.bookingIds.includes(bPendingId));
+  assert.ok(myIdsRes.body.bookingIds.includes(bAnonId));
+
+  // 2. Duplicate blocked
+  await assert.rejects(
+    () => growthCtrl.submitReview({ user: custA, body: { bookingId: bAnonId, rating: 5 } }, mockRes()),
+    { code: 'DUPLICATE_REVIEW' }
+  );
+
+  // 3. Pending reviews do NOT appear on GET /api/trust/summary
+  const trustBefore = mockRes();
+  await growthCtrl.getTrustSummary({}, trustBefore);
+  assert.ok(!trustBefore.body.reviews.some((r) => r.bookingId === bPendingId || r.bookingId === bAnonId));
+
+  // 4 & 5. Admin approves named & anonymous reviews, rejects bRejId
+  await growthCtrl.adminModerateReview({ user: adminUser, params: { id: bPendingId }, body: { status: 'approved' } }, mockRes());
+  await growthCtrl.adminModerateReview({ user: adminUser, params: { id: bAnonId }, body: { status: 'approved' } }, mockRes());
+  await growthCtrl.adminModerateReview({ user: adminUser, params: { id: bRejId }, body: { status: 'rejected' } }, mockRes());
+
+  const trustAfter = mockRes();
+  await growthCtrl.getTrustSummary({}, trustAfter);
+  const namedPub = trustAfter.body.reviews.find((r) => r.bookingId === bPendingId);
+  const anonPub = trustAfter.body.reviews.find((r) => r.bookingId === bAnonId);
+  const rejPub = trustAfter.body.reviews.find((r) => r.bookingId === bRejId);
+
+  assert.ok(namedPub);
+  assert.equal(namedPub.reviewerName, 'Meera Krishnan');
+  assert.equal(namedPub.isAnonymous, false);
+  assert.equal(namedPub.phone, undefined);
+  assert.equal(namedPub.email, undefined);
+
+  assert.ok(anonPub);
+  assert.equal(anonPub.reviewerName, 'Verified Traveler (Anonymous)');
+  assert.equal(anonPub.isAnonymous, true);
+  assert.equal(anonPub.phone, undefined);
+
+  assert.equal(rejPub, undefined);
+});
+
 test('Pillar 2, 3, 8 & 9: QR handover credits loyalty points, review prevents duplicates & admin moderation updates trust summary', async (t) => {
   await growthSvc.ensureEcosystemSeeded();
   const user = makeCustomer({ phone: '9777766666', name: 'Kiran Rao' });

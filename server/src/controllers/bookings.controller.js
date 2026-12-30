@@ -46,12 +46,16 @@ exports.create = async (req, res) => {
   if (['standard', 'scheduled', 'express'].includes(b.serviceType) && haversine(b.pickup, drop) < 0.05) {
     throw new AppError(422, 'Pickup and drop-off are the same place. Choose "Store & hold" to get your bags back where you left them.', 'SAME_PLACE');
   }
-  const pickupTime = b.pickupTime;
+  const sched = svc.resolveSchedule({ pickupTime: b.pickupTime, dropTime: b.dropTime, holdHours: b.holdHours });
+  const pickupTime = sched.pickupTime;
+  const dropTime = sched.dropTime;
+  const holdHours = sched.holdHours;
+  const holdUntil = sched.holdUntil;
   if (pickupTime.getTime() < Date.now() - 2 * 60 * 1000) throw new AppError(422, 'Pickup time must be in the future.', 'BAD_TIME');
   if (pickupTime.getTime() > Date.now() + 60 * 24 * 60 * 60 * 1000) throw new AppError(422, 'Bookings can be made up to 60 days ahead.', 'BAD_TIME');
 
   // Price is always recalculated here
-  const quote = calculateQuote({ serviceType: b.serviceType, pickup: b.pickup, drop, hours: b.holdHours, bags: b.bags, weightKg: b.weightKg });
+  const quote = calculateQuote({ serviceType: b.serviceType, pickup: b.pickup, drop, hours: holdHours, bags: b.bags, weightKg: b.weightKg });
   let discountInfo = {
     couponCode: null,
     ambassadorCode: null,
@@ -87,13 +91,14 @@ exports.create = async (req, res) => {
     minType: quote.vehicle.type,
     bookingObjectId,
     pickupTime,
-    holdHours: b.holdHours
+    dropTime,
+    holdHours
   });
   if (!claim) throw new AppError(409, 'All suitable lockers are taken for that time window. Please try a later time or contact support.', 'NO_LOCKER');
 
   const otp = randomDigits(4);
   const otpHash = await bcrypt.hash(otp, 10);
-  const holdUntil = new Date(pickupTime.getTime() + b.holdHours * 3600000);
+  const cleanDropContact = b.dropContact && b.dropContact.name ? { name: b.dropContact.name, phone: b.dropContact.phone } : null;
   let booking = null;
 
   if (mongoose.connection.readyState !== 1) {
@@ -106,7 +111,11 @@ exports.create = async (req, res) => {
       pickup: b.pickup,
       drop,
       pickupTime,
-      holdHours: b.holdHours,
+      dropTime,
+      dropWindow: b.dropWindow || '30min',
+      dropInstructions: b.dropInstructions || '',
+      dropContact: cleanDropContact,
+      holdHours,
       holdUntil,
       bags: b.bags,
       weightKg: b.weightKg,
@@ -140,7 +149,7 @@ exports.create = async (req, res) => {
       target: { type: 'booking', id: bookingId, label: `${b.pickup.name} -> ${drop.name}` },
       message: `Booking ${bookingId} created (${b.serviceType}, ${b.bags} bags, ${b.weightKg}kg, ₹${quote.price.total})`,
       changes: { after: { bookingId, status: 'booked', vehicle: claim.vehicle?.code, locker: claim.locker?.label, total: quote.price.total } },
-      metadata: { serviceType: b.serviceType, pickup: b.pickup, drop, pickupTime, holdHours: b.holdHours, bags: b.bags, weightKg: b.weightKg, distanceKm: quote.distanceKm, price: quote.price, sealNumber: booking.sealNumber, storage: 'memory' }
+      metadata: { serviceType: b.serviceType, pickup: b.pickup, drop, pickupTime, dropTime, dropWindow: b.dropWindow || '30min', holdHours, bags: b.bags, weightKg: b.weightKg, distanceKm: quote.distanceKm, price: quote.price, sealNumber: booking.sealNumber, storage: 'memory' }
     });
     realtime.emitSync({
       event: 'sync:booking_created',
@@ -182,7 +191,11 @@ exports.create = async (req, res) => {
           pickup: b.pickup,
           drop,
           pickupTime,
-          holdHours: b.holdHours,
+          dropTime,
+          dropWindow: b.dropWindow || '30min',
+          dropInstructions: b.dropInstructions || '',
+          dropContact: cleanDropContact,
+          holdHours,
           holdUntil,
           bags: b.bags,
           weightKg: b.weightKg,
@@ -223,7 +236,7 @@ exports.create = async (req, res) => {
     target: { type: 'booking', id: booking.bookingId, label: `${booking.pickup.name} -> ${booking.drop.name}` },
     message: `Booking ${booking.bookingId} created (${booking.serviceType}, ${booking.bags} bags, ${booking.weightKg}kg, ₹${booking.price.total})`,
     changes: { after: { bookingId: booking.bookingId, status: 'booked', vehicle: booking.vehicle?.code, locker: booking.locker?.label, total: booking.price.total } },
-    metadata: { serviceType: booking.serviceType, pickup: booking.pickup, drop: booking.drop, pickupTime: booking.pickupTime, holdHours: booking.holdHours, bags: booking.bags, weightKg: booking.weightKg, distanceKm: booking.distanceKm, price: booking.price, sealNumber: booking.sealNumber, deferredLocker: !!claim.deferred, storage: 'mongodb' }
+    metadata: { serviceType: booking.serviceType, pickup: booking.pickup, drop: booking.drop, pickupTime: booking.pickupTime, dropTime: booking.dropTime, dropWindow: booking.dropWindow, holdHours: booking.holdHours, bags: booking.bags, weightKg: booking.weightKg, distanceKm: booking.distanceKm, price: booking.price, sealNumber: booking.sealNumber, deferredLocker: !!claim.deferred, storage: 'mongodb' }
   });
   realtime.emitSync({
     event: 'sync:booking_created',
@@ -377,9 +390,16 @@ exports.getWhatsApp = async (req, res) => {
 // GET /api/availability
 exports.availability = async (req, res) => {
   const q = req.query;
+  const pTime = q.pickupTime ? new Date(q.pickupTime) : new Date(Date.now() + 3600000);
+  const sched = svc.resolveSchedule({
+    pickupTime: pTime,
+    dropTime: q.dropTime ? new Date(q.dropTime) : undefined,
+    holdHours: q.holdHours ? Number(q.holdHours) : 4
+  });
   const slot = await svc.getSlotAvailability({
-    pickupTime: q.pickupTime ? new Date(q.pickupTime) : new Date(Date.now() + 3600000),
-    holdHours: Number(q.holdHours) || 4,
+    pickupTime: sched.pickupTime,
+    dropTime: sched.dropTime,
+    holdHours: sched.holdHours,
     serviceType: q.serviceType || 'standard',
     bags: Number(q.bags) || 1,
     weightKg: Number(q.weightKg) || 5
@@ -402,16 +422,26 @@ exports.modifyMine = async (req, res) => {
     throw new AppError(409, `Modifications close ${LIMITS.cancelBeforeMinutes} minutes before scheduled pickup.`, 'MODIFY_WINDOW_CLOSED');
   }
 
-  const nextPickupTime = patch.pickupTime ? new Date(patch.pickupTime) : new Date(booking.pickupTime);
-  if (nextPickupTime.getTime() < Date.now() + LIMITS.cancelBeforeMinutes * 60 * 1000) {
+  const nextPickupInput = patch.pickupTime ? new Date(patch.pickupTime) : new Date(booking.pickupTime);
+  if (nextPickupInput.getTime() < Date.now() + LIMITS.cancelBeforeMinutes * 60 * 1000) {
     throw new AppError(422, `New pickup time must be at least ${LIMITS.cancelBeforeMinutes} minutes in the future.`, 'BAD_TIME');
   }
-  const nextHoldHours = patch.holdHours !== undefined ? Number(patch.holdHours) : Number(booking.holdHours);
+  // If user edits pickupTime without dropTime and omits holdHours, preserve existing holdHours unless dropTime explicitly provided
+  const existingDropTime = patch.dropTime ? new Date(patch.dropTime) : (patch.holdHours !== undefined || patch.pickupTime ? undefined : svc.getDropTime(booking));
+  const sched = svc.resolveSchedule({
+    pickupTime: nextPickupInput,
+    dropTime: existingDropTime,
+    holdHours: patch.holdHours !== undefined ? Number(patch.holdHours) : Number(booking.holdHours)
+  });
+  const nextPickupTime = sched.pickupTime;
+  const nextDropTime = sched.dropTime;
+  const nextHoldHours = sched.holdHours;
   const nextDrop = patch.drop || booking.drop;
   if (!inZone(nextDrop)) {
     throw new AppError(422, `Drop-off "${nextDrop.name}" is outside our ${env.SERVICE_RADIUS_KM} km service zone.`, 'OUTSIDE_ZONE');
   }
 
+  const prevTotal = Number(booking.price && booking.price.total) || 0;
   const newQuote = calculateQuote({
     serviceType: booking.serviceType,
     pickup: booking.pickup,
@@ -443,6 +473,7 @@ exports.modifyMine = async (req, res) => {
       minType: newQuote.vehicle.type,
       bookingObjectId: booking._id,
       pickupTime: nextPickupTime,
+      dropTime: nextDropTime,
       holdHours: nextHoldHours
     });
     if (!claim) throw new AppError(409, 'No lockers available for the new requested slot.', 'NO_LOCKER');
@@ -454,9 +485,25 @@ exports.modifyMine = async (req, res) => {
   }
 
   booking.pickupTime = nextPickupTime;
+  booking.dropTime = nextDropTime;
   booking.holdHours = nextHoldHours;
-  booking.holdUntil = new Date(nextPickupTime.getTime() + nextHoldHours * 3600000);
+  booking.holdUntil = nextDropTime;
   booking.drop = nextDrop;
+  if (patch.dropWindow !== undefined) booking.dropWindow = patch.dropWindow;
+  if (patch.dropInstructions !== undefined) booking.dropInstructions = patch.dropInstructions;
+  if (patch.dropContact !== undefined) {
+    booking.dropContact = patch.dropContact && patch.dropContact.name ? { name: patch.dropContact.name, phone: patch.dropContact.phone } : null;
+  }
+  const priceDelta = (Number(newQuote.price.total) || 0) - prevTotal;
+  if (booking.payment && booking.payment.status === 'paid' && priceDelta !== 0) {
+    booking.payment.adjustment = {
+      type: priceDelta > 0 ? 'upgrade_balance_due' : 'downgrade_credit',
+      deltaInr: priceDelta,
+      previousTotal: prevTotal,
+      revisedTotal: newQuote.price.total,
+      recordedAt: new Date()
+    };
+  }
   booking.distanceKm = newQuote.distanceKm;
   booking.price = newQuote.price;
   if (patch.notes !== undefined) booking.notes = patch.notes;
@@ -468,7 +515,7 @@ exports.modifyMine = async (req, res) => {
     by: req.user._id,
     actorName: req.user.name,
     actorRole: req.user.role || 'customer',
-    note: 'Reservation modified by customer'
+    note: `Reservation modified (drop ${nextDrop.name}, ${nextHoldHours}h)`
   });
   await booking.save();
 
@@ -476,7 +523,8 @@ exports.modifyMine = async (req, res) => {
     category: 'booking',
     action: 'booking.modified',
     bookingId: booking.bookingId,
-    message: `Booking ${booking.bookingId} modified (${nextHoldHours}h, drop=${nextDrop.name}, ₹${newQuote.price.total})`
+    message: `Booking ${booking.bookingId} modified (${nextHoldHours}h, drop=${nextDrop.name}, ₹${newQuote.price.total})`,
+    metadata: { previousTotal: prevTotal, newTotal: newQuote.price.total, priceDelta, dropTime: nextDropTime, dropWindow: booking.dropWindow }
   });
   realtime.emitSync({
     event: 'sync:booking_modified',
@@ -488,7 +536,7 @@ exports.modifyMine = async (req, res) => {
     adminAlert: { category: 'booking', title: 'Reservation Modified', message: `${booking.bookingId} updated by customer.` }
   });
 
-  res.json({ ok: true, booking: svc.customerView(booking), message: 'Reservation updated successfully.' });
+  res.json({ ok: true, priceDelta, booking: svc.customerView(booking), message: 'Reservation updated successfully.' });
 };
 
 // GET /api/bookings/me/insights  (loyalty tier, recent places, personalized promo)
@@ -531,13 +579,14 @@ exports.createGroupBooking = async (req, res) => {
     { label: 'Member 2', bags: Math.max(1, Math.floor((b.bags || 2) / 2)), weightKg: Math.max(2, Math.floor((b.weightKg || 15) / 2)) }
   ];
 
+  const sched = svc.resolveSchedule({ pickupTime: b.pickupTime, dropTime: b.dropTime, holdHours: b.holdHours || 4 });
   const created = [];
   for (const member of members) {
     const mQuote = calculateQuote({
       serviceType: b.serviceType || 'standard',
       pickup: b.pickup,
       drop,
-      hours: b.holdHours || 4,
+      hours: sched.holdHours,
       bags: member.bags,
       weightKg: member.weightKg
     });
@@ -552,8 +601,9 @@ exports.createGroupBooking = async (req, res) => {
     const claim = await svc.claimLocker({
       minType: mQuote.vehicle.type,
       bookingObjectId: new mongoose.Types.ObjectId(),
-      pickupTime: b.pickupTime,
-      holdHours: b.holdHours || 4
+      pickupTime: sched.pickupTime,
+      dropTime: sched.dropTime,
+      holdHours: sched.holdHours
     });
     if (!claim) throw new AppError(409, `Not enough lockers for group member "${member.label}".`, 'NO_LOCKER');
 
@@ -569,8 +619,12 @@ exports.createGroupBooking = async (req, res) => {
           serviceType: b.serviceType || 'standard',
           pickup: b.pickup,
           drop,
-          pickupTime: b.pickupTime,
-          holdHours: b.holdHours || 4,
+          pickupTime: sched.pickupTime,
+          dropTime: sched.dropTime,
+          dropWindow: b.dropWindow || '30min',
+          dropInstructions: b.dropInstructions || '',
+          holdHours: sched.holdHours,
+          holdUntil: sched.holdUntil,
           bags: member.bags,
           weightKg: member.weightKg,
           distanceKm: mQuote.distanceKm,
@@ -601,8 +655,12 @@ exports.createGroupBooking = async (req, res) => {
         serviceType: b.serviceType || 'standard',
         pickup: b.pickup,
         drop,
-        pickupTime: b.pickupTime,
-        holdHours: b.holdHours || 4,
+        pickupTime: sched.pickupTime,
+        dropTime: sched.dropTime,
+        dropWindow: b.dropWindow || '30min',
+        dropInstructions: b.dropInstructions || '',
+        holdHours: sched.holdHours,
+        holdUntil: sched.holdUntil,
         bags: member.bags,
         weightKg: member.weightKg,
         distanceKm: mQuote.distanceKm,

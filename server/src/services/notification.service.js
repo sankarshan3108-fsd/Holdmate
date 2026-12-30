@@ -25,26 +25,30 @@ function formatWhatsAppDeliveryMessage(booking, rawOtp) {
   const capName = (cap && cap.name) || 'Assigned HoldMate Captain';
   const capPhone = (cap && cap.phone) ? ` · +91 ${cap.phone}` : '';
 
-  return `🧳 *HoldMate Smart Mobile Cloakroom*
+  const fmtIst = (d) => d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '—';
+  const dropAt = booking.dropTime || booking.holdUntil || (booking.pickupTime ? new Date(new Date(booking.pickupTime).getTime() + (booking.holdHours || 4) * 3600000) : null);
+  const dropWin = booking.dropWindow === 'exact' ? 'Exact slot' : (booking.dropWindow === '1hr' ? '±1 hr window' : '±30 min window');
+
+  return `*HoldMate Smart Mobile Cloakroom*
 ━━━━━━━━━━━━━━━━━━━━
-📦 *Booking ID:* ${booking.bookingId}
-🏷️ *Electronic E-Tag:* ${seal} (Tamper Intact)
-👤 *Delivery Person:* ${capName} (Verified${capPhone})
-🔒 *Assigned Locker:* Compartment ${locker} (${vehicle})
-🔑 *Secret Handover OTP:* *${otp}*
-💰 *Amount:* ₹${total} (${booking.payment?.status === 'paid' ? '✔ Paid' : (booking.payment?.status === 'pending_verification' ? 'Pending UTR Verification' : 'Pending')})
+*Booking ID:* ${booking.bookingId}
+*Electronic E-Tag:* ${seal} (Tamper Intact)
+*Delivery Person:* ${capName} (Verified${capPhone})
+*Assigned Locker:* Compartment ${locker} (${vehicle})
+*Secret Handover OTP:* *${otp}*
+*Amount:* ₹${total} (${booking.payment?.status === 'paid' ? '✔ Paid' : (booking.payment?.status === 'pending_verification' ? 'Pending UTR Verification' : 'Pending')})
 
-📍 *Route & Delivery Spot:*
-• Pickup: ${pickup}
-• Drop-off: ${drop}
-• GPS Coordinates: ${Number(lat).toFixed(4)}° N, ${Number(lng).toFixed(4)}° E
+*Schedule & Delivery Spot:*
+• Pickup: ${pickup} (${fmtIst(booking.pickupTime)})
+• Drop-off: ${drop} (${fmtIst(dropAt)} · ${dropWin})
+${booking.dropInstructions ? `• Gate / Handover Note: ${booking.dropInstructions}\n` : ''}• GPS Coordinates: ${Number(lat).toFixed(4)}° N, ${Number(lng).toFixed(4)}° E
 
-🛰️ *HoldMate Live Fleet Radar:*
+*HoldMate Live Fleet Radar:*
 ${env.PUBLIC_BASE_URL}/dashboard.html
 
-🛡️ *Luggage Protection:* ₹10,000 Verified Cover
-📞 *Customer Care:* +91 93619 85853
-ℹ️ *Safety Notice:* Inspect the digital E-Tag seal upon arrival. Share the 4-digit OTP only with your captain during physical handover.`;
+*Luggage Protection:* ₹10,000 Verified Cover
+*Customer Care:* +91 93619 85853
+*Safety Notice:* Inspect the digital E-Tag seal upon arrival. Share the 4-digit OTP only with your captain during physical handover.`;
 }
 
 /**
@@ -95,15 +99,19 @@ async function notifyStatusUpdate(booking, status) {
   const capName = (cap && cap.name) || 'Assigned HoldMate Captain';
   const capPhone = (cap && cap.phone) ? ` (+91 ${cap.phone})` : '';
 
-  const msg = `🔔 *HoldMate Delivery Alert: ${statusText}*
+  const dropAt = booking.dropTime || booking.holdUntil || (booking.pickupTime ? new Date(new Date(booking.pickupTime).getTime() + (booking.holdHours || 4) * 3600000) : null);
+  const dropStr = dropAt ? new Date(dropAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '—';
+
+  const msg = `*HoldMate Delivery Alert: ${statusText}*
 ━━━━━━━━━━━━━━━━━━━━
-📦 Booking: *${booking.bookingId}*
-🏷️ E-Tag: *${booking.sealNumber || '#HM-20417'}*
-👤 Person / Captain: ${capName}${capPhone}
-🔒 Mobile Locker: *${booking.locker?.label || 'B3'}* on *${booking.vehicle?.code || 'HM-01'}*
-📍 Delivery Spot: ${booking.drop?.name || 'Coimbatore'}
-🌐 Coordinates: ${Number(lat).toFixed(4)}° N, ${Number(lng).toFixed(4)}° E
-🛰️ Live Radar: ${env.PUBLIC_BASE_URL}/dashboard.html`;
+Booking: *${booking.bookingId}*
+E-Tag: *${booking.sealNumber || '#HM-20417'}*
+Person / Captain: ${capName}${capPhone}
+Mobile Locker: *${booking.locker?.label || 'B3'}* on *${booking.vehicle?.code || 'HM-01'}*
+Delivery Spot: ${booking.drop?.name || 'Coimbatore'}
+Target Drop Time: ${dropStr} (${booking.dropWindow || '30min'})
+${booking.dropInstructions ? `Drop Note: ${booking.dropInstructions}\n` : ''}Coordinates: ${Number(lat).toFixed(4)}° N, ${Number(lng).toFixed(4)}° E
+Live Radar: ${env.PUBLIC_BASE_URL}/dashboard.html`;
 
   await sendNotification(phone, msg, 'whatsapp');
   return {

@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>HoldMate: luggage pickup, storage and delivery in Coimbatore</title>
-  <meta name="description" content="HoldMate picks up your bags, seals and photographs them, keeps them in a locker on a moving vehicle and delivers them anywhere within 15 km of Coimbatore Junction." />
+  <meta name="description" content="HoldMate picks up your bags, seals, wraps and weighs them, holds them at our Gandhipuram hub or in a locker on wheels, and hands them back at the time you choose, anywhere within 15 km of Coimbatore Junction." />
   <meta name="theme-color" content="#017869" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 44'%3E%3Cpath d='M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z' fill='%230E826F'/%3E%3Cpath d='M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z' fill='%2316B599'/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 48'%3E%3Cpath d='M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z' fill='%23017869'/%3E%3Cpath d='M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z' fill='%231DB9A0'/%3E%3C/svg%3E" />
   <link rel="canonical" href="https://holdmate.in/" />
   <meta property="og:title" content="HoldMate: lock smart, travel light" />
   <meta property="og:description" content="Luggage pickup, sealed storage on wheels and delivery anywhere within 15 km of Coimbatore Junction." />
@@ -52,9 +52,9 @@
 <header class="site-header">
   <div class="wrap site-header__inner">
     <a href="/" class="brand" aria-label="HoldMate home">
-      <svg class="brand__mark" viewBox="0 0 54 44" fill="none" aria-hidden="true">
-        <path d="M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z" fill="#017869"/>
-        <path d="M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z" fill="#1DB9A0"/>
+      <svg class="brand__mark" viewBox="0 0 60 48" fill="none" aria-hidden="true">
+        <path d="M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z" fill="#017869"/>
+        <path d="M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z" fill="#1DB9A0"/>
       </svg>
       <span class="brand__word">Hold<span>Mate</span></span>
     </a>
@@ -94,11 +94,11 @@
       <div class="hero__panel">
         <div class="hero__copy">
           <h1 id="hero-title">Lock smart, <span class="hero__line">travel light.</span></h1>
-          <p class="hero__lede">A HoldMate captain picks up your bags, seals and photographs them, and keeps them in a locker on wheels. Tell us where and when, and we hand them back with an OTP, anywhere within <span data-radius>15</span> km of Coimbatore Junction.</p>
+          <p class="hero__lede">A HoldMate captain picks up your bags, seals, wraps and weighs them, and holds them at our Gandhipuram hub or in a locker on wheels. Pick a drop-off time and place, and we hand them back with an OTP, anywhere within <span data-radius>15</span> km of Coimbatore Junction.</p>
           <ul class="hero__points">
             <li>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
-              Sealed and photographed at pickup
+              Sealed, wrapped, weighed and photographed at pickup
             </li>
             <li>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
@@ -134,15 +134,12 @@
                 </select>
               </div>
               <div class="tag__field">
-                <label for="q-hours">Hold for</label>
-                <select id="q-hours" class="tag__select">
-                  <option value="2">2 hours</option>
-                  <option value="4" selected>4 hours</option>
-                  <option value="8">8 hours</option>
-                  <option value="12">12 hours</option>
-                  <option value="24">1 day</option>
-                  <option value="48">2 days</option>
-                </select>
+                <label for="q-pickup">Pickup</label>
+                <input id="q-pickup" class="tag__select tag__time" type="datetime-local" required />
+              </div>
+              <div class="tag__field">
+                <label for="q-drop">Drop-off</label>
+                <input id="q-drop" class="tag__select tag__time" type="datetime-local" required />
               </div>
             </div>
 
@@ -191,22 +188,22 @@
         <li class="route__stop">
           <span class="route__dot" aria-hidden="true">1</span>
           <h3>Book a pickup</h3>
-          <p>Choose the place, time and weight range. You see the full price before you pay.</p>
+          <p>Choose pickup and drop-off places and times, and the weight range. You see the full price before you pay.</p>
         </li>
         <li class="route__stop">
           <span class="route__dot" aria-hidden="true">2</span>
-          <h3>Captain seals and photographs</h3>
-          <p>Your captain puts a numbered seal on each bag and takes photos. Both show up in your bookings.</p>
+          <h3>Captain seals, wraps and weighs</h3>
+          <p>Each bag gets a numbered strip seal, a full protective wrap, a digital weight and photos. All of it shows up in your bookings.</p>
         </li>
         <li class="route__stop">
           <span class="route__dot" aria-hidden="true">3</span>
-          <h3>Locker on wheels, tracked live</h3>
-          <p>Bags ride in a locked compartment on the vehicle. Follow it on the map any time.</p>
+          <h3>Held at the hub or on wheels</h3>
+          <p>Bags are racked at our Gandhipuram hub or locked in a compartment on the vehicle. Follow it live on the map.</p>
         </li>
         <li class="route__stop">
           <span class="route__dot" aria-hidden="true">4</span>
-          <h3>OTP handover</h3>
-          <p>At the drop point you share a 4-digit code. Without it, the locker stays shut.</p>
+          <h3>OTP handover, on time</h3>
+          <p>At your drop-off time, check the seal is intact and share your 4-digit OTP or QR pass. Without it, the bags stay locked.</p>
         </li>
       </ol>
     </div>
@@ -234,7 +231,7 @@
         </li>
         <li>
           <h3>Campus and hostel moves</h3>
-          <p>Semester ends, hostel rooms empty. Store bags for the break or move them home. <a href="college.html">See campus pickups</a></p>
+          <p>Leaving day, hostel rooms empty. Store bags for the break or move them home; at our KCT Diwali pilot we ran 13 paid orders in 8 hours with no missing bags. <a href="college.html">See campus pickups</a></p>
         </li>
       </ul>
     </div>
@@ -273,11 +270,11 @@
         </details>
         <details>
           <summary>How do I know my bags are safe?</summary>
-          <p>Each bag gets a numbered seal and photos at pickup, and both appear in your bookings. Bags stay in a locked compartment on the vehicle, and the locker only opens with your handover OTP. Every booking is covered up to ₹10,000 per bag; see the <a href="legal.html#claims">protection terms</a>.</p>
+          <p>Each bag gets a numbered strip seal, a full wrap, a recorded weight and photos at pickup, and all of it appears in your bookings. Bags stay racked at our hub or locked on the vehicle, and are only handed back with your OTP or QR pass. Every booking is covered up to ₹10,000 per bag; see the <a href="legal.html#claims">protection terms</a>.</p>
         </details>
         <details>
           <summary>Where do you pick up and deliver?</summary>
-          <p>Anywhere within <span data-radius>15</span> km of Coimbatore Junction: the station, the airport, hotels, colleges, homes and event venues.</p>
+          <p>Anywhere within <span data-radius>15</span> km of Coimbatore Junction. Our Gandhipuram hub and five city lines cover 21 stops, including the station, the airport, malls, colleges and hostels, and we also come to hotels, homes and event venues.</p>
         </details>
         <details>
           <summary>Can I cancel?</summary>
@@ -285,7 +282,7 @@
         </details>
         <details>
           <summary>How long can you hold my bags?</summary>
-          <p>From 1 hour up to 48 hours. For longer storage, such as over a semester break, <a href="contact.html">get in touch</a>.</p>
+          <p>From 1 hour up to 48 hours. You choose the drop-off time and an arrival window (exact, 30 minutes or 1 hour), and the price follows the time we hold them. For longer storage, such as over a semester break, <a href="contact.html">get in touch</a>.</p>
         </details>
       </div>
     </div>
@@ -298,10 +295,10 @@
     <div class="footer-grid">
       <div class="footer-brand">
         <a href="/" class="brand" aria-label="HoldMate home">
-          <svg class="brand__mark" viewBox="0 0 54 44" fill="none" aria-hidden="true">
-            <path d="M21 11L40 14.5C37.5 20.5 33.5 27 26.5 29C23 25 21 19 21 11Z" fill="#017869"/>
-            <path d="M5 19C10.5 28 19 33.5 26 40.5C26.5 41 27.5 41 28 40.5C34.5 34 42 27 47 18C38.5 20 29.5 21.5 21 16C15 12 10 15 5 19Z" fill="#1DB9A0"/>
-          </svg>
+          <svg class="brand__mark" viewBox="0 0 60 48" fill="none" aria-hidden="true">
+        <path d="M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z" fill="#017869"/>
+        <path d="M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z" fill="#1DB9A0"/>
+      </svg>
           <span class="brand__word">Hold<span>Mate</span></span>
         </a>
         <p>Whenever you want, wherever you need, we will be there as your HoldMate.</p>

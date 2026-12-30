@@ -118,8 +118,8 @@
 
     // Service zone + hub
     zoneCircle = L.circle([HUB.lat, HUB.lng], {
-      radius: CFG.ZONE_KM * 1000, color: '#0B49C6', weight: 2, dashArray: '8 8',
-      fillColor: '#5EC8FF', fillOpacity: 0.07, interactive: false
+      radius: CFG.ZONE_KM * 1000, color: '#017869', weight: 2, dashArray: '8 8',
+      fillColor: '#1DB9A0', fillOpacity: 0.08, interactive: false
     }).addTo(map);
     L.marker([HUB.lat, HUB.lng], {
       icon: L.divIcon({ className: '', html: `<div class="mk-hub">${icon('i-lock')}</div>`, iconSize: [40, 40], iconAnchor: [20, 20] }),
@@ -148,7 +148,7 @@
               <div class="mk-van" style="width:34px;height:34px;">${icon('i-van')}</div>
               <div class="etag-badge etag--person" style="padding:4px 9px;font-size:10px;">
                 <span class="etag-pulse-dot etag-dot--blue"></span>
-                <span>🏷️ <b>${escHtml(v.code)}</b> · ${escHtml(v.status === 'active' ? 'Live' : 'Ready')}</span>
+                <span><b>${escHtml(v.code)}</b> · ${escHtml(v.status === 'active' ? 'Live' : 'Ready')}</span>
               </div>
             </div>
           `;
@@ -160,8 +160,8 @@
             <div class="etag-popup-card">
               <div class="etag-popup-head">
                 <div>
-                  <span class="tag-id">🏷️ Fleet ${escHtml(v.code)}</span>
-                  <div style="font-size:10px;color:#5EC8FF;">${escHtml((v.type || 'van').toUpperCase())} Cloakroom Unit</div>
+                  <span class="tag-id">Fleet ${escHtml(v.code)}</span>
+                  <div style="font-size:10px;color:#1DB9A0;">${escHtml((v.type || 'van').toUpperCase())} Cloakroom Unit</div>
                 </div>
                 <span class="tag-pill">● ${escHtml((v.status || 'active').toUpperCase())}</span>
               </div>
@@ -192,7 +192,7 @@
           const m = L.marker([c.lat, c.lng], {
             icon: L.divIcon({
               className: '',
-              html: `<div style="background:#060A10;border:2px solid #24D3B5;color:#24D3B5;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,0.4);">🎓 ${escHtml(c.shortName || c.code)}</div>`,
+              html: `<div style="background:#060A10;border:2px solid #24D3B5;color:#24D3B5;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,0.4);">${escHtml(c.shortName || c.code)}</div>`,
               iconSize: [120, 26],
               iconAnchor: [60, 13]
             }),
@@ -200,7 +200,7 @@
           }).addTo(map);
           m.bindPopup(`
             <div style="min-width:210px;font-family:'Plus Jakarta Sans',sans-serif;">
-              <b style="font-size:14px;">🎓 ${escHtml(c.name)}</b>
+              <b style="font-size:14px;">${escHtml(c.name)}</b>
               <div style="font-size:12px;color:#475569;margin:4px 0;">${escHtml(c.address || 'Coimbatore')}</div>
               <div style="font-size:12px;margin:6px 0;">Capacity: <b>${Number(c.storageCapacity) || 24} lockers</b> · Promo: <b style="color:#0A6B5B;">${escHtml(c.defaultCouponCode || 'COLLEGE20')}</b></div>
               <a href="${escHtml(c.qrBookingUrl || ('/index.html?college=' + encodeURIComponent(c.code) + '#booking'))}" style="display:inline-block;margin-top:4px;padding:6px 12px;border-radius:8px;background:#10B981;color:#fff;font-weight:700;font-size:12px;text-decoration:none;">Book from this Campus →</a>
@@ -311,7 +311,7 @@
     if (!meMarker) {
       meMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="mk-me"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), zIndexOffset: 800, keyboard: false })
         .addTo(map).bindTooltip('You are here', { className: 'hm-tip', direction: 'top', offset: [0, -10] });
-      meCircle = L.circle(ll, { radius: me.acc, color: '#5EC8FF', weight: 1, fillColor: '#5EC8FF', fillOpacity: 0.15, interactive: false }).addTo(map);
+      meCircle = L.circle(ll, { radius: me.acc, color: '#1DB9A0', weight: 1, fillColor: '#1DB9A0', fillOpacity: 0.16, interactive: false }).addTo(map);
       meLine = L.polyline([[HUB.lat, HUB.lng], ll], { color: '#061440', weight: 2, dashArray: '4 8', opacity: 0.6, interactive: false }).addTo(map);
     } else {
       meMarker.setLatLng(ll); meCircle.setLatLng(ll).setRadius(me.acc); meLine.setLatLngs([[HUB.lat, HUB.lng], ll]);
@@ -409,9 +409,14 @@
      6. ROUTE CHIPS (Junction loop / Airport line / Campus line)
      ========================================================================== */
   const ROUTES = {
-    loop: { name: 'Junction loop', live: true, stops: ['Coimbatore Junction', 'Town Hall', 'Ukkadam', 'RS Puram', 'Gandhipuram', 'Race Course', 'Coimbatore Junction'] },
-    airport: { name: 'Airport & Avinashi Road', live: false, stops: ['Coimbatore Junction', 'Avinashi Road (Lakshmi Mills)', 'PSG Tech', 'Peelamedu', 'Coimbatore Airport'] },
-    campus: { name: 'Colleges & hostels', live: false, stops: ['Coimbatore Junction', 'RS Puram', 'Saibaba Colony', 'Vadavalli', 'Ganapathy', 'PSG Tech'] }
+    central: { name: 'Central Loop (~8 km)', live: true, stops: ['Gandhipuram', 'RS Puram', 'Brookefields Mall', 'Town Hall', 'Coimbatore Junction', 'Race Course', 'Gandhipuram'] },
+    east: { name: 'East Loop (~29 km)', live: true, stops: ['Coimbatore Junction', 'Avinashi Road (Lakshmi Mills)', 'PSG Tech', 'TIDEL Park & CODISSIA', 'Peelamedu', 'Coimbatore Airport'] },
+    north: { name: 'North Campus Loop (~30 km)', live: false, stops: ['Gandhipuram', 'Ganapathy', 'Prozone Mall & KGiSL', 'Kumaraguru College (KCT)', 'Thudiyalur & GN Mills'] },
+    south: { name: 'South Hostel & Rail Loop (~25 km)', live: false, stops: ['Town Hall', 'Ukkadam', 'SKCET Kuniamuthur', 'Pollachi Rd / Karpagam (Eachanari)', 'Podanur Junction'] },
+    west: { name: 'West University & Temple Run (~35 km)', live: false, stops: ['RS Puram', 'Vadavalli', 'Bharathiar University / Vadavalli', 'Marudhamalai Rd', 'Karunya Shuttle Gate (Kovaipudur)'] },
+    loop: { name: 'Central Loop (~8 km)', live: true, stops: ['Coimbatore Junction', 'Town Hall', 'Ukkadam', 'RS Puram', 'Gandhipuram', 'Race Course', 'Coimbatore Junction'] },
+    airport: { name: 'East Airport Line', live: true, stops: ['Coimbatore Junction', 'Avinashi Road (Lakshmi Mills)', 'PSG Tech', 'Peelamedu', 'Coimbatore Airport'] },
+    campus: { name: 'College Clusters Line', live: false, stops: ['Coimbatore Junction', 'RS Puram', 'Saibaba Colony', 'Vadavalli', 'Ganapathy', 'PSG Tech'] }
   };
   let routeLayer = null;
   let routeReq = 0;
@@ -431,7 +436,7 @@
     const ll = coords.map((c) => [c.lat, c.lng]);
     routeLayer = L.layerGroup([
       L.polyline(ll, { color: '#FFFFFF', weight: 9, opacity: 0.9, interactive: false }),
-      L.polyline(ll, { color: r.live ? '#0B49C6' : '#2563EB', weight: 5, opacity: 0.95, dashArray: r.live ? null : '10 10', interactive: false }),
+      L.polyline(ll, { color: r.live ? '#0A6B5B' : '#10B981', weight: 5, opacity: 0.95, dashArray: r.live ? null : '10 10', interactive: false }),
       ...stops.slice(0, key === 'loop' ? -1 : undefined).map((s) => L.marker([s.lat, s.lng], {
         icon: L.divIcon({ className: '', html: '<div class="mk-stop"></div>', iconSize: [12, 12], iconAnchor: [6, 6] }), keyboard: false
       }).bindTooltip(s.name, { className: 'hm-tip', direction: 'top', offset: [0, -6] }))
@@ -566,7 +571,7 @@
           <div class="mk-van">${icon('i-van')}</div>
           <div class="etag-badge etag--luggage" title="Electronic Luggage Tag">
             <span class="etag-pulse-dot"></span>
-            <span>🏷️ E-TAG <b>${sealNum}</b> · Locker ${lockerLabel}</span>
+            <span>E-TAG <b>${sealNum}</b> · Locker ${lockerLabel}</span>
           </div>
         </div>
       `;
@@ -579,20 +584,20 @@
         <div class="etag-popup-card">
           <div class="etag-popup-head">
             <div>
-              <span class="tag-id">🏷️ ${sealNum}</span>
+              <span class="tag-id">${sealNum}</span>
               <div style="font-size:10px;color:#94a3b8;">Active IoT Luggage Tag</div>
             </div>
             <span class="tag-pill">● SEAL INTACT</span>
           </div>
           <div class="etag-popup-grid">
             <div><span class="k">Assigned Van</span><span class="v">${vehCode}</span></div>
-            <div><span class="k">Locker</span><span class="v" style="color:#5EC8FF;">Compartment ${lockerLabel}</span></div>
+            <div><span class="k">Locker</span><span class="v" style="color:#1DB9A0;">Compartment ${lockerLabel}</span></div>
             <div><span class="k">Delivery Escort</span><span class="v">Capt. R. Kumar</span></div>
-            <div><span class="k">Weight &amp; Battery</span><span class="v">15 kg · 98% ⚡</span></div>
+            <div><span class="k">Weight &amp; Battery</span><span class="v">15 kg · 98% </span></div>
             <div style="grid-column:span 2;"><span class="k">Destination</span><span class="v">${data.drop ? data.drop.name : 'Coimbatore'}</span></div>
           </div>
           <button type="button" class="etag-wa-btn" data-whatsapp-booking="${id}">
-            <span>📲 Send Delivery Details to WhatsApp</span>
+            <span>Send Delivery Details to WhatsApp</span>
           </button>
         </div>
       `;
@@ -602,7 +607,7 @@
       const personIconHtml = `
         <div class="etag-badge etag--person" title="Verified Delivery Captain">
           <span class="etag-pulse-dot etag-dot--blue"></span>
-          <span>👤 <b>Capt. R. Kumar</b> <span class="etag-sub">Verified Escort</span></span>
+          <span><b>Capt. R. Kumar</b> <span class="etag-sub">Verified Escort</span></span>
         </div>
       `;
       const personMarker = L.marker([data.pickup.lat, data.pickup.lng], {
@@ -613,10 +618,10 @@
         <div class="etag-popup-card">
           <div class="etag-popup-head">
             <div>
-              <span class="tag-id">👤 Captain R. Kumar</span>
-              <div style="font-size:10px;color:#38bdf8;">HoldMate Certified Escort</div>
+              <span class="tag-id">Captain R. Kumar</span>
+              <div style="font-size:10px;color:#1DB9A0;">HoldMate Certified Escort</div>
             </div>
-            <span class="tag-pill" style="background:rgba(56,189,248,0.2);color:#38bdf8;border-color:rgba(56,189,248,0.4);">● ON DUTY</span>
+            <span class="tag-pill" style="background:rgba(29,185,160,0.2);color:#1DB9A0;border-color:rgba(29,185,160,0.4);">● ON DUTY</span>
           </div>
           <div class="etag-popup-grid">
             <div><span class="k">Assigned Van</span><span class="v">${vehCode}</span></div>
@@ -624,7 +629,7 @@
             <div style="grid-column:span 2;"><span class="k">Route Mission</span><span class="v">${data.pickup.name} → ${data.drop.name}</span></div>
           </div>
           <a href="https://wa.me/919000000002?text=${encodeURIComponent('Hello Captain Kumar, regarding HoldMate booking ' + id + '...')}" target="_blank" class="etag-wa-btn">
-            <span>💬 Chat with Captain on WhatsApp</span>
+            <span>Chat with Captain on WhatsApp</span>
           </a>
         </div>
       `;
@@ -634,7 +639,7 @@
       const dropIconHtml = `
         <div class="etag-badge etag--drop" title="Delivery Drop Destination">
           <span class="etag-pulse-dot etag-dot--gold"></span>
-          <span>🎯 <b>Drop: ${data.drop.name}</b></span>
+          <span><b>Drop: ${data.drop.name}</b></span>
         </div>
       `;
       const dropMarker = L.marker([data.drop.lat, data.drop.lng], {
@@ -645,7 +650,7 @@
         <div class="etag-popup-card">
           <div class="etag-popup-head">
             <div>
-              <span class="tag-id">🎯 Handover Destination</span>
+              <span class="tag-id">Handover Destination</span>
               <div style="font-size:10px;color:#fbbf24;">Coimbatore Delivery Point</div>
             </div>
             <span class="tag-pill" style="background:rgba(251,191,36,0.2);color:#fbbf24;border-color:rgba(251,191,36,0.4);">● OTP PROTECTED</span>
@@ -656,7 +661,7 @@
             <div><span class="k">Security Check</span><span class="v">E-Tag Seal Verification</span></div>
           </div>
           <button type="button" class="etag-wa-btn" data-whatsapp-booking="${id}">
-            <span>📲 WhatsApp Map Coordinates</span>
+            <span>WhatsApp Map Coordinates</span>
           </button>
         </div>
       `;
@@ -665,7 +670,7 @@
       const pin = (cls, letter) => L.divIcon({ className: '', html: `<div class="mk-pt ${cls}"><b>${letter}</b></div>`, iconSize: [30, 30], iconAnchor: [15, 30] });
       trackLayer = L.layerGroup([
         L.polyline(ll, { color: '#FFFFFF', weight: 9, opacity: 0.95, interactive: false }),
-        L.polyline(ll, { color: '#0B49C6', weight: 5, interactive: false }),
+        L.polyline(ll, { color: '#017869', weight: 5, interactive: false }),
         L.marker([data.pickup.lat, data.pickup.lng], { icon: pin('', 'P'), keyboard: false }),
         L.marker([data.drop.lat, data.drop.lng], { icon: pin('mk-pt--drop', 'D'), keyboard: false }),
         personMarker,

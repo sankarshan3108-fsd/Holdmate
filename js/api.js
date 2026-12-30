@@ -153,8 +153,60 @@
   };
   HM.auth.ready = HM.auth.refresh();
 
-  /* Places, hub and zone radius come from the server (GET /api/places) */
-  HM.placesReady = HM.api('/places', { silent: true }).catch(() => null);
+  /* Places, hub and zone radius come from the server (GET /api/places), cached per browser session */
+  const PLACES_CACHE_KEY = 'hm_places_v1';
+  const PLACES_TTL_MS = 15 * 60 * 1000;
+  function readCachedPlaces() {
+    try {
+      const raw = sessionStorage.getItem(PLACES_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.at && Date.now() - parsed.at < PLACES_TTL_MS && parsed.data) return parsed.data;
+    } catch (e) {}
+    return null;
+  }
+  function writeCachedPlaces(data) {
+    try {
+      if (data && Array.isArray(data.places)) {
+        sessionStorage.setItem(PLACES_CACHE_KEY, JSON.stringify({ at: Date.now(), data }));
+      }
+    } catch (e) {}
+  }
+
+  let placesReq = null;
+  HM.ensurePlaces = function ensurePlaces() {
+    if (placesReq) return placesReq;
+    const cached = readCachedPlaces();
+    if (cached) {
+      placesReq = Promise.resolve(cached);
+      return placesReq;
+    }
+    placesReq = HM.api('/places', { silent: true })
+      .then((d) => { writeCachedPlaces(d); return d; })
+      .catch(() => null);
+    return placesReq;
+  };
+  const needsPlacesOnBoot =
+    typeof document !== 'undefined' &&
+    Boolean(document.getElementById('places') || document.getElementById('map') || document.getElementById('quote') || document.getElementById('booking-modal'));
+  HM.placesReady = needsPlacesOnBoot ? HM.ensurePlaces() : Promise.resolve(readCachedPlaces());
+
+  /* Lazy-load Razorpay Checkout SDK only when a payment checkout is initiated */
+  let razorpayLoadPromise = null;
+  HM.loadRazorpay = function loadRazorpay() {
+    if (typeof window.Razorpay === 'function') return Promise.resolve(window.Razorpay);
+    if (razorpayLoadPromise) return razorpayLoadPromise;
+    razorpayLoadPromise = new Promise((resolve) => {
+      const s = document.createElement('script');
+      s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      s.async = true;
+      const timer = setTimeout(() => resolve(window.Razorpay || null), 6000);
+      s.onload = () => { clearTimeout(timer); resolve(window.Razorpay || null); };
+      s.onerror = () => { clearTimeout(timer); razorpayLoadPromise = null; resolve(null); };
+      document.head.appendChild(s);
+    });
+    return razorpayLoadPromise;
+  };
 
   /* Handover OTPs shown in this browser session (sessionStorage — cleared on logout) */
   const OTP_KEY = 'hm_session_otps';
