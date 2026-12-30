@@ -42,12 +42,16 @@ async function startServer(opts = {}) {
   child.stderr.on('data', (d) => { out += d.toString(); });
   const base = `http://127.0.0.1:${port}`;
 
-  for (let i = 0; i < (opts.startupMs || 10000) / 100; i++) {
+  // Memory mode waits ~5 s for the unreachable database first, and parallel test files slow start-up further
+  for (let i = 0; i < (opts.startupMs || 45000) / 100; i++) {
     if (/HoldMate running at/.test(out)) break;
     if (child.exitCode !== null) throw new Error(`Server exited early:\n${out}`);
     await sleep(100);
   }
-  if (!/HoldMate running at/.test(out)) throw new Error(`Server did not start:\n${out}`);
+  if (!/HoldMate running at/.test(out)) {
+    child.kill(); // never leave a half-started server keeping the test run alive
+    throw new Error(`Server did not start:\n${out}`);
+  }
 
   async function api(method, urlPath, { token, body, headers = {}, raw } = {}) {
     const res = await fetch(base + '/api' + urlPath, {
