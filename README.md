@@ -172,6 +172,19 @@ Available via seeded MongoDB (`npm run seed`), in-memory fallback (`memStore.js`
 
 ## 6. UI/UX, Unified Theme System & Navigation
 
+### 2026 redesign: the illustrated design system
+
+The site is being rebuilt page by page in the warm, illustrated Coimbatore style. Redesigned pages use:
+
+- **`css/hm.css`**: the one shared design system (colour tokens `#017869` / `#1DB9A0`, Fraunces + Karla + Caveat, header and footer, buttons, fields, weight choices, panels, notices, status badges, tables, tabs, tracking facts and progress, empty states, toasts and the illustrated page header). Each page adds only a small layout file (for example `css/home.css`).
+- **`assets/scene-strip.svg`** and **`assets/empty-bags.svg`**: the shared header illustration and empty-state drawing.
+- **`js/ui.js`**: toasts, sticky header, mobile menu, signed-in account links.
+- **`js/ranges.js`**: the four weight ranges and which vehicle each one gets (bike up to 15 kg, auto 15 to 80 kg, van 80 to 250 kg, truck above).
+- **`js/quote.js`**: the shared booking logic (places, pickup and drop-off times, one server quote per weight range, the hand-off to the dashboard and bag tracking). Pricing is never calculated in the browser.
+- **`/styleguide.html`** (not indexed): every component on one page, for checking the look.
+
+Pages not yet redesigned still use `css/style.css` and `js/theme.js` until their phase is done.
+
 - **Unified Design Tokens (`css/style.css` + `js/theme.js`):**
   - Prevents FOUC by applying `data-theme` (`dark` default, persisted under `hm_theme` in `localStorage`) before paint.
   - Consistent Mint/Emerald (`#24D3B5`, `#16B599`, `#12A58C`, `#10B981`) on Black (`#000000`, `#060A10`) in Dark Mode, and Deep Emerald (`#0A6B5B`, `#0D7A68`) on White (`#FFFFFF`) in Light Mode across all 6 pages + modals.

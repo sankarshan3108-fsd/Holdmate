@@ -94,14 +94,10 @@ app.get(['/admin', '/admin.html'], (req, res) => res.sendFile(path.join(ROOT, 'a
 app.get(['/legal', '/legal.html'], (req, res) => res.sendFile(path.join(ROOT, 'legal.html')));
 app.get(['/contact', '/contact.html'], (req, res) => res.sendFile(path.join(ROOT, 'contact.html')));
 app.get(['/college', '/college.html'], (req, res) => res.sendFile(path.join(ROOT, 'college.html')));
-// Homepage design alternatives under review (redesign branch), kept out of search results
-// option-5a is the same page as option-5
-const OPTION_PAGES = { 'option-4': 'option-4', 'option-5': 'option-5', 'option-5a': 'option-5', 'option-5b': 'option-5b', 'option-5c': 'option-5c', 'option-5d': 'option-5d', 'option-5e': 'option-5e', 'option-6': 'option-6' };
-Object.entries(OPTION_PAGES).forEach(([route, file]) => {
-  app.get([`/${route}`, `/${route}.html`], (req, res) => {
-    res.set('X-Robots-Tag', 'noindex');
-    res.sendFile(path.join(ROOT, `${file}.html`));
-  });
+// Design system reference for the team (kept out of search results)
+app.get(['/styleguide', '/styleguide.html'], (req, res) => {
+  res.set('X-Robots-Tag', 'noindex');
+  res.sendFile(path.join(ROOT, 'styleguide.html'));
 });
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain').send([

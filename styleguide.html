@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HoldMate design system</title>
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 48'%3E%3Cpath d='M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z' fill='%23017869'/%3E%3Cpath d='M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z' fill='%231DB9A0'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Fraunces:opsz,wght@9..144,700;9..144,800&family=Karla:wght@400;600;700&display=swap" />
+  <link rel="stylesheet" href="css/hm.css?v=20261230b" />
+  <style>
+    .sg { display: grid; gap: 40px; padding: 40px 0 20px; }
+    .sg > section { min-width: 0; }
+    .sg section > h2 { font-size: 1.5rem; margin-bottom: 14px; }
+    .sg .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+    .sg .swatch { border: 2px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; font-size: 0.85rem; }
+    .sg .swatch i { display: block; height: 56px; }
+    .sg .swatch span { display: block; padding: 6px 10px; }
+  </style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="head site-header">
+  <div class="wrap head__inner">
+    <a href="/" class="logo" aria-label="HoldMate home">
+      <svg viewBox="0 0 60 48" fill="none" aria-hidden="true"><path d="M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z" fill="#017869"/><path d="M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z" fill="#1DB9A0"/></svg>
+      <span>HoldMate</span>
+    </a>
+    <nav class="head__links" aria-label="Main"><a href="/#how">How it works</a><a href="/#track">Track a bag</a><a href="/college.html">Campus</a><a href="/contact.html">Contact</a></nav>
+    <a href="/login.html" class="head__account" data-account-link>Sign in</a>
+    <button type="button" class="head__menu" data-nav-toggle aria-expanded="false" aria-controls="mobile-nav" aria-label="Open menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </div>
+  <nav class="menu" id="mobile-nav" aria-label="Main" hidden><a href="/#how">How it works</a><a href="/#track">Track a bag</a><a href="/college.html">Campus pickups</a><a href="/contact.html">Contact</a><a href="/login.html" data-account-link>Sign in</a></nav>
+</header>
+
+<main id="main">
+  <div class="page-head">
+    <div class="wrap page-head__text">
+      <h1>Design system</h1>
+      <p>The shared pieces every HoldMate page is built from. This is the illustrated page header used on inner pages.</p>
+    </div>
+    <span class="page-head__scene" aria-hidden="true"></span>
+  </div>
+
+  <div class="wrap sg">
+    <section>
+      <h2>Colours</h2>
+      <div class="swatches">
+        <div class="swatch"><i style="background:#017869"></i><span>Teal #017869</span></div>
+        <div class="swatch"><i style="background:#1DB9A0"></i><span>Mint #1DB9A0</span></div>
+        <div class="swatch"><i style="background:#0B2E29"></i><span>Ink #0B2E29</span></div>
+        <div class="swatch"><i style="background:#FFF6E6"></i><span>Cream #FFF6E6</span></div>
+        <div class="swatch"><i style="background:#FBEBCF"></i><span>Warm #FBEBCF</span></div>
+        <div class="swatch"><i style="background:#C4553C"></i><span>Clay #C4553C</span></div>
+        <div class="swatch"><i style="background:#F8C76A"></i><span>Sun #F8C76A</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Type</h2>
+      <h1>Lock smart, travel light.</h1>
+      <h2>Section heading in Fraunces</h2>
+      <h3>Card heading</h3>
+      <p>Body text in Karla. Hand-lettered notes use <span class="hand">Caveat</span>, for labels only.</p>
+      <p class="muted small">Muted small text for hints and captions.</p>
+    </section>
+
+    <section>
+      <h2>Buttons</h2>
+      <div class="row">
+        <button type="button" class="btn">Book this pickup</button>
+        <button type="button" class="btn btn--secondary">Secondary</button>
+        <button type="button" class="btn btn--sun">Open live map</button>
+        <button type="button" class="btn btn--danger">Cancel booking</button>
+        <button type="button" class="btn btn--ghost">Ghost</button>
+        <button type="button" class="btn btn--sm">Small</button>
+        <button type="button" class="btn" disabled>Disabled</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Forms</h2>
+      <div class="panel panel--soft">
+        <div class="fields">
+          <div class="fld"><label for="sg-1">From</label><select id="sg-1"><option>Coimbatore Junction</option></select></div>
+          <div class="fld"><label for="sg-2">Pickup</label><input id="sg-2" type="datetime-local" /></div>
+          <div class="fld"><label for="sg-3">Mobile number</label><input id="sg-3" type="tel" placeholder="98765 43210" /><span class="fld__hint">We send a 6-digit code.</span></div>
+          <div class="fld"><label for="sg-4">Booking ID</label><input id="sg-4" aria-invalid="true" value="HM-" /><span class="fld__error">Booking IDs look like HM-4821.</span></div>
+        </div>
+        <div class="fld" style="margin-top:12px"><label for="sg-5">Notes for the captain</label><textarea id="sg-5" placeholder="Gate 2, call on arrival"></textarea></div>
+        <label class="check" style="margin-top:12px"><input type="checkbox" checked /> Send me a reminder before pickup</label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Weight choices</h2>
+      <fieldset class="choices">
+        <legend>What are you carrying?</legend>
+        <div class="choices__grid" id="sg-choices"></div>
+      </fieldset>
+    </section>
+
+    <section>
+      <h2>Panels, notices and badges</h2>
+      <div class="fields">
+        <div class="panel"><h3>Panel</h3><p class="muted">The main container, with an ink border.</p></div>
+        <div class="panel panel--soft"><h3>Soft panel</h3><p class="muted">For quieter groups.</p></div>
+        <div class="panel panel--warm"><h3>Warm panel</h3><p class="muted">For highlights.</p></div>
+      </div>
+      <div class="stack" style="margin-top:16px">
+        <p class="notice">Info: your captain will call 10 minutes before pickup.</p>
+        <p class="notice notice--warn">Pickup is in less than an hour, so cancelling now needs a call.</p>
+        <p class="notice notice--error">That code didn't match. Try again.</p>
+        <p class="notice notice--ok">Booking confirmed.</p>
+      </div>
+      <div class="row" style="margin-top:16px">
+        <span class="badge badge--booked">Booked</span><span class="badge badge--picked_up">Picked up</span><span class="badge badge--in_locker">In locker</span><span class="badge badge--on_the_way">On the way</span><span class="badge badge--arrived">Arrived</span><span class="badge badge--delivered">Delivered</span><span class="badge badge--cancelled">Cancelled</span><span class="badge badge--neutral">Draft</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>Tabs and table</h2>
+      <div class="tabs" role="tablist" aria-label="Example tabs">
+        <button type="button" class="tab" role="tab" aria-selected="true">Bookings</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">Fleet</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">People</button>
+        <button type="button" class="tab" role="tab" aria-selected="false">Settings</button>
+      </div>
+      <div class="table-wrap" style="margin-top:16px">
+        <table class="table table--stack">
+          <thead><tr><th>Booking</th><th>Customer</th><th>Route</th><th>Status</th><th class="num">Price</th></tr></thead>
+          <tbody>
+            <tr><td data-label="Booking" class="mono">HM-4821</td><td data-label="Customer">Arun K.</td><td data-label="Route">Junction to RS Puram</td><td data-label="Status"><span class="badge badge--on_the_way">On the way</span></td><td data-label="Price" class="num">₹180</td></tr>
+            <tr><td data-label="Booking" class="mono">HM-9K4P2X</td><td data-label="Customer">Priya S.</td><td data-label="Route">Gandhipuram to Airport</td><td data-label="Status"><span class="badge badge--booked">Booked</span></td><td data-label="Price" class="num">₹213</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Tracking facts and progress</h2>
+      <div class="panel">
+        <dl class="facts"><div><dt>Booking</dt><dd>HM-4821</dd></div><div><dt>Seal</dt><dd>#HM-36488</dd></div><div><dt>Drop-off</dt><dd>5 Dec, 10:47 pm</dd></div><div class="is-late"><dt>Running late</dt><dd>2 hours</dd></div></dl>
+        <ol class="progress"><li class="is-done">Booked</li><li class="is-done">Picked up</li><li class="is-done">Held</li><li class="is-now" aria-current="step">On the way</li><li>Arrived</li><li>Delivered</li></ol>
+      </div>
+    </section>
+
+    <section>
+      <h2>Empty state and toasts</h2>
+      <div class="empty">
+        <img class="empty__art" src="assets/empty-bags.svg" alt="" width="132" height="88" />
+        <p class="empty__title">No bookings yet</p>
+        <p class="empty__text">When you book a pickup it shows up here, with the seal photos and live tracking.</p>
+        <a class="btn" href="/#quote">Book a pickup</a>
+      </div>
+      <div class="row" style="margin-top:16px">
+        <button type="button" class="btn btn--secondary" data-toast="ok">Show a toast</button>
+        <button type="button" class="btn btn--secondary" data-toast="err">Show an error toast</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>FAQ</h2>
+      <div class="faq">
+        <details><summary>How are my bags kept safe?</summary><p>Every bag gets a numbered seal, a wrap, a recorded weight and photos, and is released only with your OTP.</p></details>
+        <details><summary>Can I cancel?</summary><p>Free up to 1 hour before pickup.</p></details>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="foot">
+  <svg class="foot__hills" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60 V34 C 120 10, 220 6, 330 26 C 430 44, 520 8, 640 14 C 760 20, 840 44, 960 30 C 1060 18, 1130 24, 1200 34 V60 Z"/></svg>
+  <div class="foot__in"><div class="wrap foot__base"><span>© <span data-year>2026</span> HoldMate, Coimbatore</span><span>Lock smart, travel light.</span></div></div>
+</footer>
+
+<script src="js/api.js?v=20261230b" defer></script>
+<script src="js/ui.js?v=20261230b" defer></script>
+<script src="js/ranges.js?v=20261230b" defer></script>
+<script src="js/styleguide.js?v=20261230b" defer></script>
+</body>
+</html>
