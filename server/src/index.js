@@ -94,6 +94,9 @@ app.get(['/admin', '/admin.html'], (req, res) => res.sendFile(path.join(ROOT, 'a
 app.get(['/legal', '/legal.html'], (req, res) => res.sendFile(path.join(ROOT, 'legal.html')));
 app.get(['/contact', '/contact.html'], (req, res) => res.sendFile(path.join(ROOT, 'contact.html')));
 app.get(['/college', '/college.html'], (req, res) => res.sendFile(path.join(ROOT, 'college.html')));
+// Homepage design alternatives under review (redesign branch)
+app.get(['/option-2', '/option-2.html'], (req, res) => res.sendFile(path.join(ROOT, 'option-2.html')));
+app.get(['/option-3', '/option-3.html'], (req, res) => res.sendFile(path.join(ROOT, 'option-3.html')));
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain').send([
     'User-agent: *',

@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HoldMate: your bags, on schedule, in Coimbatore</title>
+  <meta name="description" content="HoldMate picks up your bags, seals, wraps and weighs them, and hands them back at the time and place you choose, anywhere within 15 km of Coimbatore Junction." />
+  <meta name="theme-color" content="#0B2E29" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 48'%3E%3Cpath d='M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z' fill='%23017869'/%3E%3Cpath d='M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z' fill='%231DB9A0'/%3E%3C/svg%3E" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" />
+  <link rel="stylesheet" href="css/option-3.css?v=20261230" />
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top site-header">
+  <div class="wrap top__inner">
+    <a href="/option-3.html" class="logo" aria-label="HoldMate home">
+      <svg viewBox="0 0 60 48" fill="none" aria-hidden="true">
+        <path d="M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z" fill="#017869"/>
+        <path d="M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z" fill="#1DB9A0"/>
+      </svg>
+      <span>HoldMate</span>
+    </a>
+    <nav class="top__links" aria-label="Main">
+      <a href="#carry">Vehicles</a>
+      <a href="#journey">How it works</a>
+      <a href="#track">Track</a>
+      <a href="#faq">Questions</a>
+    </nav>
+    <span class="top__clock mono" aria-hidden="true" data-clock>--:--</span>
+    <a href="/login.html" class="top__account" data-account-link>Sign in</a>
+    <button type="button" class="top__menu" data-nav-toggle aria-expanded="false" aria-controls="mobile-nav" aria-label="Open menu">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </div>
+  <nav class="drop-nav" id="mobile-nav" aria-label="Main" hidden>
+    <a href="#carry">Vehicles</a>
+    <a href="#journey">How it works</a>
+    <a href="#track">Track a bag</a>
+    <a href="#faq">Questions</a>
+    <a href="college.html">Campus pickups</a>
+    <a href="/login.html" data-account-link>Sign in</a>
+  </nav>
+</header>
+
+<main id="main">
+
+  <!-- Hero: headline + the booking as a board entry -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap hero__top">
+      <h1 id="hero-title">Lock smart,<br />travel light.</h1>
+      <p class="hero__lede">Hand us your bags at the station, hotel or hostel. We seal, wrap and weigh them, hold them at our Gandhipuram hub or on a vehicle, and hand them back at the time you set, anywhere within <span data-radius>15</span> km of Coimbatore Junction, only against your OTP.</p>
+    </div>
+
+    <div class="wrap">
+      <form class="board" id="book" aria-labelledby="board-title" novalidate>
+        <div class="board__head">
+          <h2 id="board-title">Your booking</h2>
+          <span class="board__note">Fill in the row, the price updates as you go</span>
+        </div>
+
+        <div class="board__row">
+          <div class="cell">
+            <label for="b-pickup">Pickup</label>
+            <input id="b-pickup" class="cell__time mono" type="datetime-local" />
+          </div>
+          <div class="cell">
+            <label for="b-from">From</label>
+            <select id="b-from" class="cell__place"><option value="">Loading</option></select>
+          </div>
+          <div class="cell">
+            <label for="b-drop">Drop-off</label>
+            <input id="b-drop" class="cell__time mono" type="datetime-local" />
+          </div>
+          <div class="cell">
+            <label for="b-to">To</label>
+            <select id="b-to" class="cell__place"><option value="">Loading</option></select>
+          </div>
+          <div class="cell">
+            <label for="b-range">Carrying</label>
+            <select id="b-range" class="cell__place" aria-describedby="b-vehicle"></select>
+            <span class="cell__sub" id="b-vehicle">2-wheeler comes</span>
+          </div>
+          <div class="cell cell--status" aria-live="polite">
+            <span class="cell__label">Status</span>
+            <b class="cell__price mono" id="b-price">₹ ...</b>
+            <span class="cell__state" id="b-state">Checking price</span>
+          </div>
+        </div>
+
+        <div class="board__foot">
+          <p class="board__msg" id="b-msg" aria-live="polite"></p>
+          <p class="board__warn" id="b-zone" hidden></p>
+          <p class="board__campus" id="b-campus" hidden></p>
+          <button type="submit" class="board__go">Book this pickup</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- Weight ranges as board rows -->
+  <section class="sec" id="carry" aria-labelledby="carry-title">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 id="carry-title">What are you carrying?</h2>
+        <p>Each weight range has its own vehicle. Pick one and it goes on your booking above.</p>
+      </div>
+      <div class="rows" id="rows" role="group" aria-label="Weight ranges">
+        <div class="rows__head" aria-hidden="true">
+          <span></span><span>Weight</span><span>Vehicle</span><span>Good for</span><span>From</span>
+        </div>
+      </div>
+      <p class="rows__note" id="rows-note"></p>
+    </div>
+  </section>
+
+  <!-- How it works as a timetable -->
+  <section class="sec sec--paper" id="journey" aria-labelledby="journey-title">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 id="journey-title">How it works</h2>
+        <p>Four stops from hand-over to hand-back.</p>
+      </div>
+      <table class="timetable">
+        <thead>
+          <tr><th scope="col">Stop</th><th scope="col">What happens</th><th scope="col">What you get</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="tt-stop">1</td>
+            <th scope="row">You book</th>
+            <td>The full price before you pay, and a booking ID.</td>
+          </tr>
+          <tr>
+            <td class="tt-stop">2</td>
+            <th scope="row">Captain seals, wraps and weighs</th>
+            <td>A numbered strip seal on every bag, a full wrap, the weight and photos, saved to your booking.</td>
+          </tr>
+          <tr>
+            <td class="tt-stop">3</td>
+            <th scope="row">Held at the hub or on a vehicle</th>
+            <td>Bags stay locked. You can see where they are on the live map.</td>
+          </tr>
+          <tr>
+            <td class="tt-stop">4</td>
+            <th scope="row">Handed back on time</th>
+            <td>Check the seal, share your 4-digit OTP or QR pass, and take your bags.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Uses as routes -->
+  <section class="sec" id="uses" aria-labelledby="uses-title">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 id="uses-title">Where people use HoldMate</h2>
+      </div>
+      <ul class="routes">
+        <li>
+          <h3>Junction <span>to</span> your hotel</h3>
+          <p>Early train, late check-in. Leave your bags at the station and pick them up at the hotel.</p>
+        </li>
+        <li>
+          <h3>Hotel <span>to</span> airport</h3>
+          <p>Check out at 11, fly at 9. We hold your bags all day and meet you at departures.</p>
+        </li>
+        <li>
+          <h3>Station <span>to</span> wedding hall</h3>
+          <p>Guest luggage moved by truck for events, from ₹1,499 plus ₹20 a bag.</p>
+        </li>
+        <li>
+          <h3>Hostel <span>to</span> home</h3>
+          <p>Leaving day storage or a ride home for your things. <a href="college.html">Campus pickups</a></p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Track: an enquiry board -->
+  <section class="sec sec--tight" id="track" aria-labelledby="track-title">
+    <div class="wrap">
+      <div class="enquiry">
+        <h2 id="track-title">Track a bag</h2>
+        <form class="enquiry__form" id="track-form" novalidate>
+          <label for="track-id">Booking ID or seal number</label>
+          <div class="enquiry__row">
+            <input id="track-id" class="mono" type="text" autocomplete="off" spellcheck="false" placeholder="HM-4821" />
+            <button type="submit" id="track-btn">Track bag</button>
+          </div>
+        </form>
+        <p class="enquiry__err" id="track-err" role="alert"></p>
+        <div class="enquiry__out" id="track-result" aria-live="polite" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="sec" id="faq" aria-labelledby="faq-title">
+    <div class="wrap faq">
+      <h2 id="faq-title">Questions</h2>
+      <div class="faq__list">
+        <details>
+          <summary>How is the price worked out?</summary>
+          <p>₹49 to start, ₹9 per km, ₹6 per hour of holding for the first day (₹3 an hour after) and ₹3 per kg over the first 5 kg. Scheduled pickups cost 15% less; express is 1.5x. You see the exact price before you pay.</p>
+        </details>
+        <details>
+          <summary>How are my bags kept safe?</summary>
+          <p>Every bag gets a numbered strip seal, a full wrap, a recorded weight and photos at pickup, all saved to your booking. Bags stay locked at our hub or on the vehicle and are released only with your OTP or QR pass.</p>
+        </details>
+        <details>
+          <summary>Where do you operate?</summary>
+          <p>Within <span data-radius>15</span> km of Coimbatore Junction: the station, the airport, our Gandhipuram hub, colleges, hotels, homes and event venues.</p>
+        </details>
+        <details>
+          <summary>Can I cancel?</summary>
+          <p>Free up to 1 hour before pickup, with a full refund. Closer to pickup, call us. See the <a href="legal.html#refunds">refund policy</a>.</p>
+        </details>
+        <details>
+          <summary>How long can you hold my bags?</summary>
+          <p>1 to 48 hours. You set the drop-off time and the price follows it. For longer storage, <a href="contact.html">get in touch</a>.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__grid">
+    <div>
+      <a href="/option-3.html" class="logo" aria-label="HoldMate home">
+        <svg viewBox="0 0 60 48" fill="none" aria-hidden="true">
+          <path d="M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z" fill="#017869"/>
+          <path d="M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z" fill="#1DB9A0"/>
+        </svg>
+        <span>HoldMate</span>
+      </a>
+      <p class="foot__line">Whenever you want, wherever you need, we will be there as your HoldMate.</p>
+    </div>
+    <div>
+      <h3>Customer care</h3>
+      <ul>
+        <li><a href="tel:+919361985853">+91 93619 85853</a></li>
+        <li><a href="mailto:support@holdmate.in">support@holdmate.in</a></li>
+        <li><a href="contact.html">Contact</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>HoldMate</h3>
+      <ul>
+        <li><a href="college.html">Campus pickups</a></li>
+        <li><a href="/login.html" data-account-link>Sign in</a></li>
+        <li><a href="/login.html?staff=1">Staff sign in</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Legal</h3>
+      <ul>
+        <li><a href="legal.html#terms">Terms</a></li>
+        <li><a href="legal.html#privacy">Privacy</a></li>
+        <li><a href="legal.html#refunds">Refunds</a></li>
+        <li><a href="legal.html#prohibited">Items we can't carry</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="wrap foot__base">
+    <span>© <span data-year>2026</span> HoldMate, Coimbatore</span>
+    <span>Lock smart, travel light.</span>
+  </div>
+</footer>
+
+<script src="js/api.js?v=20261230" defer></script>
+<script src="js/telemetry.js?v=20261230" defer></script>
+<script src="js/ui.js?v=20261230" defer></script>
+<script src="js/ranges.js?v=20261230" defer></script>
+<script src="js/option-3.js?v=20261230" defer></script>
+</body>
+</html>

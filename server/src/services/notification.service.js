@@ -46,7 +46,7 @@ ${booking.dropInstructions ? `• Gate / Handover Note: ${booking.dropInstructio
 *HoldMate Live Fleet Radar:*
 ${env.PUBLIC_BASE_URL}/dashboard.html
 
-*Luggage Protection:* ₹10,000 Verified Cover
+*Bag Security:* Numbered seal, photos at pickup, OTP-only release
 *Customer Care:* +91 93619 85853
 *Safety Notice:* Inspect the digital E-Tag seal upon arrival. Share the 4-digit OTP only with your captain during physical handover.`;
 }
