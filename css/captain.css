@@ -1,0 +1,56 @@
+/* ==========================================================================
+   HoldMate captain console: phone first, big touch targets, one job at a time.
+   ========================================================================== */
+.captain { background: #FFFBF3; }
+.cap-bar { position: sticky; top: 0; z-index: 100; display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 16px; background: var(--cream); border-bottom: 2px solid var(--line); }
+.cap-bar .logo { font-size: 1.2rem; }
+.cap-bar .logo svg { width: 30px; height: 24px; }
+.cap-bar__role { font-family: var(--hand); font-size: 1.4rem; font-weight: 700; color: var(--clay); }
+.cap-bar__out { margin-left: auto; }
+@media (max-width: 420px) { .cap-bar { gap: 8px; padding: 0 12px; } .cap-bar .logo span { display: none; } }
+.cap { max-width: 640px; margin: 0 auto; padding: 18px 16px 48px; }
+.cap-head { margin-bottom: 14px; }
+.cap-head h1 { font-size: clamp(1.7rem, 6vw, 2.2rem); }
+.cap-back { margin: 0 0 8px -8px; }
+
+.gps { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; }
+.gps__text { display: grid; gap: 2px; }
+.gps.is-on { background: var(--teal-soft); border-color: var(--teal); }
+.gps .btn { min-height: 52px; }
+.cap-quick { margin: 12px 0 16px; }
+
+.jobs { display: grid; gap: 12px; }
+.job { display: grid; gap: 8px; width: 100%; padding: 16px; border: 2px solid var(--line); border-radius: var(--r-lg); background: var(--paper); text-align: left; }
+.job:hover { border-color: var(--ink); }
+.job__top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.job__id { font-family: var(--mono); font-weight: 700; color: var(--ink); }
+.job__route { font-family: var(--head); font-weight: 700; font-size: 1.15rem; color: var(--ink); line-height: 1.2; }
+.job__meta { color: var(--sub); font-size: 0.92rem; }
+.job__next { font-weight: 700; color: var(--teal-dark); }
+
+.job-card { padding: 18px; }
+.job-route { display: grid; gap: 12px; position: relative; }
+.job-route > div { display: grid; grid-template-columns: 16px 1fr; gap: 12px; align-items: start; }
+.job-route > div > div { display: grid; }
+.job-route b { color: var(--ink); font-size: 1.05rem; }
+.job-dot { width: 14px; height: 14px; margin-top: 4px; border-radius: 50%; background: var(--teal); border: 3px solid var(--teal-soft); }
+.job-dot--drop { border-radius: 3px; background: var(--ink); border-color: var(--line); }
+.job-calls { margin-top: 16px; }
+.job-calls .btn { flex: 1 1 auto; }
+
+.steps { list-style: none; margin: 18px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.steps li { padding-top: 8px; border-top: 5px solid var(--line-strong); font-size: 0.78rem; color: #807F77; text-align: center; line-height: 1.2; }
+.steps li.is-done { border-top-color: var(--teal); color: var(--ink); }
+.steps li.is-now { border-top-color: var(--clay); color: var(--ink); font-weight: 700; }
+
+.step-panel { padding: 18px; }
+.step-panel h2 { font-size: 1.4rem; }
+.step-panel p { margin-top: 6px; }
+.step-panel .btn--block { min-height: 58px; font-size: 1.1rem; margin-top: 14px; }
+.seal-check { margin-top: 14px; }
+.seal-check input { font-family: var(--mono); font-size: 1.2rem !important; text-transform: uppercase; }
+.photo-pick { margin-top: 14px; }
+.photo-pick input[type="file"] { width: 100%; padding: 12px; border: 2px dashed var(--line-strong); border-radius: var(--r); background: var(--cream); }
+.otp-input { font-family: var(--mono); font-size: 2rem !important; letter-spacing: 0.4em; text-align: center; min-height: 64px !important; }
+.scan-video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r); background: var(--ink); margin: 8px 0; }
+.done-art { width: 160px; height: auto; margin: 8px auto 0; }

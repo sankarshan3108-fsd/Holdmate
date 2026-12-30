@@ -556,6 +556,10 @@
       mapPromise && mapPromise.then((m) => m && m.moveVehicle(p.lat, p.lng));
     });
     HM.live.on('settings:updated', () => { if (quote) quote.request(); });
+    HM.live.on('admin:notice', (n) => {
+      if (n && n.handoverOtp && n.bookingId) { HM.saveSessionOtp(n.bookingId, n.handoverOtp); loadBookings(); }
+      if (n) HM.toast(`${n.title}: ${n.message}`, n.severity === 'critical' ? 'err' : 'ok', 8000);
+    });
     HM.live.onStatus((on) => { $('#live-dot').hidden = !on; });
     HM.live.start();
   }
