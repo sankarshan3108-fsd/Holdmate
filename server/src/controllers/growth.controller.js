@@ -310,6 +310,8 @@ exports.getCollegeDashboard = async (req, res) => {
     referralBreakdown[amb].revenue += Number(b.price && b.price.total) || 0;
   }
 
+  const isAdmin = Boolean(req.user && req.user.role === 'admin');
+  // Revenue and coupon details are business data: only admins see them; the public campus page gets counts
   res.json({
     college,
     stats: {
@@ -317,10 +319,11 @@ exports.getCollegeDashboard = async (req, res) => {
       totalBookings: bookings.length,
       activeOrCompletedBookings: bookings.filter((b) => b.status !== 'cancelled').length,
       couponUsage: coupons.reduce((s, c) => s + (Number(c.usedCount) || 0), 0) || couponUsageCount,
-      revenueGenerated,
+      ...(isAdmin ? { revenueGenerated } : {}),
       referralPerformance: Object.values(referralBreakdown).sort((a, b) => b.bookings - a.bookings)
+        .map((r) => (isAdmin ? r : { ambassadorCode: r.ambassadorCode, bookings: r.bookings }))
     },
-    coupons
+    ...(isAdmin ? { coupons } : {})
   });
 };
 

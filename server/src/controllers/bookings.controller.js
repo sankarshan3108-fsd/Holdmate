@@ -22,12 +22,18 @@ const growth = require('../services/growth.service');
 
 const RESERVED_IDS = new Set(['HM-4821']); // demo booking
 
+/** Customers may only act on their own bookings; admins on any. (Captains use the /captain routes.) */
 function isBookingOwnerOrStaff(b, user) {
   if (!b || !user) return false;
   if (user.role === 'admin') return true;
-  if (b.bookingId === 'HM-4821') return true;
   const ownerId = (b.user && b.user._id) || b.user;
   return String(ownerId) === String(user._id);
+}
+
+/** 404 when the booking does not exist, 403 when it belongs to someone else. */
+function assertOwner(b, user, raw) {
+  if (!b) throw new AppError(404, `No booking ${raw} found.`, 'BOOKING_NOT_FOUND');
+  if (!isBookingOwnerOrStaff(b, user)) throw new AppError(403, 'This booking belongs to another account.', 'FORBIDDEN');
 }
 
 const populate = (q) => q.populate({ path: 'vehicle', select: 'code type captain', populate: { path: 'captain', select: 'name phone' } }).populate('locker', 'label');
@@ -270,11 +276,10 @@ exports.create = async (req, res) => {
 // GET /api/bookings
 exports.listMine = async (req, res) => {
   if (mongoose.connection.readyState !== 1) {
-    const list = Array.from(memBookings.values()).filter(b => String(b.user._id || b.user) === String(req.user._id) || b.bookingId === 'HM-4821');
+    const list = Array.from(memBookings.values()).filter((b) => String(b.user._id || b.user) === String(req.user._id));
     return res.json({ bookings: list.map(svc.customerView) });
   }
-  const query = { $or: [{ user: req.user._id }, { bookingId: 'HM-4821' }] };
-  const bookings = await populate(Booking.find(query).sort({ createdAt: -1 }).limit(50));
+  const bookings = await populate(Booking.find({ user: req.user._id }).sort({ createdAt: -1 }).limit(50));
   res.json({ bookings: bookings.map(svc.customerView) });
 };
 
@@ -287,14 +292,13 @@ exports.getMine = async (req, res) => {
     const b = memBookings.get(clean) || Array.from(memBookings.values()).find(
       (x) => String(x.sealNumber || '').trim().toUpperCase().replace(/^#/, '') === clean
     );
-    if (!b || !isBookingOwnerOrStaff(b, req.user)) throw new AppError(404, `No booking or E-Tag ${raw} found on your account.`, 'BOOKING_NOT_FOUND');
+    assertOwner(b, req.user, raw);
     return res.json({ booking: svc.customerView(b) });
   }
   const booking = await populate(Booking.findOne({
-    user: req.user._id,
     $or: [{ bookingId: clean }, { sealNumber: { $in: [clean, withHash] } }]
   }));
-  if (!booking) throw new AppError(404, `No booking or E-Tag ${raw} found on your account.`, 'BOOKING_NOT_FOUND');
+  assertOwner(booking, req.user, raw);
   res.json({ booking: svc.customerView(booking) });
 };
 
@@ -302,7 +306,7 @@ exports.getMine = async (req, res) => {
 exports.cancelMine = async (req, res) => {
   if (mongoose.connection.readyState !== 1 && memBookings.has(req.params.id)) {
     const b = memBookings.get(req.params.id);
-    if (!isBookingOwnerOrStaff(b, req.user)) throw new AppError(404, `No booking ${req.params.id} found on your account.`, 'BOOKING_NOT_FOUND');
+    assertOwner(b, req.user, req.params.id);
     if (b.status === 'cancelled') throw new AppError(409, 'This booking is already cancelled.', 'ALREADY_CANCELLED');
     if (b.status !== 'booked') throw new AppError(409, 'Your bags have already been picked up, so this booking can no longer be cancelled.', 'NOT_CANCELLABLE');
     if (!svc.canCancel(b)) throw new AppError(409, `Free cancellation closes ${cancelMin()} minutes before pickup. Please contact support.`, 'CANCEL_WINDOW_CLOSED');
@@ -313,8 +317,8 @@ exports.cancelMine = async (req, res) => {
     }
     return res.json({ booking: svc.customerView(b), message: 'Booking cancelled. No charge applies.' });
   }
-  const booking = await populate(Booking.findOne({ bookingId: req.params.id, user: req.user._id }));
-  if (!booking) throw new AppError(404, `No booking ${req.params.id} found on your account.`, 'BOOKING_NOT_FOUND');
+  const booking = await populate(Booking.findOne({ bookingId: req.params.id }));
+  assertOwner(booking, req.user, req.params.id);
   if (booking.status === 'cancelled') throw new AppError(409, 'This booking is already cancelled.', 'ALREADY_CANCELLED');
   if (booking.status !== 'booked') throw new AppError(409, 'Your bags have already been picked up, so this booking can no longer be cancelled.', 'NOT_CANCELLABLE');
   if (!svc.canCancel(booking)) {
@@ -379,7 +383,9 @@ exports.getWhatsApp = async (req, res) => {
     ? memBookings.get(id)
     : await populate(Booking.findOne({ bookingId: id }).populate('user', 'phone name'));
   if (!booking) throw new AppError(404, 'No booking ' + id + ' found.', 'BOOKING_NOT_FOUND');
-  if (req.user.role !== 'captain' && !isBookingOwnerOrStaff(booking, req.user)) {
+  const vehicleCaptain = booking.vehicle && booking.vehicle.captain ? String(booking.vehicle.captain._id || booking.vehicle.captain) : null;
+  const isItsCaptain = req.user.role === 'captain' && vehicleCaptain === String(req.user._id);
+  if (!isItsCaptain && !isBookingOwnerOrStaff(booking, req.user)) {
     throw new AppError(403, 'You do not have access to this booking WhatsApp link.', 'FORBIDDEN');
   }
   const message = notif.formatWhatsAppDeliveryMessage(booking);
@@ -414,8 +420,8 @@ exports.modifyMine = async (req, res) => {
   const isMem = mongoose.connection.readyState !== 1 && memBookings.has(req.params.id);
   const booking = isMem
     ? memBookings.get(req.params.id)
-    : await populate(Booking.findOne({ bookingId: req.params.id, user: req.user._id }));
-  if (!booking || (isMem && !isBookingOwnerOrStaff(booking, req.user))) throw new AppError(404, `No booking ${req.params.id} found on your account.`, 'BOOKING_NOT_FOUND');
+    : await populate(Booking.findOne({ bookingId: req.params.id }));
+  assertOwner(booking, req.user, req.params.id);
   if (booking.status !== 'booked') {
     throw new AppError(409, 'Only bookings that have not been picked up yet can be modified.', 'NOT_MODIFIABLE');
   }

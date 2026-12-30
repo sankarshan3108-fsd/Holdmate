@@ -129,7 +129,11 @@ test('Pillar 4 & 7: colleges directory, partner dashboard, coupon validation, an
   const dashRes = mockRes();
   await growthCtrl.getCollegeDashboard({ params: { code: 'KARUNYA' } }, dashRes);
   assert.equal(dashRes.body.college.code, 'KARUNYA');
-  assert.ok(dashRes.body.stats && typeof dashRes.body.stats.revenueGenerated === 'number');
+  // The public campus page gets counts only; revenue is for admins
+  assert.equal(dashRes.body.stats.revenueGenerated, undefined);
+  const adminDash = mockRes();
+  await growthCtrl.getCollegeDashboard({ params: { code: 'KARUNYA' }, user: { _id: 'usr_admin', role: 'admin' } }, adminDash);
+  assert.ok(adminDash.body.stats && typeof adminDash.body.stats.revenueGenerated === 'number');
 
   const valRes = mockRes();
   await growthCtrl.validateCoupon({
@@ -256,7 +260,7 @@ test('P0 Security, Guards & Green Emails: ownership checks, seed prod wipe guard
 
   await assert.rejects(
     () => bookingsCtrl.getMine({ user: intruder, params: { id: bookingId } }, mockRes()),
-    { code: 'BOOKING_NOT_FOUND' }
+    { code: 'FORBIDDEN' } // the booking exists but belongs to someone else
   );
   await assert.rejects(
     () => bookingsCtrl.getWhatsApp({ user: intruder, params: { id: bookingId } }, mockRes()),

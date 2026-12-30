@@ -25,7 +25,7 @@ async function loadBookingForUser(bookingId, user) {
   if (mongoose.connection.readyState !== 1) {
     const b = memBookings.get(bookingId);
     if (!b) throw new AppError(404, `Booking ${bookingId} not found.`, 'BOOKING_NOT_FOUND');
-    if (user.role === 'customer' && String((b.user && b.user._id) || b.user) !== String(user._id) && b.bookingId !== 'HM-4821') {
+    if (user.role !== 'admin' && String((b.user && b.user._id) || b.user) !== String(user._id)) {
       throw new AppError(403, 'You do not have access to this booking.', 'FORBIDDEN');
     }
     return { booking: b, isMem: true };
@@ -33,7 +33,8 @@ async function loadBookingForUser(bookingId, user) {
 
   const booking = await populate(Booking.findOne({ bookingId }));
   if (!booking) throw new AppError(404, `Booking ${bookingId} not found.`, 'BOOKING_NOT_FOUND');
-  if (user.role === 'customer' && String(booking.user) !== String(user._id) && booking.bookingId !== 'HM-4821') {
+  // Only the customer who booked (or an admin) can pay or see the receipt; captains never handle money here
+  if (user.role !== 'admin' && String((booking.user && booking.user._id) || booking.user) !== String(user._id)) {
     throw new AppError(403, 'You do not have access to this booking.', 'FORBIDDEN');
   }
   return { booking, isMem: false };

@@ -181,7 +181,8 @@ router.get('/bookings/:id/whatsapp', requireAuth, validate({ params: s.bookingId
 router.patch('/bookings/:id/cancel', requireAuth, validate({ params: s.bookingIdParam, body: z.object({}).passthrough() }), a(bookings.cancelMine));
 
 /* ---------- Photo Uploads (Seal & Luggage Photos) ---------- */
-router.post('/upload', requireAuth, a(upload.uploadPhoto));
+// Seal photos come from captains (and admins); customers never upload here
+router.post('/upload', requireAuth, requireRole('captain', 'admin'), a(upload.uploadPhoto));
 
 /* ---------- Payments (Modular: Razorpay + Direct Merchant UPI) ---------- */
 const bookingIdBody = z.object({
@@ -208,8 +209,9 @@ router.post('/payments/razorpay/webhook', a(payment.webhook));
 router.get('/track/:bookingId', validate({ params: s.trackRefParamAlt }), a(pub.track));
 
 /* ---------- Vehicles & live location ---------- */
-router.get('/vehicles', validate({ query: z.object({}).passthrough() }), a(vehicles.list));
-router.get('/vehicles/:id/lockers', validate({ params: vehicleParam }), a(vehicles.lockers));
+// Fleet positions and lockers are staff-only; customers follow their own booking through /track
+router.get('/vehicles', requireAuth, requireRole('captain', 'admin'), validate({ query: z.object({}).passthrough() }), a(vehicles.list));
+router.get('/vehicles/:id/lockers', requireAuth, requireRole('captain', 'admin'), validate({ params: vehicleParam }), a(vehicles.lockers));
 router.post(
   '/vehicles/:id/location',
   requireAuth,

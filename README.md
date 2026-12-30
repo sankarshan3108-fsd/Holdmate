@@ -88,6 +88,7 @@ Loaded in `server/src/config/env.js`:
 | --- | --- | --- |
 | `PORT` | No | `5000` |
 | `NODE_ENV` | No | `development` (`production` disables `/api/auth/quick-role` and `SMS_PROVIDER=console`) |
+| `ENABLE_QUICK_ROLE` | No | Off unless `true`. Turns on the demo role switch in development, and only for the three demo staff numbers. Never works in production. |
 | `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_ALERT_EMAIL` | Optional | Transactional email notifications via Resend (`server/src/services/email.service.js`) |
 | `PUBLIC_BASE_URL` | Optional | Public HTTPS origin used for email links and production warnings (`https://holdmate.in`) |
 | `MONGODB_URI` | Yes (for Atlas) | MongoDB connection URI starting with `mongodb://` or `mongodb+srv://` |
@@ -109,14 +110,62 @@ Loaded in `server/src/config/env.js`:
 
 ## 4. Test / Demo Accounts
 
-Available via seeded MongoDB (`npm run seed`), in-memory fallback (`memStore.js`), SMS OTP (`SMS_PROVIDER=console`), or `POST /api/auth/quick-role` in development:
+Available via seeded MongoDB (`npm run seed`), the in-memory fallback (`memStore.js` and `memFleet.js`) or SMS OTP (`SMS_PROVIDER=console` prints the code in the server terminal). `POST /api/auth/quick-role` only works with `ENABLE_QUICK_ROLE=true` in development, for these demo numbers:
 
 | Role | Name | Phone | Email | Password / Access | Assigned Assets / Portal |
 | --- | --- | --- | --- | --- | --- |
 | `admin` | HoldMate Admin / Operations | `9000000001` (`9876543210`) | `ops@holdmate.in` (`admin@holdmate.in`) | 1-Click Demo button or OTP | `/admin.html` |
 | `captain` | Captain R. Kumar | `9000000002` | `kumar@holdmate.in` | 1-Click Demo button or OTP | `HM-01` (Van), `HM-T1` (Truck) → `/captain.html` |
 | `captain` | Captain S. Priya | `9000000003` | `priya@holdmate.in` | 1-Click Demo button or OTP | `HM-B4` (Bike), `HM-A2` (Auto) → `/captain.html` |
-| `customer` | Demo Traveler | `9000000009` | `traveler@holdmate.in` | Sign in / OTP / Quick Role | Owns demo booking `HM-4821` (OTP `4821`) → `/dashboard.html` |
+| `customer` | Demo Traveler | `9000000009` | `traveler@holdmate.in` | Sign in / OTP | `/dashboard.html`. Demo booking `HM-4821` is public on the tracking page only; customers no longer see it in their own bookings. |
+
+---
+
+## Roles, permissions and settings (2026 redesign)
+
+### Who can do what
+Every rule below is enforced by the server (`server/src/middleware/auth.js`, the route table in `server/src/routes/index.js` and the controllers). The pages only hide what the API would refuse anyway.
+
+| Role | Signs in at | Can | Cannot |
+| --- | --- | --- | --- |
+| Customer | `/login.html` (mobile OTP or email and password), lands on `/dashboard.html` | Book, see and track **their own** bookings, pay, change drop-off, cancel within the window, get receipts, review delivered trips | Open anyone else's booking (`403`), any `/api/admin/*` or `/api/captain/*` route (`403`), fleet lists (`/api/vehicles`, `403`) |
+| Captain | `/login.html?staff=1` with their mobile number, lands on `/captain.html` | See **only jobs on vehicles assigned to them**, upload seal photos, move a job one step at a time, hand over with OTP or QR, share their vehicle's location | See other captains' jobs, act on them or move their vehicles (`403`), see prices, use any admin route (`403`) |
+| Admin | `/login.html?staff=1`, lands on `/admin.html` | Everything: bookings (assign, status, reschedule, cancel and refund, unlock handover, verify UPI, message), fleet and lockers, people and roles, settings, coupons and campuses, activity log | Change **their own** role, or remove the last admin |
+
+- After signing in, admins always go to `admin.html` and captains to `captain.html`, whatever page they started from.
+- Admins add a captain or another admin from **People** with a name and mobile number. That person then signs in with an SMS code. **Make captain**, **Make admin** and **Remove … role** change roles; removing a captain role also unassigns their vehicles.
+- A captain is linked to vehicles in **Fleet and lockers** (each vehicle has one captain). A captain's console shows only bookings on their vehicles.
+- Other people's bookings return `403` (the booking ID itself is already public on the tracking page, so this reveals nothing new); unknown IDs return `404`.
+- Campus revenue is only returned to admins; the public campus page gets counts.
+
+### Business settings (admin, Settings)
+Stored in MongoDB (one `settings` document, key `global`); without a database they live in memory. The values in `server/src/config/pricing.js` and `SERVICE_RADIUS_KM` are the defaults.
+
+| Setting | Used by |
+| --- | --- |
+| Prices: base, per km, per hour (first day and after), free kg, per extra kg, event base and per bag, scheduled and express factors | Every server quote and booking price (`pricing.service.js`), and the homepage FAQ text |
+| The four weight ranges: weight and bag limit per range, and the vehicle each gets | The server's vehicle choice (`settings.vehicleFor`), the weight choices on the homepage and the dashboard (labels and "from ₹X" sample loads) |
+| Service radius around Coimbatore Junction | Zone checks on quotes, bookings and changes, plus "within N km" text |
+| Shortest and longest hold | Schedule checks on quotes, bookings and changes |
+| Free-cancellation window | Customer cancel and change rules, plus the dashboard text |
+
+- Saving runs `PUT /api/admin/settings`. The server validates the values, writes an audit-log entry with before and after, and broadcasts `settings:updated` so open dashboards re-price at once. **Reset to defaults** runs `POST /api/admin/settings/reset`.
+- `GET /api/settings` is public and is what `js/ranges.js` reads.
+- Prices are always calculated on the server, and bookings keep the price they were made at.
+
+### Live updates (Socket.IO)
+`js/live.js` joins the signed-in user's rooms (`portal:join`), and the dashboard also follows one booking (`track:join`).
+- **When an admin assigns, reschedules, cancels or changes status,** the assigned captain's console and the customer's dashboard update without a refresh.
+- **When a captain changes status or shares location,** the admin console, the customer's dashboard and the live tracking map update.
+- **When an admin changes settings,** every open dashboard re-prices.
+- **When an admin sends a broadcast,** it shows as a toast; a regenerated handover OTP is saved for the customer.
+
+### Tests
+`npm test` runs everything. Besides the unit tests:
+- **`test/permissions.test.js`:** starts the real server in memory mode and checks over HTTP that signed-out users get `401`, customers and captains get `403` on every admin route, customers get `403` on other people's bookings, and captains get `403` on other captains' jobs and vehicles.
+- **`test/e2e_flow.test.js`:** runs the full flow over HTTP and Socket.IO. A customer books, the admin assigns a vehicle, the captain uploads a seal photo, moves through each step and shares location, a wrong OTP is refused and the right one delivers, and the customer sees each step live. It also covers admin reschedule and cancel reaching the captain and customer, and a settings change re-pricing the quote.
+
+`test/helpers/server.js` starts that server with no database, Redis or external services, and reads login codes from the console SMS provider.
 
 ---
 
@@ -272,7 +321,7 @@ All routes are mounted under `/api` in `server/src/routes/index.js` and validate
 | `POST` | `/api/auth/request-otp` | Public (rate-limited) | Send 6-digit SMS/console OTP (`60s` cooldown, hourly IP/phone limits) |
 | `POST` | `/api/auth/verify-otp` | Public (rate-limited) | Verify 6-digit OTP (5-attempt lockout) and issue JWT cookie + token |
 | `GET` | `/api/auth/me` | Optional | Returns `{ user }` or `{ user: null }` |
-| `POST` | `/api/auth/quick-role` | Dev only | Instant demo login by role (`customer`, `captain`, `admin`) & optional phone; blocked `403` in production |
+| `POST` | `/api/auth/quick-role` | Dev only, opt-in | Demo login for the demo staff numbers when `ENABLE_QUICK_ROLE=true`; `403` otherwise and always in production |
 | `POST` | `/api/auth/logout` | Public | Clears `hm_token` cookie and logs session logout |
 
 ### Public Places, Quotes & Tracking

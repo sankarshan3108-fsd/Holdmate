@@ -240,12 +240,17 @@ exports.me = async (req, res) => {
 
 // POST /api/auth/quick-role { role: 'admin' | 'captain', phone? }  (development only)
 exports.quickRole = async (req, res) => {
-  if (env.isProd) {
-    throw new AppError(403, 'Quick role switching is disabled in production.', 'FORBIDDEN');
+  // Demo shortcut for local development only: off unless ENABLE_QUICK_ROLE=true, never in production,
+  // and only for the built-in demo staff numbers (it can never promote a real account)
+  if (env.isProd || process.env.ENABLE_QUICK_ROLE !== 'true') {
+    throw new AppError(403, 'Quick role switching is turned off.', 'FORBIDDEN');
   }
   const { role, phone } = req.body;
   const targetRole = ['admin', 'captain', 'customer'].includes(role) ? role : 'admin';
   let targetPhone = phone ? String(phone).replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '') : '';
+  if (targetPhone && !DEMO_STAFF_BY_PHONE[targetPhone]) {
+    throw new AppError(403, 'Quick role switching only works for the demo staff numbers.', 'FORBIDDEN');
+  }
   if (!targetPhone) {
     if (targetRole === 'admin') targetPhone = '9000000001';
     else if (targetRole === 'captain') targetPhone = '9000000002';

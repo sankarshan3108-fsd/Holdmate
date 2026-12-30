@@ -193,6 +193,7 @@ test('bookings.create rejects outside-zone, same-place, and full-fleet requests;
   // Cancellation inside 60 min window
   t.mock.method(Booking, 'findOne', () => makeQuery({
     bookingId: 'HM-123456',
+    user: 'u1', // the customer's own booking
     status: 'booked',
     pickupTime: new Date(Date.now() + 20 * 60 * 1000)
   }));
@@ -232,7 +233,16 @@ test('admin.deleteVehicle blocks when active bookings exist and admin.deleteCapt
 test('auth.quickRole recovers demo role in dev and is blocked in production', async (t) => {
   const env = require('../src/config/env');
   const prevProd = env.isProd;
-  t.after(() => { env.isProd = prevProd; });
+  const prevFlag = process.env.ENABLE_QUICK_ROLE;
+  t.after(() => { env.isProd = prevProd; if (prevFlag === undefined) delete process.env.ENABLE_QUICK_ROLE; else process.env.ENABLE_QUICK_ROLE = prevFlag; });
+
+  // Off by default, even in development
+  env.isProd = false;
+  delete process.env.ENABLE_QUICK_ROLE;
+  await assert.rejects(() => authCtrl.quickRole({ body: { role: 'admin', phone: '9000000001' } }, mockRes()), { code: 'FORBIDDEN' });
+  process.env.ENABLE_QUICK_ROLE = 'true';
+  // Never for numbers outside the demo staff list
+  await assert.rejects(() => authCtrl.quickRole({ body: { role: 'admin', phone: '9876543299' } }, mockRes()), { code: 'FORBIDDEN' });
 
   Object.defineProperty(mongoose.connection, 'readyState', { value: 1, configurable: true });
   t.after(() => { delete mongoose.connection.readyState; });
