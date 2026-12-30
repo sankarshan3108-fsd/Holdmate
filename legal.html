@@ -65,18 +65,18 @@
       <h2>3. Refund &amp; cancellation policy</h2>
 
       <div class="notice">
-        <b>Free Cancellation Window:</b> You can cancel your booking for free up to <b>1 hour before</b> your scheduled pickup time. A 100% full refund is issued instantly.
+        <b>Free cancellation:</b> you can cancel for free up to <span data-setting="limits.cancelBeforeMinutes" data-format="minutes">1 hour</span> before your pickup time, with a full refund.
       </div>
 
       <h3>3.1 Cancellation rules</h3>
       <ul>
-        <li><b>More than 60 minutes prior to pickup:</b> Instant self-service cancellation in the portal with a 100% refund to the original payment method.</li>
-        <li><b>Within 60 minutes of pickup:</b> Self-service cancellation locks 60 minutes prior to pickup once dispatch routing begins; contact HoldMate Support (+91 93619 85853) for manual review (a nominal ₹49 dispatch charge may apply).</li>
-        <li><b>Post-pickup:</b> Once luggage is secured in a vehicle locker, cancellation is not possible. You may request an early drop-off at any reachable point within our 15 km service zone.</li>
+        <li><b>More than <span data-setting="limits.cancelBeforeMinutes" data-format="minutes">1 hour</span> before pickup:</b> cancel yourself in your dashboard for a full refund to the original payment method. You can also change the drop-off time or place until then.</li>
+        <li><b>Less than <span data-setting="limits.cancelBeforeMinutes" data-format="minutes">1 hour</span> before pickup:</b> self-service cancellation closes because the captain is already on the way. Call HoldMate on <a href="tel:+919361985853">+91 93619 85853</a> and we will review it; a dispatch charge of up to ₹49 may apply.</li>
+        <li><b>After pickup:</b> once your bags are sealed in a locker, the booking cannot be cancelled. You can ask for an earlier drop-off at any place within our <span data-radius>15</span> km service area.</li>
       </ul>
 
       <h3>3.2 Refund timelines</h3>
-      <p>UPI and Instant Refunds are processed within 2 to 24 hours. Credit/Debit card refunds appear in your bank account within 3 to 5 business days.</p>
+      <p>UPI refunds are usually processed within 2 to 24 hours. Card refunds reach your bank account within 3 to 5 business days.</p>
     </article><article id="claims">
       <h2>4. Luggage care and claims</h2>
       <div class="notice"><b>How we look after your bags:</b> every bag is sealed with a numbered tamper-evident seal and photographed at pickup, kept locked while in our custody, and released only against your handover OTP or QR pass.</div>
@@ -87,7 +87,7 @@
         <li>Send your booking ID, a clear photo of the seal and of any damage, and a short description.</li>
       </ul>
       <h3>4.2 How claims are handled</h3>
-      <p>Claims are reviewed case by case. We compare the seal number and the photos taken at pickup with what you send us, and reply with our decision and any next steps. Fragile items (glassware, unpadded electronics) and perishable food are excluded from claims, so please pack them carefully or tell us before pickup.</p>
+      <p>Claims are reviewed case by case and there is no fixed compensation amount. We compare the seal number and the photos taken at pickup with what you send us, and reply with our decision and any next steps. Fragile items (glassware, unpadded electronics) and perishable food are excluded from claims, so please pack them carefully or tell us before pickup.</p>
       <h3>4.3 Contact and grievances</h3>
       <p>To raise a claim or a grievance, call our operations and grievance desk on <a href="tel:+919361985853">+91 93619 85853</a> or email <a href="mailto:support@holdmate.in">support@holdmate.in</a> (Station Road, opposite Coimbatore Junction, Coimbatore 641001) with your booking ID, the seal photo and a description. We aim to reply within 48 business hours.</p>
 </article><article id="prohibited">
@@ -161,5 +161,6 @@
 <script src="/js/api.js?v=20270102" defer></script>
 <script src="/js/telemetry.js?v=20270102" defer></script>
 <script src="/js/ui.js?v=20270102" defer></script>
+<script src="/js/ranges.js?v=20270102" defer></script>
 </body>
 </html>
