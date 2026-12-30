@@ -137,6 +137,7 @@ p { margin: 0; }
 .btn--ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--teal-dark); padding: 0 12px; }
 .btn--ghost:hover { background: var(--teal-soft); color: var(--ink); }
 .btn--sm { min-height: 38px; padding: 0 16px; font-size: 0.92rem; box-shadow: 0 3px 0 var(--ink); }
+.btn--ghost.btn--sm { box-shadow: none; }
 .btn--block { width: 100%; }
 .btn[disabled], .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; transform: none; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--teal-dark); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
@@ -266,7 +267,36 @@ input[type="datetime-local"].input, .fld > input[type="datetime-local"] { font-s
 .page-head p { margin-top: 10px; color: var(--sub); font-size: 1.1rem; }
 .page-head__scene { display: block; width: 100%; height: clamp(70px, 11vw, 120px); margin-top: 24px; background: url("../assets/scene-strip.svg") repeat-x left bottom / auto 100%; border-bottom: 2px solid var(--ink); }
 
-/* 13. Motion --------------------------------------------------------------- */
+/* 13. Dialogs, maps, OTP and live indicator (shared by the portals) ------- */
+.dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 24px; border: 2px solid var(--ink); border-radius: var(--r-lg); background: var(--paper); color: var(--text); box-shadow: 0 6px 0 var(--ink); overflow: auto; }
+.dialog::backdrop { background: rgba(11, 46, 41, 0.45); }
+.dialog h2 { font-size: 1.45rem; margin: 0 0 12px; padding-right: 70px; }
+.dialog__close { position: absolute; top: 14px; right: 14px; margin: 0; }
+.dialog--wide { width: min(860px, calc(100vw - 32px)); }
+
+.map-box { position: relative; border: 2px solid var(--ink); border-radius: var(--r-lg); overflow: hidden; background: #E9EEEC; min-height: 340px; }
+.map { position: absolute; inset: 0; }
+.map-box__note { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 500; margin: 0; padding: 8px 12px; border-radius: 12px; background: rgba(255, 246, 230, .95); font-size: 0.88rem; color: var(--sub); pointer-events: none; }
+.pin { width: 18px; height: 18px; border-radius: 50%; background: var(--teal); border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+.pin--drop { border-radius: 4px; background: var(--ink); }
+.pin--van { width: 30px; height: 30px; display: grid; place-items: center; background: var(--sun); border: 2px solid var(--ink); font-size: 0; }
+.pin--van::after { content: ""; width: 14px; height: 10px; border-radius: 2px; background: var(--ink); }
+.leaflet-container { font-family: var(--body); }
+
+.otp-card { margin-top: 16px; padding: 14px 16px; border: 2px dashed var(--clay); border-radius: var(--r); background: var(--sun-soft); }
+.otp-card__label { font-family: var(--hand); font-size: 1.3rem; font-weight: 700; color: var(--clay); line-height: 1; }
+.otp-card__code { font-size: 2.4rem; font-weight: 700; letter-spacing: 0.3em; color: var(--ink); line-height: 1.2; margin: 4px 0; }
+.otp-qr svg { width: 180px; height: 180px; padding: 8px; background: #fff; border: 2px solid var(--ink); border-radius: var(--r); }
+.otp-qr--sm svg { width: 160px; height: 160px; margin: 0 auto; }
+
+.live-dot { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 700; color: var(--teal-dark); }
+.live-dot::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 3px var(--teal-soft); }
+
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }
+.photos a { display: block; aspect-ratio: 1; border-radius: 10px; overflow: hidden; border: 2px solid var(--line); background: var(--cream-2); }
+.photos img { width: 100%; height: 100%; object-fit: cover; }
+
+/* 14. Motion --------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }

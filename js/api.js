@@ -125,7 +125,8 @@
     async signup(name, email, password, phone, gender) {
       const d = await HM.api('/auth/signup', {
         method: 'POST',
-        body: { name, email, password, ...(phone ? { phone } : {}), ...(gender ? { gender } : {}) }
+        body: { name, email, password, ...(phone ? { phone } : {}), ...(gender ? { gender } : {}) },
+        silent: true
       });
       this.setSession(d.user, d.token);
       return d.user;
@@ -133,7 +134,8 @@
     async login(identifier, password) {
       const d = await HM.api('/auth/login', {
         method: 'POST',
-        body: { identifier, password }
+        body: { identifier, password },
+        silent: true
       });
       this.setSession(d.user, d.token);
       return d.user;
