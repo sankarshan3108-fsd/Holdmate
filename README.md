@@ -153,6 +153,13 @@ Stored in MongoDB (one `settings` document, key `global`); without a database th
 - `GET /api/settings` is public and is what `js/ranges.js` reads.
 - Prices are always calculated on the server, and bookings keep the price they were made at.
 
+### Production safety (`NODE_ENV=production`)
+- No in-memory fallback: if MongoDB is unreachable, every API call except `/api/health` answers `503` until it reconnects (`server/src/middleware/requireDb.js`). The demo users in `memStore.js` are never returned or created.
+- Start-up never creates the demo accounts (`9000000001`...) or demo vehicles, even on an empty database. `npm run seed` refuses to run.
+- `/api/auth/quick-role` is off, and `/styleguide.html` (sample data) is not served.
+- Admins come from the database: `npm run make-admin -- <phone> "Name"` creates or promotes one (phone only, no password). They sign in at `/login.html?staff=1` with an SMS code. Captains are added from the admin console (People), given a vehicle in Fleet, and sign in the same way.
+- An empty `settings` collection means today's prices and limits from `server/src/config/pricing.js`; the document is only written when an admin saves Settings.
+
 ### Live updates (Socket.IO)
 `js/live.js` joins the signed-in user's rooms (`portal:join`), and the dashboard also follows one booking (`track:join`).
 - **When an admin assigns, reschedules, cancels or changes status,** the assigned captain's console and the customer's dashboard update without a refresh.
@@ -163,6 +170,7 @@ Stored in MongoDB (one `settings` document, key `global`); without a database th
 ### Tests
 `npm test` runs everything. Besides the unit tests:
 - **`test/permissions.test.js`:** starts the real server in memory mode and checks over HTTP that signed-out users get `401`, customers and captains get `403` on every admin route, customers get `403` on other people's bookings, and captains get `403` on other captains' jobs and vehicles.
+- **`test/production_guard.test.js`:** checks the production rules above (no demo users, no demo seeding, `503` without the database, default settings).
 - **`test/e2e_flow.test.js`:** runs the full flow over HTTP and Socket.IO. A customer books, the admin assigns a vehicle, the captain uploads a seal photo, moves through each step and shares location, a wrong OTP is refused and the right one delivers, and the customer sees each step live. It also covers admin reschedule and cancel reaching the captain and customer, and a settings change re-pricing the quote.
 
 `test/helpers/server.js` starts that server with no database, Redis or external services, and reads login codes from the console SMS provider.

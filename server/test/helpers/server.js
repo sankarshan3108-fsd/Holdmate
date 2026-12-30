@@ -19,7 +19,8 @@ function freePort() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function startServer() {
+/** opts.env overrides the defaults below (e.g. a real MONGODB_URI); opts.headers go on every request. */
+async function startServer(opts = {}) {
   const port = await freePort();
   const env = {
     ...process.env,
@@ -32,7 +33,8 @@ async function startServer() {
     REDIS_URL: '',
     CLOUDINARY_CLOUD_NAME: '', CLOUDINARY_API_KEY: '', CLOUDINARY_API_SECRET: '',
     RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '', RAZORPAY_WEBHOOK_SECRET: '',
-    RESEND_API_KEY: '', ENABLE_QUICK_ROLE: ''
+    RESEND_API_KEY: '', ENABLE_QUICK_ROLE: '',
+    ...(opts.env || {})
   };
   const child = spawn(process.execPath, ['src/index.js'], { cwd: path.resolve(__dirname, '..', '..'), env, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
@@ -40,7 +42,7 @@ async function startServer() {
   child.stderr.on('data', (d) => { out += d.toString(); });
   const base = `http://127.0.0.1:${port}`;
 
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < (opts.startupMs || 10000) / 100; i++) {
     if (/HoldMate running at/.test(out)) break;
     if (child.exitCode !== null) throw new Error(`Server exited early:\n${out}`);
     await sleep(100);
@@ -50,7 +52,7 @@ async function startServer() {
   async function api(method, urlPath, { token, body, headers = {}, raw } = {}) {
     const res = await fetch(base + '/api' + urlPath, {
       method,
-      headers: { Accept: 'application/json', ...(body !== undefined && !raw ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
+      headers: { Accept: 'application/json', ...(body !== undefined && !raw ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(opts.headers || {}), ...headers },
       body: raw !== undefined ? raw : body !== undefined ? JSON.stringify(body) : undefined
     });
     let data = null;
