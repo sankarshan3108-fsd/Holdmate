@@ -6,7 +6,7 @@ const { LIMITS } = require('../config/pricing');
 
 /** Indian mobile: accepts "98765 43210", "+91 9876543210", "09876543210"; normalises to 10 digits. */
 const phone = z
-  .string({ required_error: 'Phone number is required' })
+  .string({ error: (issue) => (issue.input === undefined ? 'Phone number is required' : 'Enter a valid 10-digit Indian mobile number') })
   .transform((v) => v.replace(/[\s\-()]/g, ''))
   .transform((v) => v.replace(/^(\+91|91|0)(?=\d{10}$)/, ''))
   .refine((v) => /^[6-9]\d{9}$/.test(v), { message: 'Enter a valid 10-digit Indian mobile number' });

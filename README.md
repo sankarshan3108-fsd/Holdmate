@@ -43,7 +43,7 @@
 
 ## 2. Quick Start & Commands
 
-Requires **Node.js 18+** (uses native `fetch` and `node --test`).
+Requires **Node.js 20.19+** (Mongoose 9; also uses native `fetch` and `node --test`).
 
 ```powershell
 # 1. Install backend dependencies

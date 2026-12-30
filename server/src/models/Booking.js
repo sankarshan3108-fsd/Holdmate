@@ -100,7 +100,7 @@ const bookingSchema = new Schema(
   { timestamps: true }
 );
 
-bookingSchema.pre('validate', function syncHoldUntil(next) {
+bookingSchema.pre('validate', function syncHoldUntil() {
   if (this.pickupTime && this.dropTime) {
     const startMs = new Date(this.pickupTime).getTime();
     const endMs = new Date(this.dropTime).getTime();
@@ -115,7 +115,6 @@ bookingSchema.pre('validate', function syncHoldUntil(next) {
     if (!this.dropTime) this.dropTime = computedEnd;
     if (!this.holdUntil) this.holdUntil = computedEnd;
   }
-  next();
 });
 
 bookingSchema.index({ createdAt: -1 });
