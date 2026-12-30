@@ -88,8 +88,9 @@ auditLogSchema.index({ sessionId: 1, occurredAt: -1 });
 auditLogSchema.index({ action: 1, occurredAt: -1 });
 
 // Enforce append-only immutability at the ODM layer.
-const blockMutation = function blockMutation(next) {
-  next(new Error('AuditLog is append-only and cannot be modified or deleted.'));
+// Mongoose 9 middleware: throwing rejects the query (no next callback)
+const blockMutation = function blockMutation() {
+  throw new Error('AuditLog is append-only and cannot be modified or deleted.');
 };
 
 [

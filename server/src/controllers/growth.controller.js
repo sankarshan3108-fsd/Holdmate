@@ -205,7 +205,7 @@ exports.adminModerateReview = async (req, res) => {
     review = await Review.findOneAndUpdate(
       query,
       { $set: { status, moderationNote, moderatedBy: req.user._id, moderatedAt: new Date() } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!review) throw new AppError(404, 'Review not found.', 'REVIEW_NOT_FOUND');
   }
@@ -350,7 +350,7 @@ exports.adminUpdateCollege = async (req, res) => {
     if (!college) throw new AppError(404, `College ${code} not found.`, 'COLLEGE_NOT_FOUND');
     Object.assign(college, req.body);
   } else {
-    college = await College.findOneAndUpdate({ code }, { $set: req.body }, { new: true });
+    college = await College.findOneAndUpdate({ code }, { $set: req.body }, { returnDocument: 'after' });
     if (!college) throw new AppError(404, `College ${code} not found.`, 'COLLEGE_NOT_FOUND');
   }
   ttlCache.del('colleges_list');
@@ -467,7 +467,7 @@ exports.adminUpdateCoupon = async (req, res) => {
     if (!coupon) throw new AppError(404, `Coupon ${code} not found.`, 'COUPON_NOT_FOUND');
     Object.assign(coupon, req.body);
   } else {
-    coupon = await Coupon.findOneAndUpdate({ code }, { $set: req.body }, { new: true });
+    coupon = await Coupon.findOneAndUpdate({ code }, { $set: req.body }, { returnDocument: 'after' });
     if (!coupon) throw new AppError(404, `Coupon ${code} not found.`, 'COUPON_NOT_FOUND');
   }
   audit.recordFromReq(req, { category: 'admin', action: 'coupon.updated', message: `Coupon ${code} updated (active=${coupon.active})` });
@@ -516,7 +516,7 @@ exports.joinCommunity = async (req, res) => {
     group = await CommunityGroup.findOneAndUpdate(
       { slug, active: true },
       leave ? { $pull: { memberIds: uid } } : { $addToSet: { memberIds: uid } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!group) throw new AppError(404, `Community "${slug}" not found.`, 'COMMUNITY_NOT_FOUND');
     await User.updateOne(

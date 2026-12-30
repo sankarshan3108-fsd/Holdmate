@@ -134,7 +134,7 @@ async function update(patch, actor) {
   next.updatedAt = new Date().toISOString();
   next.updatedBy = actor ? { id: String(actor._id), name: actor.name || null } : null;
   if (isDb()) {
-    await model().findOneAndUpdate({ key: 'global' }, { $set: { value: next } }, { upsert: true, new: true });
+    await model().findOneAndUpdate({ key: 'global' }, { $set: { value: next } }, { upsert: true, returnDocument: 'after' });
   }
   const before = current;
   current = next;

@@ -144,7 +144,7 @@ async function claimLocker({ minType, vehicleId, bookingObjectId, lockerStatus =
       const locker = await Locker.findOneAndUpdate(
         { _id: candidate._id, status: 'free' },
         { $set: { status: lockerStatus, booking: bookingObjectId } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (locker) return { vehicle, locker, deferred: false };
     }
@@ -265,14 +265,14 @@ async function syncLocker(booking) {
   const updated = await Locker.findOneAndUpdate(
     { _id: lockerId, $or: [{ booking: booking._id }, { booking: null }, { status: 'free' }] },
     { $set: { status, booking: booking._id } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!updated && booking.vehicle) {
     const vehicleId = booking.vehicle._id || booking.vehicle;
     const alt = await Locker.findOneAndUpdate(
       { vehicle: vehicleId, status: 'free' },
       { $set: { status, booking: booking._id } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (alt) {
       booking.locker = alt._id;
