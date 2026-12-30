@@ -11,6 +11,8 @@ const growth = require('../services/growth.service');
 async function ensureDemoBootstrap() {
   if (!isDbConnected()) return false;
   await growth.ensureEcosystemSeeded();
+  // Never create the demo accounts (9000000001...) or demo vehicles in production
+  if (require('../config/env').isProd) return false;
   const [userCount, vehicleCount] = await Promise.all([User.countDocuments(), Vehicle.countDocuments()]);
   if (userCount > 0 || vehicleCount > 0) return false;
 

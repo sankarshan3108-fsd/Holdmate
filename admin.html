@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Fraunces:opsz,wght@9..144,700;9..144,800&family=Karla:wght@400;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/hm.css?v=20261231" />
-  <link rel="stylesheet" href="/css/console.css?v=20261231" />
+  <link rel="stylesheet" href="/css/hm.css?v=20270102" />
+  <link rel="stylesheet" href="/css/console.css?v=20270102" />
 </head>
 <body class="console">
 <a class="skip" href="#main">Skip to content</a>
@@ -35,6 +35,7 @@
     <button type="button" class="con-nav__item" data-view="people">People</button>
     <button type="button" class="con-nav__item" data-view="settings">Settings</button>
     <button type="button" class="con-nav__item" data-view="growth">Coupons and campuses</button>
+    <button type="button" class="con-nav__item" data-view="reports">Reports</button>
     <button type="button" class="con-nav__item" data-view="activity">Activity log</button>
   </nav>
 
@@ -159,6 +160,12 @@
       <div id="g-body" class="g-body"></div>
     </section>
 
+    <!-- Reports -->
+    <section id="v-reports" class="view" aria-labelledby="h-reports" hidden>
+      <div class="view__head"><h1 id="h-reports">Reports</h1><a class="btn btn--secondary btn--sm" id="rp-export" href="/api/admin/analytics/export?format=csv">Download CSV</a></div>
+      <div id="rp-body"><p class="muted">Loading</p></div>
+    </section>
+
     <!-- Activity -->
     <section id="v-activity" class="view" aria-labelledby="h-activity" hidden>
       <div class="view__head"><h1 id="h-activity">Activity log</h1><a class="btn btn--secondary btn--sm" id="lg-export" href="/api/admin/logs/export?format=csv">Download CSV</a></div>
@@ -199,6 +206,13 @@
   </form>
 </dialog>
 
+<!-- Customer history -->
+<dialog class="dialog dialog--wide" id="dlg-customer" aria-labelledby="cu-title">
+  <form method="dialog" class="dialog__close"><button class="btn btn--ghost btn--sm">Close</button></form>
+  <h2 id="cu-title">Customer</h2>
+  <div id="cu-body"></div>
+</dialog>
+
 <!-- Add staff -->
 <dialog class="dialog" id="dlg-staff" aria-labelledby="sf-title">
   <form method="dialog" class="dialog__close"><button class="btn btn--ghost btn--sm">Close</button></form>
@@ -214,15 +228,15 @@
 
 
 
-<script src="/js/api.js?v=20261231" defer></script>
-<script src="/js/telemetry.js?v=20261231" defer></script>
-<script src="/js/ui.js?v=20261231" defer></script>
-<script src="/js/ranges.js?v=20261231" defer></script>
-<script src="/js/qr.js?v=20261231" defer></script>
-<script src="/js/quote.js?v=20261231" defer></script>
-<script src="/js/track-map.js?v=20261231" defer></script>
+<script src="/js/api.js?v=20270102" defer></script>
+<script src="/js/telemetry.js?v=20270102" defer></script>
+<script src="/js/ui.js?v=20270102" defer></script>
+<script src="/js/ranges.js?v=20270102" defer></script>
+<script src="/js/qr.js?v=20270102" defer></script>
+<script src="/js/quote.js?v=20270102" defer></script>
+<script src="/js/track-map.js?v=20270102" defer></script>
 <script src="/socket.io/socket.io.js" defer></script>
-<script src="/js/live.js?v=20261231" defer></script>
-<script src="/js/admin.js?v=20261231" defer></script>
+<script src="/js/live.js?v=20270102" defer></script>
+<script src="/js/admin.js?v=20270102" defer></script>
 </body>
 </html>

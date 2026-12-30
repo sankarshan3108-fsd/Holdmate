@@ -85,7 +85,8 @@
       to: params.get('to') || (draft && draft.to && draft.to.name) || '',
       pickup: fromLocal(params.get('pickup')) || (draft && draft.pickupTime ? new Date(draft.pickupTime) : null),
       drop: fromLocal(params.get('drop')) || (draft && draft.dropTime ? new Date(draft.dropTime) : null),
-      range: params.get('range') || (draft && draft.range) || ''
+      range: params.get('range') || (draft && draft.range) || '',
+      service: params.get('service') || (draft && draft.serviceType) || ''
     };
     const campus = HM.quote.readCampus('?' + params.toString());
     if (!campus.college && draft && draft.collegeCode) campus.college = draft.collegeCode;
@@ -124,9 +125,12 @@
     if (campus.coupon) $('#b-coupon').value = campus.coupon;
     if (campus.note) { $('#b-campus').hidden = false; $('#b-campus').textContent = campus.note; }
 
+    if (init.service && $(`#b-service option[value="${init.service}"]`)) $('#b-service').value = init.service;
     quote = HM.quote.quoteForm({
       form: $('#book-form'), from: $('#b-from'), to: $('#b-to'), pickup: $('#b-pickup'), drop: $('#b-drop'),
       initial: init, campus, range: init.range || 'bike',
+      service: () => $('#b-service').value,
+      eventBags: () => $('#b-eventbags').value,
       onPrices(q) {
         HM.WEIGHT_RANGES.forEach((r) => {
           const x = q.state.quotes[r.id];
@@ -142,7 +146,11 @@
         $('#b-lines').innerHTML = priceLines(qq);
         if (ctx.problem) $('#b-msg').textContent = ctx.problem;
         else if (!qq) $('#b-msg').textContent = 'Working out your price.';
-        else if (q.state.to) $('#b-msg').textContent = `${ctx.range.name} for ${F.lowerFirst(ctx.range.label)}, ${qq.distanceKm} km, held for ${ctx.hold}.`;
+        else if ($('#b-service').value === 'events') {
+          const n = Number($('#b-eventbags').value) || 1;
+          $('#b-msg').textContent = `Event pricing for ${F.plural(n, 'bag')}, ${q.state.to ? `to ${q.state.to}` : `back to ${q.state.from}`}, held for ${ctx.hold}.`;
+        } else if (q.state.to) $('#b-msg').textContent = `${ctx.range.name} for ${F.lowerFirst(ctx.range.label)}, ${qq.distanceKm} km, held for ${ctx.hold}.`;
+        else if (backToPickup() && q.state.from) $('#b-msg').textContent = `${ctx.range.name} for ${F.lowerFirst(ctx.range.label)}, back to ${q.state.from}, held for ${ctx.hold}.`;
         else $('#b-msg').textContent = 'Choose where your bags should go.';
         if (coupon && qq && coupon.subtotal !== qq.price.total) applyCoupon(true);
       },
@@ -150,22 +158,64 @@
     });
     $('#b-weights').addEventListener('change', (e) => { if (e.target.name === 'b-weight') quote.selectRange(e.target.value); });
     $('#b-coupon-apply').addEventListener('click', () => applyCoupon(false));
-    $('#b-group').addEventListener('change', () => { if (coupon) applyCoupon(true); });
+    $('#b-group').addEventListener('change', () => { syncGroup(); if (coupon) applyCoupon(true); });
+    $('#b-group').addEventListener('input', syncGroup);
+    $('#b-service').addEventListener('change', () => { syncService(); quote.request(); });
+    $('#b-eventbags').addEventListener('change', () => quote.request());
+    $('#b-points').addEventListener('change', () => applyCoupon(true));
+    $('#gd-view').addEventListener('click', () => { showTab('bookings'); renderBookings(); });
+    $('#gd-again').addEventListener('click', () => { $('#group-done').hidden = true; $('#book-form').hidden = false; });
+    syncService();
+    syncGroup();
+    loadPoints();
   }
+
+  async function loadPoints() {
+    try {
+      const i = await HM.api('/bookings/me/insights', { silent: true });
+      const pts = Number(i.loyaltyPoints) || 0;
+      $('#b-points-n').textContent = pts;
+      $('#b-points-row').hidden = pts <= 0;
+    } catch (e) { /* points are optional */ }
+  }
+
+  const SERVICE_HINTS = {
+    standard: 'We pick up, keep your bags sealed in a locker on the vehicle and deliver them.',
+    scheduled: 'Book at least a few hours ahead and pay 15% less.',
+    express: 'Priority pickup and delivery for 50% more.',
+    store: 'We hold your bags, then bring them back to where we picked them up, or anywhere else you choose.',
+    events: 'For weddings, concerts and groups. Priced per bag; we bring the bags back to the venue unless you choose another place.'
+  };
+  const backToPickup = () => ['store', 'events'].includes($('#b-service').value);
+  function syncService() {
+    const v = $('#b-service').value;
+    $('#b-service-hint').textContent = SERVICE_HINTS[v] || '';
+    $('#b-eventbags-fld').hidden = v !== 'events';
+    const first = $('#b-to').querySelector('option[value=""]');
+    if (first) first.textContent = backToPickup() ? 'Same as pickup' : 'Choose a place';
+  }
+  function syncGroup() {
+    const n = Number($('#b-group').value) || 1;
+    $('#b-separate-row').hidden = n < 2;
+    if (n < 2) $('#b-separate').checked = false;
+  }
+
 
   async function applyCoupon(quiet) {
     const code = $('#b-coupon').value.trim().toUpperCase();
     const msg = $('#b-coupon-msg');
     const q = quote && quote.state.quotes[quote.state.range];
-    if (!code) { coupon = null; msg.textContent = ''; return; }
+    const points = $('#b-points').checked ? Number($('#b-points-n').textContent) || 0 : 0;
+    if (!code && !points) { coupon = null; msg.textContent = ''; if (q) { $('#b-lines').innerHTML = priceLines(q); $('#b-price').textContent = money(q.price.total); } return; }
     if (!q) { msg.textContent = 'Choose places and times first.'; return; }
     try {
       const d = await HM.api('/coupons/validate', {
         method: 'POST', silent: true,
-        body: { code, subtotal: q.price.total, collegeCode: quote.campus.college || null, groupSize: Number($('#b-group').value) || 1 }
+        body: { ...(code ? { code } : {}), subtotal: q.price.total, collegeCode: quote.campus.college || null, groupSize: Number($('#b-group').value) || 1, ...(points ? { redeemPoints: points } : {}) }
       });
       coupon = { ...d.discount, subtotal: q.price.total };
-      msg.textContent = coupon.discountTotal > 0 ? `${code} saves you ${money(coupon.discountTotal)}.` : `${code} is valid but doesn't change this price.`;
+      const label = code || 'Your points';
+      msg.textContent = coupon.discountTotal > 0 ? `${label} saves you ${money(coupon.discountTotal)}.` : `${label} doesn't change this price.`;
     } catch (err) {
       coupon = null;
       if (!quiet) msg.textContent = err.message;
@@ -182,9 +232,9 @@
     if (rname && !/^[6-9]\d{9}$/.test(rphone)) { err.textContent = "Add the receiver's 10-digit mobile number, or leave both fields empty."; $('#b-rphone').focus(); return; }
     const email = $('#b-email').value.trim();
     const body = {
-      serviceType: 'standard',
+      serviceType: draft.serviceType || 'standard',
       pickup: { name: draft.from.name, lat: draft.from.lat, lng: draft.from.lng },
-      drop: { name: draft.to.name, lat: draft.to.lat, lng: draft.to.lng },
+      ...(draft.to ? { drop: { name: draft.to.name, lat: draft.to.lat, lng: draft.to.lng } } : {}),
       pickupTime: draft.pickupTime,
       dropTime: draft.dropTime,
       bags: draft.bags,
@@ -198,7 +248,9 @@
     const code = $('#b-coupon').value.trim().toUpperCase(); if (code) body.couponCode = code;
     if (draft.collegeCode) body.collegeCode = draft.collegeCode;
     const group = Number($('#b-group').value) || 1; if (group > 1) body.groupSize = Math.min(50, group);
+    if ($('#b-points').checked) body.redeemPoints = Number($('#b-points-n').textContent) || 0;
     if (/^\S+@\S+\.\S+$/.test(email)) body.contactEmail = email;
+    if ($('#b-separate').checked && group >= 2) { createGroup(body, Math.min(20, group)); return; }
 
     const btn = $('#b-submit');
     btn.disabled = true; btn.textContent = 'Booking';
@@ -207,6 +259,38 @@
       try { sessionStorage.removeItem('hm_booking_draft'); } catch (e) { /* ignore */ }
       if (d.handoverOtp) HM.saveSessionOtp(d.booking.bookingId, d.handoverOtp);
       showBooked(d);
+      loadBookings();
+    } catch (ex) {
+      err.textContent = ex.message;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Confirm booking';
+    }
+  }
+
+  // One locker and one handover code per person (POST /bookings/group)
+  async function createGroup(single, count) {
+    const err = $('#b-err');
+    const perBags = Math.max(1, Math.round(single.bags / count));
+    const perKg = Math.max(1, Math.round(single.weightKg / count));
+    const body = {
+      serviceType: single.serviceType, pickup: single.pickup, pickupTime: single.pickupTime, dropTime: single.dropTime,
+      dropWindow: single.dropWindow,
+      members: Array.from({ length: count }, (_, i) => ({ label: `Person ${i + 1}`, bags: perBags, weightKg: perKg }))
+    };
+    if (single.drop) body.drop = single.drop;
+    ['dropInstructions', 'collegeCode', 'couponCode'].forEach((k) => { if (single[k]) body[k] = single[k]; });
+    const btn = $('#b-submit');
+    btn.disabled = true; btn.textContent = 'Booking';
+    try {
+      const d = await HM.api('/bookings/group', { method: 'POST', body, silent: true });
+      try { sessionStorage.removeItem('hm_booking_draft'); } catch (e) { /* ignore */ }
+      d.reservations.forEach((r) => { if (r.handoverOtp) HM.saveSessionOtp(r.booking.bookingId, r.handoverOtp); });
+      $('#book-form').hidden = true;
+      $('#group-done').hidden = false;
+      $('#gd-title').textContent = `Group ${d.groupBookingId} is booked`;
+      $('#gd-list').innerHTML = d.reservations.map((r, i) =>
+        `<div><dt>Person ${i + 1}: ${esc(r.booking.bookingId)}</dt><dd>Code ${esc(r.handoverOtp || '----')}${r.booking.locker ? `, locker ${esc(r.booking.locker)}${r.booking.vehicle && r.booking.vehicle.code ? ` on ${esc(r.booking.vehicle.code)}` : ''}` : ''}</dd></div>`).join('');
+      $('#group-done').scrollIntoView({ behavior: 'smooth', block: 'start' });
       loadBookings();
     } catch (ex) {
       err.textContent = ex.message;

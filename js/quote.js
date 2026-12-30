@@ -42,6 +42,7 @@
   /**
    * Wires a quote form.
    * cfg: { form, from, to, pickup, drop, fromPlaceholder?, toPlaceholder?, range?, campus?,
+   *        service?(): 'standard' | 'scheduled' | 'express' | 'store' | 'events', eventBags?(): number,
    *        initial?: { from, to, pickup: Date, drop: Date, range },
    *        onPrices(q), onSummary(ctx, q), onRange(id, q), onReady(q), onSubmit?(draft, q) }
    * ctx: { problem, quote, range, hasRoute, zone, hold }
@@ -53,7 +54,11 @@
     const state = { from: '', to: '', pickup: null, drop: null, range: cfg.range || 'bike', places: [], hub: null, radiusKm: 15, quotes: {} };
     const placeByName = (n) => state.places.find((p) => p.name === n) || null;
     const holdHours = () => (state.pickup && state.drop ? Math.max(1, Math.ceil((state.drop - state.pickup) / HOUR)) : 4);
-    const api = { state, campus, placeByName, holdHours, selectRange, setPlace, setTimes, request, scheduleProblem, draft };
+    const service = () => (cfg.service ? cfg.service() : 'standard');
+    // Store-and-hold and events bring the bags back to the pickup place unless another one is chosen
+    const backToPickup = () => ['store', 'events'].includes(service());
+    const eventBags = () => Math.max(1, Math.min(100, Math.round(Number(cfg.eventBags ? cfg.eventBags() : 1) || 1)));
+    const api = { state, campus, placeByName, holdHours, service, selectRange, setPlace, setTimes, request, scheduleProblem, draft };
 
     function setTimes(p, d) {
       state.pickup = p; state.drop = d;
@@ -129,12 +134,14 @@
       const mine = ++seq;
       const problem = scheduleProblem();
       if (problem) { state.quotes = {}; if (cfg.onPrices) cfg.onPrices(api); summary(problem); return; }
-      const from = placeByName(state.from); const to = placeByName(state.to);
-      const base = { serviceType: 'standard', hours: holdHours(), pickupTime: state.pickup.toISOString(), dropTime: state.drop.toISOString() };
+      const from = placeByName(state.from);
+      const to = placeByName(state.to) || (backToPickup() ? from : null);
+      const base = { serviceType: service(), hours: holdHours(), pickupTime: state.pickup.toISOString(), dropTime: state.drop.toISOString() };
       if (from && to) { base.pickup = { lat: from.lat, lng: from.lng }; base.drop = { lat: to.lat, lng: to.lng }; } else base.distanceKm = FALLBACK_KM;
       const RANGES = ranges();
+      const isEvent = service() === 'events';
       const res = await Promise.all(RANGES.map((r) =>
-        HM.api('/quote', { method: 'POST', body: { ...base, bags: r.bags, weightKg: r.weightKg }, silent: true }).then((d) => d.quote).catch(() => null)));
+        HM.api('/quote', { method: 'POST', body: { ...base, bags: isEvent ? eventBags() : r.bags, weightKg: r.weightKg }, silent: true }).then((d) => d.quote).catch(() => null)));
       if (mine !== seq) return; // a newer request is on its way
       state.quotes = {};
       RANGES.forEach((r, i) => { state.quotes[r.id] = res[i]; });
@@ -147,7 +154,7 @@
       const q = state.quotes[state.range] || null;
       const zone = q && state.to && q.zone && q.zone.allInside === false
         ? `One of these places is outside our ${q.zone.radiusKm} km area. Call +91 93619 85853 and we'll see what we can do.` : '';
-      cfg.onSummary({ problem: problem || '', quote: q, range: HM.rangeById(state.range), hasRoute: Boolean(state.from && state.to), zone, hold: durationLabel(q && q.hours ? q.hours : holdHours()) }, api);
+      cfg.onSummary({ problem: problem || '', quote: q, range: HM.rangeById(state.range), hasRoute: Boolean(state.from && (state.to || backToPickup())), zone, hold: durationLabel(q && q.hours ? q.hours : holdHours()) }, api);
     }
 
     function selectRange(id) {
@@ -160,16 +167,17 @@
     function draft() {
       const r = HM.rangeById(state.range);
       return {
-        from: placeByName(state.from), to: placeByName(state.to),
+        serviceType: service(),
+        from: placeByName(state.from), to: placeByName(state.to) || null, // null: back to the pickup place
         pickupTime: state.pickup.toISOString(), dropTime: state.drop.toISOString(), hours: holdHours(),
-        range: r.id, bags: r.bags, weightKg: r.weightKg,
+        range: r.id, bags: service() === 'events' ? eventBags() : r.bags, weightKg: r.weightKg,
         collegeCode: campus.college || null, couponCode: campus.coupon || null
       };
     }
 
     cfg.form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!state.from || !state.to) { summary('Choose where your bags should go first.'); (state.from ? cfg.to : cfg.from).focus(); return; }
+      if (!state.from || (!state.to && !backToPickup())) { summary('Choose where your bags should go first.'); (state.from ? cfg.to : cfg.from).focus(); return; }
       const problem = scheduleProblem();
       if (problem) { summary(problem); (problem.startsWith('That pickup') ? cfg.pickup : cfg.drop).focus(); return; }
       const d = draft();

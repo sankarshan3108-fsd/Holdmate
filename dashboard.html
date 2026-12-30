@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Fraunces:opsz,wght@9..144,700;9..144,800&family=Karla:wght@400;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/hm.css?v=20261231" />
-  <link rel="stylesheet" href="/css/dashboard.css?v=20261231" />
+  <link rel="stylesheet" href="/css/hm.css?v=20270102" />
+  <link rel="stylesheet" href="/css/dashboard.css?v=20270102" />
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -55,6 +55,16 @@
         <h2 class="panel__title">Book a pickup</h2>
         <p class="notice notice--ok book__prefill" id="book-prefill" hidden>We've filled this in from the homepage. Check it and confirm.</p>
         <div class="book__fields">
+          <div class="fld book__service"><label for="b-service">Service</label>
+            <select id="b-service">
+              <option value="standard">Pickup and delivery</option>
+              <option value="scheduled">Scheduled run (15% less, book ahead)</option>
+              <option value="express">Express (50% more, fastest)</option>
+              <option value="store">Store and hold (we keep your bags, then bring them back)</option>
+              <option value="events">Events and groups (priced per bag)</option>
+            </select>
+            <span class="fld__hint" id="b-service-hint"></span></div>
+          <div class="fld" id="b-eventbags-fld" hidden><label for="b-eventbags">Number of bags</label><input id="b-eventbags" type="number" min="1" max="100" value="10" /></div>
           <div class="fld"><label for="b-from">From</label><select id="b-from"><option value="">Loading places</option></select></div>
           <div class="fld"><label for="b-to">To</label><select id="b-to"><option value="">Loading places</option></select></div>
           <div class="fld"><label for="b-pickup">Pickup</label><input id="b-pickup" type="datetime-local" /></div>
@@ -74,6 +84,8 @@
             <div class="fld"><label for="b-rname">Someone else receiving?</label><input id="b-rname" maxlength="80" placeholder="Their name" /></div>
             <div class="fld"><label for="b-rphone">Their mobile number</label><input id="b-rphone" type="tel" inputmode="numeric" placeholder="98765 43210" /></div>
             <div class="fld"><label for="b-group">People travelling together</label><input id="b-group" type="number" min="1" max="50" value="1" /><span class="fld__hint">Groups of 3 or more may get a group discount.</span></div>
+            <label class="check book__separate" id="b-separate-row" hidden><input type="checkbox" id="b-separate" /> Give each person their own locker and handover code (up to 20 people)</label>
+            <label class="check book__points" id="b-points-row" hidden><input type="checkbox" id="b-points" /> Use my <b id="b-points-n">0</b> loyalty points (1 point = ₹1)</label>
             <div class="fld"><label for="b-email">Email for the receipt</label><input id="b-email" type="email" maxlength="160" autocomplete="email" /></div>
             <div class="fld book__coupon"><label for="b-coupon">Coupon or campus code</label>
               <div class="row"><input id="b-coupon" class="input" maxlength="32" placeholder="FIRSTBOOK" /><button type="button" class="btn btn--secondary btn--sm" id="b-coupon-apply">Apply</button></div>
@@ -99,6 +111,12 @@
         </div>
       </form>
 
+      <div class="panel book-done" id="group-done" hidden>
+        <h2 class="panel__title" id="gd-title">Group booked</h2>
+        <p class="muted">Each person has their own locker and handover code. Share each code only with that person.</p>
+        <dl class="facts" id="gd-list"></dl>
+        <div class="row"><button type="button" class="btn" id="gd-view">See my bookings</button><button type="button" class="btn btn--secondary" id="gd-again">Book another</button></div>
+      </div>
       <div class="panel book-done" id="book-done" hidden>
         <p class="hand">Booked</p>
         <h2 id="bd-title">Your pickup is booked</h2>
@@ -251,15 +269,15 @@
   </div>
 </footer>
 
-<script src="/js/api.js?v=20261231" defer></script>
-<script src="/js/telemetry.js?v=20261231" defer></script>
-<script src="/js/ui.js?v=20261231" defer></script>
-<script src="/js/ranges.js?v=20261231" defer></script>
-<script src="/js/qr.js?v=20261231" defer></script>
-<script src="/js/quote.js?v=20261231" defer></script>
-<script src="/js/track-map.js?v=20261231" defer></script>
+<script src="/js/api.js?v=20270102" defer></script>
+<script src="/js/telemetry.js?v=20270102" defer></script>
+<script src="/js/ui.js?v=20270102" defer></script>
+<script src="/js/ranges.js?v=20270102" defer></script>
+<script src="/js/qr.js?v=20270102" defer></script>
+<script src="/js/quote.js?v=20270102" defer></script>
+<script src="/js/track-map.js?v=20270102" defer></script>
 <script src="/socket.io/socket.io.js" defer></script>
-<script src="/js/live.js?v=20261231" defer></script>
-<script src="/js/dashboard.js?v=20261231" defer></script>
+<script src="/js/live.js?v=20270102" defer></script>
+<script src="/js/dashboard.js?v=20270102" defer></script>
 </body>
 </html>

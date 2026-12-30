@@ -14,6 +14,8 @@
 .book__weights .choices__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .book__more { margin-top: 18px; border: 2px dashed var(--line); border-radius: var(--r); padding: 0 16px; }
 .book__more summary { cursor: pointer; padding: 14px 0; font-weight: 700; color: var(--ink); }
+.book__service { grid-column: 1 / -1; }
+.book__separate, .book__points { grid-column: 1 / -1; }
 .book__extra { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-bottom: 16px; }
 .book__coupon, .book__notes { grid-column: 1 / -1; }
 .book__coupon .row { flex-wrap: nowrap; }

@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
 const isDbConnected = () => mongoose.connection.readyState === 1;
+// In production the in-memory demo data is never used, even if the database drops out
+const memoryAllowed = () => !require('../config/env').isProd;
 
 function publicUserView(u) {
   return {
@@ -355,6 +357,7 @@ async function findUserById(id, UserModel) {
       return (await UserModel.findById(id)) || null;
     } catch (e) {}
   }
+  if (!memoryAllowed()) return null;
   return memUsers.find(u => String(u._id) === String(id)) || null;
 }
 
@@ -364,6 +367,7 @@ async function findUserByEmail(email, UserModel) {
       return (await UserModel.findOne({ email })) || null;
     } catch (e) {}
   }
+  if (!memoryAllowed()) return null;
   return memUsers.find(u => u.email === email) || null;
 }
 
@@ -373,6 +377,7 @@ async function findUserByPhone(phone, UserModel) {
       return (await UserModel.findOne({ phone })) || null;
     } catch (e) {}
   }
+  if (!memoryAllowed()) return null;
   return memUsers.find(u => u.phone === phone) || null;
 }
 
@@ -400,6 +405,12 @@ async function createUser(data, UserModel) {
         throw e;
       }
     }
+  }
+  if (!memoryAllowed()) {
+    const err = new Error('The database is not available. Please try again in a minute.');
+    err.status = 503;
+    err.code = 'DB_UNAVAILABLE';
+    throw err;
   }
   const hashedPassword = data.password ? await bcrypt.hash(data.password, 10) : undefined;
   const user = {
@@ -429,6 +440,7 @@ async function createUser(data, UserModel) {
 
 module.exports = {
   isDbConnected,
+  memoryAllowed,
   publicUserView,
   memUsers,
   memBookings,

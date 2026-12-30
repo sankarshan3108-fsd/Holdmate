@@ -44,14 +44,14 @@
   $('#signout').addEventListener('click', async () => { await HM.auth.logout(); location.href = '/'; });
 
   /* ---------- Navigation ---------- */
-  const VIEWS = ['overview', 'bookings', 'fleet', 'people', 'settings', 'growth', 'activity'];
+  const VIEWS = ['overview', 'bookings', 'fleet', 'people', 'settings', 'growth', 'reports', 'activity'];
   const loaded = {};
   function show(view) {
     if (!VIEWS.includes(view)) view = 'overview';
     VIEWS.forEach((v) => { $(`#v-${v}`).hidden = v !== view; });
     $$('.con-nav__item').forEach((b) => (b.dataset.view === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
     if (location.hash !== `#${view}`) history.replaceState(null, '', `#${view}`);
-    const load = { overview: loadOverview, bookings: loadBookings, fleet: loadFleet, people: loadPeople, settings: loadSettings, growth: loadGrowth, activity: loadLogs }[view];
+    const load = { overview: loadOverview, bookings: loadBookings, fleet: loadFleet, people: loadPeople, settings: loadSettings, growth: loadGrowth, reports: loadReports, activity: loadLogs }[view];
     if (!loaded[view] || view === 'overview') { loaded[view] = true; load(); }
     if (view === 'overview' && fleetMap) fleetMap.then((m) => m && m.resize());
   }
@@ -209,7 +209,7 @@
             ${pay.status === 'paid' ? '<label class="check" style="margin-top:8px"><input type="checkbox" id="bt-refund" /> Refund the payment if cancelling</label>' : ''}
             <button type="submit" class="btn btn--sm">Update status</button></form>
           ${live ? `<form class="bd-action" data-act="unlock"><h3>Handover OTP</h3><p class="small">Reset the wrong-OTP counter if the customer was locked out.</p><label class="check"><input type="checkbox" id="bu-regen" /> Also make a new OTP and send it to the customer</label><button type="submit" class="btn btn--sm btn--secondary">Unlock handover</button><p class="otp-card__code mono" id="bu-otp" hidden></p></form>` : ''}
-          <form class="bd-action" data-act="message"><h3>Message the customer</h3><div class="fld"><label for="bm-text">Message</label><textarea id="bm-text" maxlength="500" placeholder="Your captain is 10 minutes away."></textarea></div><button type="submit" class="btn btn--sm btn--secondary">Send</button></form>
+          <form class="bd-action" data-act="message"><h3>Message the customer</h3>${cust.phone ? `<p class="small"><button type="button" class="link-btn" data-whatsapp="${esc(b.bookingId)}">Send the booking details on WhatsApp</button></p>` : ''}<div class="fld"><label for="bm-text">Message</label><textarea id="bm-text" maxlength="500" placeholder="Your captain is 10 minutes away."></textarea></div><button type="submit" class="btn btn--sm btn--secondary">Send</button></form>
         </div>
       </div>`;
     if (live) {
@@ -276,6 +276,15 @@
       await openBooking(open.bookingId);
       if (loaded.bookings) loadBookings();
     } catch (err) { /* toast shown */ } finally { if (btn) btn.disabled = false; }
+  });
+
+  $('#bd-body').addEventListener('click', async (e) => {
+    const w = e.target.closest('[data-whatsapp]');
+    if (!w) return;
+    try {
+      const d = await call(`/bookings/${encodeURIComponent(w.dataset.whatsapp)}/whatsapp`);
+      if (d.whatsappUrl) window.open(d.whatsappUrl, '_blank', 'noopener');
+    } catch (err) { /* toast */ }
   });
 
   /* ==================== Fleet ==================== */
@@ -393,7 +402,7 @@
           $('#pp-head').innerHTML = '<tr><th>Customer</th><th>Mobile</th><th>Email</th><th class="num">Bookings</th><th class="num">Spent</th><th>Last sign-in</th><th><span class="visually-hidden">Actions</span></th></tr>';
           rows.innerHTML = list.length ? list.map((u) => `<tr><td data-label="Customer">${esc(u.name)}</td><td data-label="Mobile">${esc(u.phone || '')}</td><td data-label="Email">${esc(u.email || '')}</td>
             <td data-label="Bookings" class="num">${Number(u.totalBookings) || 0}</td><td data-label="Spent" class="num">${money(u.totalSpent)}</td><td data-label="Last sign-in">${u.lastLoginAt ? esc(when(u.lastLoginAt)) : ''}</td>
-            <td><span class="row-actions"><button type="button" class="btn btn--sm btn--secondary" data-role="${esc(u.id)}" data-to="captain" data-name="${esc(u.name)}">Make captain</button><button type="button" class="btn btn--sm btn--ghost" data-role="${esc(u.id)}" data-to="admin" data-name="${esc(u.name)}">Make admin</button></span></td></tr>`).join('') : '<tr><td colspan="7" class="muted">No customers found.</td></tr>';
+            <td><span class="row-actions"><button type="button" class="btn btn--sm btn--secondary" data-history="${esc(u.id)}">History</button><button type="button" class="btn btn--sm btn--ghost" data-role="${esc(u.id)}" data-to="captain" data-name="${esc(u.name)}">Make captain</button><button type="button" class="btn btn--sm btn--ghost" data-role="${esc(u.id)}" data-to="admin" data-name="${esc(u.name)}">Make admin</button></span></td></tr>`).join('') : '<tr><td colspan="7" class="muted">No customers found.</td></tr>';
         }
       }
     } catch (err) { rows.innerHTML = '<tr><td class="muted">Could not load people.</td></tr>'; }
@@ -401,6 +410,8 @@
   $$('[data-ptab]').forEach((t) => t.addEventListener('click', () => { ptab = t.dataset.ptab; loadPeople(); }));
   $('#pp-search-form').addEventListener('submit', (e) => { e.preventDefault(); loadPeople(); });
   $('#pp-rows').addEventListener('click', async (e) => {
+    const h = e.target.closest('[data-history]');
+    if (h) { openCustomer(h.dataset.history); return; }
     const b = e.target.closest('[data-role]');
     if (!b) return;
     const to = b.dataset.to;
@@ -523,6 +534,15 @@
             <div class="fld"><label for="cp-uses">Uses allowed</label><input id="cp-uses" type="number" min="1" placeholder="No limit" /></div>
             <div class="fld"><label for="cp-exp">Expires</label><input id="cp-exp" type="date" /></div>
           </div><label class="check"><input type="checkbox" id="cp-first" /> First booking only</label><p class="fld__error" id="cp-err"></p><button type="submit" class="btn btn--sm">Create coupon</button></form>
+          <form class="panel panel--soft g-form" id="cb-form" novalidate><h2 class="panel__title">A batch of one-use codes</h2><p class="muted small">For student ambassadors or events: each code works once.</p><div class="fields">
+            <div class="fld"><label for="cb-prefix">Code starts with</label><input id="cb-prefix" maxlength="10" placeholder="PSG" /></div>
+            <div class="fld"><label for="cb-count">How many</label><input id="cb-count" type="number" min="1" max="100" value="20" /></div>
+            <div class="fld"><label for="cb-type">Discount</label><select id="cb-type"><option value="percent">Percent off</option><option value="flat">Rupees off</option></select></div>
+            <div class="fld"><label for="cb-value">Amount</label><input id="cb-value" type="number" min="1" max="5000" /></div>
+            <div class="fld"><label for="cb-max">Maximum discount (₹)</label><input id="cb-max" type="number" min="1" /></div>
+            <div class="fld"><label for="cb-college">Campus code</label><input id="cb-college" maxlength="24" placeholder="Optional" /></div>
+            <div class="fld"><label for="cb-amb">Ambassador code</label><input id="cb-amb" maxlength="32" placeholder="Optional" /></div>
+          </div><p class="fld__error" id="cb-err"></p><button type="submit" class="btn btn--sm">Make the codes</button><div id="cb-out"></div></form>
           <div class="table-wrap"><table class="table table--stack"><thead><tr><th>Code</th><th>Discount</th><th>Campus</th><th class="num">Used</th><th>Expires</th><th>Status</th><th></th></tr></thead><tbody>
           ${list.map((c) => `<tr><td data-label="Code" class="mono">${esc(c.code)}<br><span class="muted small">${esc(c.title || '')}</span></td>
             <td data-label="Discount">${c.discountType === 'percent' ? `${c.discountValue}%` : money(c.discountValue)}${c.maxDiscount ? `, max ${money(c.maxDiscount)}` : ''}</td>
@@ -590,6 +610,18 @@
         if (!/^[A-Z0-9_-]{3,32}$/.test(body.code) || !body.discountValue) { $('#cp-err').textContent = 'Add a code (3 to 32 letters or numbers) and an amount.'; return; }
         await HM.api('/admin/coupons', { method: 'POST', body, silent: true });
         HM.toast(`Coupon ${body.code} created.`);
+      } else if (f.id === 'cb-form') {
+        const body = { prefix: $('#cb-prefix').value.trim().toUpperCase(), count: num('#cb-count'), discountType: $('#cb-type').value, discountValue: num('#cb-value') };
+        if (num('#cb-max')) body.maxDiscount = num('#cb-max');
+        const cc = $('#cb-college').value.trim().toUpperCase(); if (cc) body.collegeCode = cc;
+        const am = $('#cb-amb').value.trim().toUpperCase(); if (am) body.ambassadorCode = am;
+        if (!/^[A-Z0-9]{2,10}$/.test(body.prefix) || !body.count || !body.discountValue) { $('#cb-err').textContent = 'Add a 2 to 10 letter start, how many, and an amount.'; return; }
+        const d = await HM.api('/admin/coupons/bulk', { method: 'POST', body, silent: true });
+        const codes = (d.coupons || []).map((c) => c.code || c);
+        HM.toast(`${codes.length} codes made.`);
+        const out = $('#cb-out');
+        out.innerHTML = `<label class="fld" style="margin-top:12px"><span>Copy these codes (batch ${esc(d.batchTag || '')})</span><textarea readonly rows="5" class="mono">${esc(codes.join('\n'))}</textarea></label>`;
+        return;
       } else if (f.id === 'cl-form') {
         const body = { code: $('#cl-code').value.trim().toUpperCase(), name: $('#cl-name').value.trim(), shortName: $('#cl-short').value.trim(), lat: num('#cl-lat'), lng: num('#cl-lng') };
         const a = $('#cl-addr').value.trim(); if (a) body.address = a;
@@ -630,6 +662,66 @@
     if (!s) return;
     try { await call(`/admin/partners/${encodeURIComponent(s.dataset.partner)}`, { method: 'PATCH', body: { status: s.value } }); HM.toast('Updated.'); } catch (err) { /* toast */ }
   });
+
+
+  /* ==================== Reports ==================== */
+  async function loadReports() {
+    const box = $('#rp-body');
+    box.innerHTML = '<p class="muted">Loading</p>';
+    try {
+      const { analytics: a } = await call('/admin/analytics');
+      const stat = (label, value, note) => `<div class="stat-card"><b>${esc(value)}</b><span>${esc(label)}${note ? `<br>${esc(note)}` : ''}</span></div>`;
+      const pct = (n) => `${Number(n) || 0}%`;
+      const f = a.financials || {}; const c = a.customers || {}; const s = a.sla || {}; const r = a.ratings || {};
+      const bars = (list, key, label) => {
+        const max = Math.max(1, ...list.map((x) => x.count));
+        return `<ul class="bars">${list.map((x) => `<li><span class="bars__label">${esc(label(x))}</span><span class="bars__track"><span class="bars__fill" style="width:${Math.round((x.count / max) * 100)}%"></span></span><span class="bars__n">${x.count}</span></li>`).join('')}</ul>`;
+      };
+      box.innerHTML = `
+        <h2 class="rp-h">Bookings</h2>
+        <div class="stat-grid">${stat('Last 24 hours', a.windows.daily)}${stat('Last 7 days', a.windows.weekly)}${stat('Last 30 days', a.windows.monthly)}${stat('All time', a.windows.total)}</div>
+        <h2 class="rp-h">Money</h2>
+        <div class="stat-grid">${stat('Booked value', money(f.grossRevenue))}${stat('Paid', money(f.paidRevenue))}${stat('Average order', money(f.avgOrderValue))}${stat('Gateway fees', money(f.gatewayFeesInr), 'Estimated')}${stat('Net settlement', money(f.netSettlementInr), 'After fees')}${stat('Cancelled', pct(f.cancellationPct), `${f.cancelledCount || 0} bookings`)}</div>
+        <h2 class="rp-h">Customers and service</h2>
+        <div class="stat-grid">${stat('Active customers', c.distinctActive)}${stat('Came back', c.returningCustomers, `${pct(c.repeatBookingPct)} of customers booked again`)}${s.evaluatedCompleted ? stat('On time', pct(s.onTimePct), `${s.onTimeDelivered || 0} of ${s.evaluatedCompleted} deliveries`) : stat('On time', 'No deliveries yet')}${stat('Running late now', s.activeOverdue || 0)}${stat('Average rating', r.average ? `${r.average} of 5` : 'None yet', `${r.approvedCount || 0} published, ${r.pendingModerationCount || 0} waiting`)}</div>
+        <div class="rp-grid">
+          <div class="panel panel--soft"><h2 class="panel__title">Bookings per day, last 14 days</h2>${(a.dailySeries || []).length ? bars(a.dailySeries, 'count', (x) => x.date.slice(5)) : '<p class="muted">No bookings yet.</p>'}</div>
+          <div class="panel panel--soft"><h2 class="panel__title">Busiest pickup places</h2>${(a.topPickups || []).length ? bars(a.topPickups.map((p) => ({ name: p.name || p.place || p._id, count: p.count })), 'count', (x) => x.name) : '<p class="muted">No bookings yet.</p>'}</div>
+          <div class="panel panel--soft"><h2 class="panel__title">Pickups by hour</h2>${bars((a.demandByHour || []).filter((x) => x.count > 0), 'count', (x) => `${String(x.hour).padStart(2, '0')}:00`) || '<p class="muted">No bookings yet.</p>'}</div>
+          <div class="panel panel--soft"><h2 class="panel__title">Pickups by day</h2>${bars(a.demandByDay || [], 'count', (x) => x.day)}</div>
+        </div>
+        <div class="table-wrap" style="margin-top:16px"><table class="table table--stack"><thead><tr><th>Campus</th><th class="num">Bookings</th><th class="num">Value</th></tr></thead><tbody>
+          ${(a.colleges || []).map((x) => `<tr><td data-label="Campus">${esc(x.name)} <span class="muted mono small">${esc(x.code)}</span></td><td data-label="Bookings" class="num">${x.bookings}</td><td data-label="Value" class="num">${money(x.revenue)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No campuses yet.</td></tr>'}
+        </tbody></table></div>
+        <div class="table-wrap" style="margin-top:16px"><table class="table table--stack"><thead><tr><th>Coupon</th><th>Campus</th><th class="num">Used</th><th>Status</th></tr></thead><tbody>
+          ${(a.coupons || []).map((x) => `<tr><td data-label="Coupon" class="mono">${esc(x.code)}</td><td data-label="Campus">${esc(x.collegeCode || '')}</td><td data-label="Used" class="num">${x.usedCount}</td><td data-label="Status"><span class="badge badge--${x.active ? 'ok' : 'neutral'}">${x.active ? 'Active' : 'Paused'}</span></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No coupons yet.</td></tr>'}
+        </tbody></table></div>`;
+    } catch (err) { box.innerHTML = '<p class="muted">Could not load reports.</p>'; }
+  }
+
+  /* ==================== Customer history ==================== */
+  async function openCustomer(id) {
+    const dlg = $('#dlg-customer');
+    $('#cu-title').textContent = 'Customer';
+    $('#cu-body').innerHTML = '<p class="muted">Loading</p>';
+    if (!dlg.open) dlg.showModal();
+    try {
+      const d = await call(`/admin/customers/${encodeURIComponent(id)}/logs?limit=150`);
+      const u = d.customer || {};
+      $('#cu-title').textContent = u.name || 'Customer';
+      const facts = [['Mobile', u.phone], ['Email', u.email], ['Role', u.role], ['Joined', u.createdAt ? when(u.createdAt) : ''], ['Last sign-in', u.lastLoginAt ? when(u.lastLoginAt) : ''], ['Sign-ins', u.loginCount]]
+        .filter(([, v]) => v !== '' && v != null && v !== '—');
+      $('#cu-body').innerHTML = `
+        <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+        <h3 style="margin-top:16px;font-size:1rem">Bookings (${(d.bookings || []).length})</h3>
+        <div class="table-wrap"><table class="table table--stack"><thead><tr><th>Booking</th><th>Pickup</th><th>Status</th><th class="num">Total</th></tr></thead><tbody>
+          ${(d.bookings || []).map((b) => `<tr><td data-label="Booking" class="mono"><button type="button" class="link-btn" data-open="${esc(b.bookingId)}">${esc(b.bookingId)}</button></td><td data-label="Pickup">${esc(when(b.pickupTime))}</td><td data-label="Status">${badge(b.status)}</td><td data-label="Total" class="num">${money(b.price && b.price.total)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No bookings yet.</td></tr>'}
+        </tbody></table></div>
+        <h3 style="margin-top:16px;font-size:1rem">Activity (${d.totalLogs || 0})</h3>
+        <ul class="history">${(d.logs || []).map((l) => `<li><time>${esc(when(l.occurredAt))}</time>${esc(l.message || l.action)}${l.bookingId ? ` <span class="mono small">${esc(l.bookingId)}</span>` : ''}</li>`).join('') || '<li class="muted">Nothing logged yet.</li>'}</ul>`;
+    } catch (err) { $('#cu-body').innerHTML = '<p class="muted">Could not load this customer.</p>'; }
+  }
+  $('#cu-body').addEventListener('click', (e) => { const o = e.target.closest('[data-open]'); if (o) { $('#dlg-customer').close(); openBooking(o.dataset.open); } });
 
   /* ==================== Activity log ==================== */
   let lgPage = 1;

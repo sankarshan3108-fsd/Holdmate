@@ -73,6 +73,8 @@ app.use(express.json({
 app.use(morgan(env.isProd ? 'combined' : 'dev', { skip: (req) => !req.originalUrl.startsWith('/api') }));
 
 /* ---------- API ---------- */
+// Production never serves the in-memory demo fallback: without the database, the API says so plainly
+app.use('/api', require('./middleware/requireDb'));
 app.use('/api', auditRequest, apiLimiter, routes);
 app.use('/api', notFound);
 
@@ -94,8 +96,9 @@ app.get(['/admin', '/admin.html'], (req, res) => res.sendFile(path.join(ROOT, 'a
 app.get(['/legal', '/legal.html'], (req, res) => res.sendFile(path.join(ROOT, 'legal.html')));
 app.get(['/contact', '/contact.html'], (req, res) => res.sendFile(path.join(ROOT, 'contact.html')));
 app.get(['/college', '/college.html'], (req, res) => res.sendFile(path.join(ROOT, 'college.html')));
-// Design system reference for the team (kept out of search results)
-app.get(['/styleguide', '/styleguide.html'], (req, res) => {
+// Design system reference for the team; it shows sample data, so it is not served in production
+app.get(['/styleguide', '/styleguide.html'], (req, res, next) => {
+  if (env.isProd) return next();
   res.set('X-Robots-Tag', 'noindex');
   res.sendFile(path.join(ROOT, 'styleguide.html'));
 });
