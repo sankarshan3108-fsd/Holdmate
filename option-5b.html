@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HoldMate: bag pickup and delivery in Coimbatore</title>
+  <meta name="description" content="HoldMate picks up your bags, seals, wraps and weighs them, and hands them back with an OTP, anywhere within 15 km of Coimbatore Junction." />
+  <meta name="theme-color" content="#017869" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 48'%3E%3Cpath d='M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z' fill='%23017869'/%3E%3Cpath d='M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z' fill='%231DB9A0'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="css/option-5b.css?v=20261230" />
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav site-header">
+  <div class="wrap nav__inner">
+    <a href="/option-5b.html" class="logo" aria-label="HoldMate home">
+      <svg viewBox="0 0 60 48" fill="none" aria-hidden="true"><path d="M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z" fill="#017869"/><path d="M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z" fill="#1DB9A0"/></svg>
+      <span>HoldMate</span>
+    </a>
+    <nav class="nav__links" aria-label="Main">
+      <a href="#how">How it works</a><a href="#uses">Uses</a><a href="#track">Track</a><a href="#faq">FAQ</a>
+    </nav>
+    <a href="/login.html" class="nav__account" data-account-link>Sign in</a>
+    <button type="button" class="nav__menu" data-nav-toggle aria-expanded="false" aria-controls="mobile-nav" aria-label="Open menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h16"/></svg></button>
+  </div>
+  <nav class="menu" id="mobile-nav" aria-label="Main" hidden>
+    <a href="#how">How it works</a><a href="#uses">Uses</a><a href="#track">Track a bag</a><a href="#faq">FAQ</a><a href="college.html">Campus pickups</a><a href="/login.html" data-account-link>Sign in</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap hero__grid">
+      <div class="hero__copy">
+        <h1 id="hero-title">Lock smart, <span>travel light.</span></h1>
+        <p class="hero__lede">We pick up your bags, seal, wrap and weigh them, and bring them back when you need them. Anywhere within <span data-radius>15</span> km of Coimbatore Junction, only with your OTP.</p>
+
+        <form class="card" id="quote" aria-label="Get a price" novalidate>
+          <div class="card__grid">
+            <div class="pill"><label for="q-from">From</label><select id="q-from"><option value="">Loading places</option></select></div>
+            <div class="pill"><label for="q-to">To</label><select id="q-to"><option value="">Loading places</option></select></div>
+            <div class="pill"><label for="q-pickup">Pickup</label><input id="q-pickup" type="datetime-local" /></div>
+            <div class="pill"><label for="q-drop">Drop-off</label><input id="q-drop" type="datetime-local" /></div>
+          </div>
+          <fieldset class="seg">
+            <legend>What are you carrying?</legend>
+            <div class="seg__grid" id="q-weights"></div>
+          </fieldset>
+          <div class="card__foot">
+            <div class="card__sum" aria-live="polite">
+              <b id="q-price">₹ ...</b>
+              <span id="q-msg"></span>
+              <span class="card__warn" id="q-zone" hidden></span>
+              <span class="card__campus" id="q-campus" hidden></span>
+            </div>
+            <button type="submit" class="btn">Book this pickup</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="hero__art">
+        <svg class="art" viewBox="0 0 640 540" role="img" aria-labelledby="art-title">
+          <title id="art-title">Flat illustration of Coimbatore Junction, Gandhipuram and the hills, with a HoldMate van and a captain taking a traveller's suitcase</title>
+          <defs><clipPath id="win"><circle cx="320" cy="250" r="236"/></clipPath></defs>
+          <circle cx="320" cy="250" r="236" fill="#DDF3EE"/>
+          <g clip-path="url(#win)">
+            <circle cx="452" cy="124" r="44" fill="#FFC857"/>
+            <path d="M40 320 C120 190 200 200 270 280 C330 200 400 170 470 250 C520 210 580 220 640 270 V420 H40 Z" fill="#9FD8CA"/>
+            <path d="M40 350 C140 270 220 280 300 330 C380 280 460 270 560 320 L640 330 V420 H40 Z" fill="#5DB7A3"/>
+            <rect x="60" y="356" width="540" height="80" fill="#F6E7CB"/>
+            <!-- Coimbatore Junction -->
+            <rect x="120" y="268" width="210" height="92" rx="6" fill="#FFE6C2"/>
+            <rect x="112" y="258" width="226" height="16" rx="8" fill="#FF8A65"/>
+            <rect x="192" y="206" width="66" height="154" rx="6" fill="#FFD49B"/>
+            <path d="M184 210 L225 174 L266 210 Z" fill="#017869"/>
+            <circle cx="225" cy="236" r="16" fill="#FFFFFF"/>
+            <path d="M225 226 V236 L232 240" stroke="#017869" stroke-width="3" stroke-linecap="round" fill="none"/>
+            <path d="M207 360 V316 a18 18 0 0 1 36 0 V360 Z" fill="#E36F4C"/>
+            <rect x="136" y="292" width="18" height="30" rx="9" fill="#E9A27E"/><rect x="164" y="292" width="18" height="30" rx="9" fill="#E9A27E"/>
+            <rect x="270" y="292" width="18" height="30" rx="9" fill="#E9A27E"/><rect x="298" y="292" width="18" height="30" rx="9" fill="#E9A27E"/>
+            <!-- Gandhipuram -->
+            <rect x="372" y="196" width="54" height="164" rx="6" fill="#1DB9A0"/>
+            <rect x="430" y="238" width="62" height="122" rx="6" fill="#0B2E29"/>
+            <rect x="496" y="218" width="48" height="142" rx="6" fill="#FF8A65"/>
+            <g fill="#FFFFFF" opacity=".55">
+              <rect x="384" y="214" width="12" height="12" rx="3"/><rect x="404" y="214" width="12" height="12" rx="3"/><rect x="384" y="236" width="12" height="12" rx="3"/><rect x="404" y="236" width="12" height="12" rx="3"/><rect x="384" y="258" width="12" height="12" rx="3"/><rect x="404" y="258" width="12" height="12" rx="3"/><rect x="384" y="280" width="12" height="12" rx="3"/><rect x="404" y="280" width="12" height="12" rx="3"/>
+              <rect x="444" y="254" width="34" height="8" rx="4"/><rect x="444" y="272" width="34" height="8" rx="4"/><rect x="444" y="290" width="34" height="8" rx="4"/>
+              <rect x="508" y="236" width="10" height="16" rx="3"/><rect x="524" y="236" width="10" height="16" rx="3"/><rect x="508" y="262" width="10" height="16" rx="3"/><rect x="524" y="262" width="10" height="16" rx="3"/>
+            </g>
+            <circle cx="96" cy="300" r="30" fill="#2E9A82"/><rect x="92" y="300" width="8" height="60" rx="4" fill="#0B5A4E"/>
+          </g>
+          <!-- road breaks out of the circle -->
+          <rect x="20" y="418" width="600" height="56" rx="28" fill="#0B2E29"/>
+          <g fill="#1DB9A0"><rect x="70" y="443" width="40" height="6" rx="3"/><rect x="160" y="443" width="40" height="6" rx="3"/><rect x="250" y="443" width="40" height="6" rx="3"/><rect x="340" y="443" width="40" height="6" rx="3"/><rect x="430" y="443" width="40" height="6" rx="3"/><rect x="520" y="443" width="40" height="6" rx="3"/></g>
+          <!-- traveller -->
+          <g class="person">
+            <circle cx="92" cy="350" r="15" fill="#B9775A"/>
+            <path d="M74 372 a18 18 0 0 1 36 0 V420 H74 Z" fill="#FFC857"/>
+            <rect x="78" y="418" width="10" height="34" rx="5" fill="#0B2E29"/><rect x="96" y="418" width="10" height="34" rx="5" fill="#0B2E29"/>
+            <rect x="112" y="398" width="30" height="40" rx="7" fill="#FF8A65"/><rect x="120" y="390" width="14" height="10" rx="4" fill="none" stroke="#FF8A65" stroke-width="4"/>
+          </g>
+          <!-- HoldMate van -->
+          <g class="van">
+            <path d="M270 432 V352 a14 14 0 0 1 14 -14 H446 a16 16 0 0 1 12 6 L500 396 H516 a14 14 0 0 1 14 14 V432 Z" fill="#FFFFFF"/>
+            <path d="M452 352 L486 394 H452 Z" fill="#BDEBE1"/>
+            <g fill="#1DB9A0"><rect x="288" y="352" width="40" height="26" rx="6"/><rect x="336" y="352" width="40" height="26" rx="6"/><rect x="384" y="352" width="40" height="26" rx="6"/><rect x="288" y="384" width="40" height="22" rx="6"/><rect x="336" y="384" width="40" height="22" rx="6"/><rect x="384" y="384" width="40" height="22" rx="6"/></g>
+            <rect x="270" y="410" width="260" height="10" fill="#017869"/>
+            <g transform="translate(436 360) scale(0.5)"><path d="M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z" fill="#017869"/><path d="M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z" fill="#1DB9A0"/></g>
+            <circle cx="318" cy="434" r="20" fill="#1B4A43"/><circle cx="318" cy="434" r="8" fill="#1DB9A0"/>
+            <circle cx="480" cy="434" r="20" fill="#1B4A43"/><circle cx="480" cy="434" r="8" fill="#1DB9A0"/>
+          </g>
+          <!-- captain -->
+          <g class="person">
+            <circle cx="566" cy="352" r="15" fill="#8A5A44"/>
+            <path d="M552 344 h28 a4 4 0 0 1 0 8 h-28 z" fill="#017869"/>
+            <path d="M548 374 a18 18 0 0 1 36 0 V420 H548 Z" fill="#017869"/>
+            <rect x="552" y="418" width="10" height="34" rx="5" fill="#0B2E29"/><rect x="570" y="418" width="10" height="34" rx="5" fill="#0B2E29"/>
+          </g>
+          <!-- floating chip -->
+          <g class="chip">
+            <rect x="460" y="70" width="128" height="40" rx="20" fill="#FFFFFF"/>
+            <circle cx="482" cy="90" r="11" fill="#1DB9A0"/>
+            <path d="M477 90 l4 4 l7 -8" stroke="#FFFFFF" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            <text x="500" y="96" class="chip__text">Sealed</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <h2 id="how-title">How it works</h2>
+      <ol class="steps">
+        <li><span class="steps__shape steps__shape--1" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="10" y="8" width="28" height="32" rx="6" fill="#fff"/><rect x="16" y="16" width="16" height="4" rx="2" fill="#017869"/><rect x="16" y="24" width="10" height="4" rx="2" fill="#1DB9A0"/></svg></span><h3>Book</h3><p>Places, times and weight. The full price shows before you pay.</p></li>
+        <li><span class="steps__shape steps__shape--2" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="10" y="14" width="28" height="24" rx="6" fill="#fff"/><rect x="20" y="8" width="8" height="8" rx="3" fill="#fff"/><circle cx="24" cy="26" r="5" fill="#FF8A65"/></svg></span><h3>Seal, wrap, weigh</h3><p>A numbered seal, a full wrap, the weight and photos for every bag.</p></li>
+        <li><span class="steps__shape steps__shape--3" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 40s-12-10-12-19a12 12 0 0 1 24 0c0 9-12 19-12 19z" fill="#fff"/><circle cx="24" cy="21" r="5" fill="#017869"/></svg></span><h3>Held and tracked</h3><p>At our Gandhipuram hub or locked on the vehicle. Follow it live.</p></li>
+        <li><span class="steps__shape steps__shape--4" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="8" y="16" width="32" height="18" rx="9" fill="#fff"/><circle cx="17" cy="25" r="2.5" fill="#0B2E29"/><circle cx="24" cy="25" r="2.5" fill="#0B2E29"/><circle cx="31" cy="25" r="2.5" fill="#0B2E29"/></svg></span><h3>OTP handover</h3><p>Check the seal and share your 4-digit OTP or QR pass.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="sec" id="uses" aria-labelledby="uses-title">
+    <div class="wrap">
+      <h2 id="uses-title">Where people use HoldMate</h2>
+      <ul class="uses">
+        <li class="uses--a"><h3>Off the train</h3><p>Hand over at Coimbatore Junction, collect at your hotel.</p></li>
+        <li class="uses--b"><h3>Hotel checkout</h3><p>Out at 11, flight at 9. We meet you at the airport.</p></li>
+        <li class="uses--c"><h3>Weddings and events</h3><p>Guest luggage by truck, from ₹1,499 plus ₹20 a bag.</p></li>
+        <li class="uses--d"><h3>Campus and hostel</h3><p>Leaving day storage or a ride home. <a href="college.html">Campus pickups</a></p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="sec sec--soft" id="track" aria-labelledby="track-title">
+    <div class="wrap wrap--narrow">
+      <h2 id="track-title">Track a bag</h2>
+      <form class="track" id="track-form" novalidate>
+        <label for="track-id" class="visually-hidden">Booking ID or seal number</label>
+        <input id="track-id" type="text" autocomplete="off" spellcheck="false" placeholder="Booking ID or seal, like HM-4821" />
+        <button type="submit" class="btn" id="track-btn">Track bag</button>
+      </form>
+      <p class="err" id="track-err" role="alert"></p>
+      <div class="result" id="track-result" aria-live="polite" hidden></div>
+    </div>
+  </section>
+
+  <section class="sec" id="faq" aria-labelledby="faq-title">
+    <div class="wrap wrap--narrow">
+      <h2 id="faq-title">FAQ</h2>
+      <div class="faq">
+        <details><summary>How is the price worked out?</summary><p>₹49 to start, ₹9 per km, ₹6 per hour of holding for the first day (₹3 an hour after) and ₹3 per kg over the first 5 kg. Scheduled pickups cost 15% less; express is 1.5x. You see the exact price before you pay.</p></details>
+        <details><summary>How are my bags kept safe?</summary><p>Every bag gets a numbered strip seal, a full wrap, a recorded weight and photos at pickup, saved to your booking. Bags stay locked at our hub or on the vehicle and are released only with your OTP or QR pass.</p></details>
+        <details><summary>Where do you operate?</summary><p>Within <span data-radius>15</span> km of Coimbatore Junction: the station, the airport, Gandhipuram, colleges, hotels, homes and event venues.</p></details>
+        <details><summary>Can I cancel?</summary><p>Free up to 1 hour before pickup, with a full refund. Closer to pickup, call us. See the <a href="legal.html#refunds">refund policy</a>.</p></details>
+        <details><summary>How long can you hold my bags?</summary><p>1 to 48 hours. You choose the drop-off time and the price follows it. For longer, <a href="contact.html">get in touch</a>.</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__grid">
+    <div>
+      <a href="/option-5b.html" class="logo logo--light" aria-label="HoldMate home">
+        <svg viewBox="0 0 60 48" fill="none" aria-hidden="true"><path d="M25 5 C33 11 43 12.5 53 10.5 C50 20.5 43 27 31 31 C24.5 23 23.5 13 25 5 Z" fill="#1DB9A0"/><path d="M5 11.5 C16 23 36 22 53 10.5 C50 25.5 41 37 27.5 44 C20 39 15.5 34.5 12.5 29.8 L18.5 29.2 C10.5 24 6.5 18 5 11.5 Z" fill="#8FE3D3"/></svg>
+        <span>HoldMate</span>
+      </a>
+      <p>Whenever you want, wherever you need, we will be there as your HoldMate.</p>
+    </div>
+    <div><h3>Customer care</h3><ul><li><a href="tel:+919361985853">+91 93619 85853</a></li><li><a href="mailto:support@holdmate.in">support@holdmate.in</a></li><li><a href="contact.html">Contact</a></li></ul></div>
+    <div><h3>HoldMate</h3><ul><li><a href="college.html">Campus pickups</a></li><li><a href="/login.html" data-account-link>Sign in</a></li><li><a href="/login.html?staff=1">Staff sign in</a></li></ul></div>
+    <div><h3>Legal</h3><ul><li><a href="legal.html#terms">Terms</a></li><li><a href="legal.html#privacy">Privacy</a></li><li><a href="legal.html#refunds">Refunds</a></li><li><a href="legal.html#prohibited">Items we can't carry</a></li></ul></div>
+  </div>
+  <div class="wrap foot__base"><span>© <span data-year>2026</span> HoldMate, Coimbatore</span><span>Lock smart, travel light.</span></div>
+</footer>
+
+<script src="js/api.js?v=20261230" defer></script>
+<script src="js/telemetry.js?v=20261230" defer></script>
+<script src="js/ui.js?v=20261230" defer></script>
+<script src="js/ranges.js?v=20261230" defer></script>
+<script src="js/option-5b.js?v=20261230" defer></script>
+</body>
+</html>
