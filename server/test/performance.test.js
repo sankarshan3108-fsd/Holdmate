@@ -4,6 +4,8 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'x'.repeat(32);
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
 const http = require('node:http');
 const zlib = require('node:zlib');
 const express = require('express');
@@ -28,8 +30,11 @@ test('compress middleware gzips >=1KB JSON/text and large streamed static files 
   app.get('/index-stream', (req, res) => {
     res.sendFile(path.join(rootDir, 'index.html'));
   });
+  // A generated stylesheet over 100 KB, so the test doesn't depend on the size of any real site file
+  const bigCss = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hm-compress-')), 'big.css');
+  fs.writeFileSync(bigCss, Array.from({ length: 2600 }, (_, i) => `.hm-rule-${i} { color: #017869; margin: ${i % 40}px; }`).join('\n'));
   app.get('/css-stream', (req, res) => {
-    res.sendFile(path.join(rootDir, 'css', 'style.css'));
+    res.sendFile(bigCss);
   });
 
   const server = http.createServer(app);
