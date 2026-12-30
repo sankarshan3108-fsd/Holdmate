@@ -7,6 +7,8 @@
  */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { startServer, bookingBody, TINY_JPEG } = require('./helpers/server');
 
 let s;
@@ -69,6 +71,8 @@ test('customer books, admin assigns, captain seals and delivers with the OTP, ev
   // 3. Seal photo, then each status step; the customer and admin get every step live
   const photo = await s.api('POST', `/captain/bookings/${id}/photos`, { token: kumar.token, raw: TINY_JPEG, headers: { 'Content-Type': 'image/jpeg' } });
   assert.equal(photo.status, 201, JSON.stringify(photo.body));
+  // Stored on local disk in memory mode; remove it once the test is done
+  if (photo.body.storage === 'local') after(() => fs.rmSync(path.join(__dirname, '..', photo.body.url.replace(/^\//, '')), { force: true }));
   for (const status of ['picked_up', 'in_locker', 'on_the_way', 'arrived']) {
     const custHears = s.waitFor(custSock, 'booking:status', (p) => p.bookingId === id && p.status === status);
     const adminHears = s.waitFor(adminSock, 'sync:update', (p) => p.bookingId === id && p.status === status);
