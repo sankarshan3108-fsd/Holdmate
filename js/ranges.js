@@ -1,13 +1,11 @@
 /* ==========================================================================
    HoldMate — ranges.js
-   Weight ranges and the vehicle each one gets. Must match suggestVehicle()
-   in server/src/services/pricing.service.js:
-     up to 15 kg (1-2 bags)  -> bike
-     15-80 kg (up to 8 bags) -> auto
-     80-250 kg               -> van
-     over 250 kg             -> truck
-   Each range sends the smallest weight/bags that lands in it, so "from ₹X"
-   is the honest starting price. Pricing itself stays on the server.
+   The four weight ranges, the vehicle each one gets, and the business
+   settings the website shows (service radius, hold limits, rates). They are
+   set by the admin and served by GET /api/settings; the values below are
+   only the fallback until that answers. Each range sends the smallest
+   weight and bag count that lands in it, so "from ₹X" is the true starting
+   price. Pricing itself always happens on the server.
    ========================================================================== */
 (function () {
   'use strict';
@@ -15,22 +13,56 @@
   const HM = (window.HM = window.HM || {});
 
   HM.WEIGHT_RANGES = [
-    { id: 'bike',  vehicle: 'bike',  label: 'Up to 15 kg',  scaleTo: 15,  bagsNote: '1 or 2 bags',   name: '2-wheeler', fits: 'A backpack and a cabin bag',       weightKg: 5,   bags: 1 },
-    { id: 'auto',  vehicle: 'auto',  label: '15 to 80 kg',  scaleTo: 80,  bagsNote: 'Up to 8 bags',  name: 'Auto',      fits: 'A family trip, check-in suitcases', weightKg: 16,  bags: 3 },
-    { id: 'van',   vehicle: 'van',   label: '80 to 250 kg', scaleTo: 250, bagsNote: '9 bags or more', name: 'Van',       fits: 'Group travel, a hostel room',      weightKg: 81,  bags: 9 },
-    { id: 'truck', vehicle: 'truck', label: 'Over 250 kg',  scaleTo: null, bagsNote: 'Events and moves', name: 'Truck',   fits: 'Wedding guests, a house move',     weightKg: 251, bags: 21 }
+    { id: 'bike',  vehicle: 'bike',  label: 'Up to 15 kg',  scaleTo: 15,  maxKg: 15,   maxBags: 2,    bagsNote: '1 or 2 bags',      name: '2-wheeler', fits: 'A backpack and a cabin bag',        weightKg: 5,   bags: 1 },
+    { id: 'auto',  vehicle: 'auto',  label: '15 to 80 kg',  scaleTo: 80,  maxKg: 80,   maxBags: 8,    bagsNote: 'Up to 8 bags',     name: 'Auto',      fits: 'A family trip, check-in suitcases', weightKg: 16,  bags: 3 },
+    { id: 'van',   vehicle: 'van',   label: '80 to 250 kg', scaleTo: 250, maxKg: 250,  maxBags: 20,   bagsNote: 'Up to 20 bags',    name: 'Van',       fits: 'Group travel, a hostel room',       weightKg: 81,  bags: 9 },
+    { id: 'truck', vehicle: 'truck', label: 'Over 250 kg',  scaleTo: null, maxKg: null, maxBags: null, bagsNote: 'Events and moves', name: 'Truck',     fits: 'Wedding guests, a house move',      weightKg: 251, bags: 21 }
   ];
+  HM.settings = null;
 
-  HM.rangeById = (id) => HM.WEIGHT_RANGES.find((r) => r.id === id) || HM.WEIGHT_RANGES[0];
+  HM.rangeById = (id) => HM.WEIGHT_RANGES.find((r) => r.id === id) || HM.WEIGHT_RANGES.find((r) => r.vehicle === id) || HM.WEIGHT_RANGES[0];
 
-  /** The range a given weight/bag count falls into (same rules as the server). */
+  /** The range a given weight/bag count falls into (same rule as the server: the first range it fits). */
   HM.rangeFor = ({ weightKg = 5, bags = 1, serviceType = 'standard' } = {}) => {
-    if (serviceType === 'events' || bags > 20) return HM.rangeById('truck');
-    if (bags <= 2 && weightKg <= 15) return HM.rangeById('bike');
-    if (bags <= 8 && weightKg <= 80) return HM.rangeById('auto');
-    if (weightKg <= 250) return HM.rangeById('van');
-    return HM.rangeById('truck');
+    const R = HM.WEIGHT_RANGES;
+    if (serviceType === 'events') return R[R.length - 1];
+    return R.find((r) => (r.maxKg == null || weightKg <= r.maxKg) && (r.maxBags == null || bags <= r.maxBags)) || R[R.length - 1];
   };
+
+  /* Fill [data-setting="rates.base"] style placeholders with the live values */
+  const rupee = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+  function minutesText(m) {
+    m = Number(m) || 0;
+    if (m % 60 === 0 && m >= 60) return m === 60 ? '1 hour' : `${m / 60} hours`;
+    return `${m} minutes`;
+  }
+  function fill(root) {
+    if (!HM.settings) return;
+    (root || document).querySelectorAll('[data-setting]').forEach((el) => {
+      const val = el.dataset.setting.split('.').reduce((o, k) => (o == null ? o : o[k]), HM.settings);
+      if (val == null) return;
+      const fmt = el.dataset.format || (el.dataset.setting.startsWith('rates.') && !el.dataset.setting.includes('multipliers') && el.dataset.setting !== 'rates.freeKg' ? 'rupee' : 'plain');
+      el.textContent = fmt === 'rupee' ? rupee(val) : fmt === 'minutes' ? minutesText(val) : fmt === 'percent-off' ? `${Math.round((1 - val) * 100)}%` : String(val);
+    });
+    document.querySelectorAll('[data-radius]').forEach((n) => { n.textContent = HM.settings.serviceRadiusKm; });
+    document.querySelectorAll('[data-cancel-min]').forEach((n) => { n.textContent = HM.settings.limits.cancelBeforeMinutes; });
+  }
+  HM.fillSettings = fill;
+
+  /** Load (or reload, after an admin change) the settings from the server. */
+  HM.loadSettings = function loadSettings() {
+    if (!HM.api) return Promise.resolve(null);
+    return HM.api('/settings', { silent: true })
+      .then((d) => {
+        if (d && Array.isArray(d.weightRanges) && d.weightRanges.length) HM.WEIGHT_RANGES = d.weightRanges;
+        HM.settings = d;
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => fill());
+        else fill();
+        return d;
+      })
+      .catch(() => null);
+  };
+  HM.rangesReady = HM.loadSettings();
 
   /* Simple side-view drawings, 96x56, stroke follows currentColor. */
   const W = (cx, cy, r) => `<circle class="veh-wheel" cx="${cx}" cy="${cy}" r="${r}"/><circle cx="${cx}" cy="${cy}" r="${(r / 3).toFixed(1)}"/>`;

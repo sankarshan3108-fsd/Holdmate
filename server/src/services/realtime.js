@@ -94,13 +94,7 @@ function init(httpServer, corsOrigins) {
             const vehs = await Vehicle.find({ captain: user._id }).select('code').lean();
             vehs.forEach((v) => socket.join(vehicleRoom(v.code)));
           } else {
-            if (user.phone === '9000000002') {
-              socket.join(vehicleRoom('HM-01'));
-              socket.join(vehicleRoom('HM-T1'));
-            } else {
-              socket.join(vehicleRoom('HM-B4'));
-              socket.join(vehicleRoom('HM-A2'));
-            }
+            require('../models/memFleet').byCaptain(user._id).forEach((v) => socket.join(vehicleRoom(v.code)));
           }
         } else if (user.role === 'admin') {
           socket.join(ADMIN_ROOM);

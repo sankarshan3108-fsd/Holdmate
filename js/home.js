@@ -8,7 +8,6 @@
 
   const HM = window.HM;
   const $ = (sel) => document.querySelector(sel);
-  const RANGES = HM.WEIGHT_RANGES;
   const { FALLBACK_KM } = HM.quote;
 
   const weightsEl = $('#q-weights');
@@ -17,21 +16,23 @@
   const zoneEl = $('#q-zone');
   const campusEl = $('#q-campus');
 
-  weightsEl.innerHTML = RANGES.map((r) => `
+  const renderWeights = (selected) => { weightsEl.innerHTML = HM.WEIGHT_RANGES.map((r) => `
     <div class="choice">
-      <input type="radio" name="q-weight" id="qw-${r.id}" value="${r.id}"${r.id === 'bike' ? ' checked' : ''} />
+      <input type="radio" name="q-weight" id="qw-${r.id}" value="${r.id}"${r.id === selected ? ' checked' : ''} />
       <label for="qw-${r.id}">
         ${HM.vehicleSvg(r.vehicle)}
         <span class="choice__title">${r.label}</span>
         <span class="choice__sub">${r.name}</span>
         <span class="choice__price" data-price-for="${r.id}">from ₹ ...</span>
       </label>
-    </div>`).join('');
+    </div>`).join(''); };
+  renderWeights(HM.WEIGHT_RANGES[0].id);
 
   const form = HM.quote.quoteForm({
     form: $('#quote'), from: $('#q-from'), to: $('#q-to'), pickup: $('#q-pickup'), drop: $('#q-drop'),
+    onReady(q) { renderWeights(q.state.range); },
     onPrices(q) {
-      RANGES.forEach((r) => {
+      HM.WEIGHT_RANGES.forEach((r) => {
         const quote = q.state.quotes[r.id];
         const slot = weightsEl.querySelector(`[data-price-for="${r.id}"]`);
         if (slot) slot.textContent = quote ? `from ${HM.rupees(quote.price.total)}` : 'from ₹ ...';

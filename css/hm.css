@@ -164,7 +164,7 @@ input[type="datetime-local"].input, .fld > input[type="datetime-local"] { font-s
 .input[aria-invalid="true"], .fld > input[aria-invalid="true"] { border-color: var(--danger); }
 .check { display: flex; align-items: flex-start; gap: 10px; font-weight: 600; cursor: pointer; }
 .check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--teal); flex: none; }
-.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s3); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s3); align-items: start; }
 
 /* 7. Choice tiles and panels ----------------------------------------------- */
 .choices { border: 0; margin: 0; padding: 0; min-width: 0; }

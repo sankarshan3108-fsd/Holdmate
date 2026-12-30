@@ -1,0 +1,89 @@
+/* ==========================================================================
+   HoldMate staff consoles (admin). Practical layout on the shared design
+   system; the illustration is kept to the logo and the cream palette.
+   ========================================================================== */
+.console { background: #FFFBF3; }
+.con-bar { position: sticky; top: 0; z-index: 100; background: var(--cream); border-bottom: 2px solid var(--line); }
+.con-bar__inner { display: flex; align-items: center; gap: 16px; height: 60px; padding: 0 20px; }
+.con-bar .logo { font-size: 1.25rem; }
+.con-bar .logo svg { width: 32px; height: 26px; }
+.con-bar__role { font-family: var(--hand); font-size: 1.4rem; font-weight: 700; color: var(--clay); }
+.con-bar__user { margin-left: auto; color: var(--sub); font-size: 0.92rem; }
+.con { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: calc(100vh - 60px); }
+.con-nav { position: sticky; top: 60px; align-self: start; display: grid; align-content: start; gap: 2px; padding: 20px 12px; height: calc(100vh - 60px); border-right: 2px solid var(--line); background: var(--cream); }
+.con-nav__item { padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; text-align: left; font-weight: 600; color: var(--text); }
+.con-nav__item:hover { background: var(--cream-2); color: var(--ink); }
+.con-nav__item[aria-current="page"] { background: var(--ink); color: #fff; }
+.con-main { padding: 24px 28px 48px; min-width: 0; }
+.view__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.view__head h1 { font-size: clamp(1.6rem, 3vw, 2.1rem); }
+@media (max-width: 900px) {
+  .con { grid-template-columns: 1fr; }
+  .con-nav { position: sticky; top: 60px; z-index: 50; height: auto; grid-auto-flow: column; overflow-x: auto; padding: 8px 12px; border-right: 0; border-bottom: 2px solid var(--line); scrollbar-width: none; }
+  .con-nav::-webkit-scrollbar { display: none; }
+  .con-nav__item { white-space: nowrap; }
+  .con-main { padding: 18px 14px 40px; }
+  .con-bar__user { display: none; }
+}
+@media (max-width: 420px) { .con-bar__role { display: none; } }
+
+/* Overview */
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.stat-card { padding: 14px 16px; border: 2px solid var(--line); border-radius: var(--r); background: var(--paper); }
+.stat-card b { display: block; font-family: var(--head); font-size: 1.8rem; color: var(--ink); line-height: 1.1; }
+.stat-card span { font-size: 0.88rem; color: var(--sub); }
+.ov-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+.attention, .alerts { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.attention li, .alerts li { padding: 10px 12px; border-radius: 10px; background: var(--paper); border: 1px solid var(--line); font-size: 0.94rem; }
+.attention button { margin-left: 6px; }
+.alerts li.is-warn { border-left: 4px solid var(--sun); }
+.alerts li.is-critical { border-left: 4px solid var(--danger); }
+.alerts time { display: block; font-size: 0.8rem; color: var(--sub); }
+.ov-map { min-height: 320px; }
+@media (max-width: 900px) { .ov-grid { grid-template-columns: 1fr; } }
+
+/* Filters and tables */
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 14px; }
+.filters .fld { flex: 1 1 160px; }
+.filters .fld > input, .filters .fld > select { min-height: 42px; }
+.filters .btn { min-height: 42px; }
+.filters--slim { margin-top: 14px; }
+.table td .btn { white-space: nowrap; }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; color: var(--sub); font-size: 0.92rem; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Booking detail */
+.bd-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: 20px; }
+.bd-actions { display: grid; gap: 14px; }
+.bd-action { padding: 14px; border: 2px dashed var(--line); border-radius: var(--r); }
+.bd-action h3 { font-size: 1rem; margin-bottom: 8px; }
+.bd-action .fields { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.bd-action .btn { margin-top: 10px; }
+.history { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow: auto; font-size: 0.9rem; }
+.history li { padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.history time { color: var(--sub); margin-right: 6px; }
+@media (max-width: 760px) { .bd-grid { grid-template-columns: 1fr; } }
+
+/* Lockers */
+.lockers-panel { margin-top: 16px; }
+.locker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; margin-top: 12px; }
+.locker { padding: 10px 6px; border: 2px solid var(--line); border-radius: 10px; background: var(--paper); text-align: center; font-weight: 700; color: var(--ink); }
+.locker small { display: block; font-weight: 600; font-size: 0.72rem; color: var(--sub); }
+.locker[data-status="holding"], .locker[data-status="out_for_delivery"] { background: var(--teal-soft); border-color: var(--teal); cursor: not-allowed; }
+.locker[data-status="disabled"] { background: #EEEAE1; border-style: dashed; color: var(--sub); }
+.locker:hover:not([disabled]) { border-color: var(--ink); }
+
+/* Settings */
+.settings { display: grid; gap: 16px; margin-top: 16px; }
+.settings fieldset { margin: 0; min-width: 0; }
+.settings legend { padding: 0 6px; font-family: var(--head); font-weight: 700; color: var(--ink); }
+.ranges-edit { display: grid; gap: 10px; margin-top: 12px; }
+.range-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px; align-items: end; padding: 10px 12px; border: 2px dashed var(--line); border-radius: var(--r); }
+.range-row .veh { width: 80px; height: 46px; color: var(--ink); }
+.range-row .veh .veh-fill { fill: var(--cream-2); }
+.range-row__label { font-weight: 700; color: var(--ink); align-self: center; }
+@media (max-width: 760px) { .range-row { grid-template-columns: 1fr 1fr; } .range-row .veh { grid-column: 1 / -1; } }
+
+/* Growth */
+.g-body { margin-top: 16px; display: grid; gap: 16px; }
+.g-form { display: grid; gap: 12px; }

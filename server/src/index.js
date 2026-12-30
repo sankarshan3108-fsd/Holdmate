@@ -133,6 +133,7 @@ const server = http.createServer(app);
 
 function runDbHousekeeping() {
   if (mongoose.connection.readyState !== 1) return;
+  require('./services/settings.service').load().catch(() => {});
   ensureDemoBootstrap().catch((err) => console.warn('[seed] bootstrap skipped:', err.message));
   LocationPing.collection.dropIndex('at_1').catch(() => {});
   audit.flushPending().catch(() => {});

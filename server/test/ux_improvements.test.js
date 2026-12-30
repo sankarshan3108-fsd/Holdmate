@@ -97,7 +97,8 @@ test('vehicles.list and vehicles.lockers offline fallback serve fleet lockers an
   await vehiclesCtrl.lockers({ params: { id: 'HM-01' } }, lockersRes);
   assert.equal(lockersRes.statusCode, 200);
   assert.equal(lockersRes.body.vehicle.code, 'HM-01');
-  assert.equal(lockersRes.body.lockers.length, 12);
+  // The in-memory fleet gives a van the default 20 lockers (config/pricing DEFAULT_LOCKERS)
+  assert.equal(lockersRes.body.lockers.length, 20);
 
   await assert.rejects(
     () => vehiclesCtrl.lockers({ params: { id: 'HM-999' } }, mockRes()),

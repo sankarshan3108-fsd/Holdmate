@@ -9,9 +9,17 @@ const { byLabel } = require('../utils/ids');
 const svc = require('../services/booking.service');
 const realtime = require('../services/realtime');
 const audit = require('../services/audit.service');
+const memFleet = require('../models/memFleet');
+const { memBookings } = require('../models/memStore');
+const isDb = () => mongoose.connection.readyState === 1;
 
 /** Find a vehicle by Mongo id or by code (HM-01). */
 async function findVehicle(ref) {
+  if (!isDb()) {
+    const v = memFleet.byRef(ref);
+    if (!v) throw new AppError(404, `Vehicle ${ref} not found.`, 'VEHICLE_NOT_FOUND');
+    return v;
+  }
   const query = mongoose.isValidObjectId(ref) && /^[a-f\d]{24}$/i.test(ref) ? { _id: ref } : { code: String(ref).toUpperCase() };
   const vehicle = await Vehicle.findOne(query);
   if (!vehicle) throw new AppError(404, `Vehicle ${ref} not found.`, 'VEHICLE_NOT_FOUND');
@@ -21,15 +29,9 @@ exports.findVehicle = findVehicle;
 
 // GET /api/vehicles  (public summary: no captain details)
 exports.list = async (req, res) => {
-  if (mongoose.connection.readyState !== 1) {
-    const now = new Date();
+  if (!isDb()) {
     return res.json({
-      vehicles: [
-        { id: 'veh_01', code: 'HM-01', type: 'van', lockerCount: 12, status: 'active', lockers: { free: 9, holding: 3, out_for_delivery: 0 }, lastSeenAt: now },
-        { id: 'veh_02', code: 'HM-02', type: 'van', lockerCount: 12, status: 'active', lockers: { free: 10, holding: 2, out_for_delivery: 0 }, lastSeenAt: now },
-        { id: 'veh_a2', code: 'HM-A2', type: 'auto', lockerCount: 6, status: 'active', lockers: { free: 5, holding: 1, out_for_delivery: 0 }, lastSeenAt: now },
-        { id: 'veh_t1', code: 'HM-T1', type: 'truck', lockerCount: 20, status: 'active', lockers: { free: 18, holding: 2, out_for_delivery: 0 }, lastSeenAt: now }
-      ]
+      vehicles: memFleet.list().map((v) => ({ id: v._id, code: v.code, type: v.type, lockerCount: v.lockerCount, status: v.status, lockers: memFleet.lockerStats(v._id), lastSeenAt: v.lastSeenAt, location: svc.vehicleLocation(v) }))
     });
   }
   const [vehicles, counts] = await Promise.all([
@@ -57,18 +59,9 @@ exports.list = async (req, res) => {
 
 // GET /api/vehicles/:id/lockers  (public: labels and statuses only)
 exports.lockers = async (req, res) => {
-  if (mongoose.connection.readyState !== 1) {
-    const code = String(req.params.id || 'HM-01').toUpperCase();
-    const types = { 'HM-01': 'van', 'HM-02': 'van', 'HM-A2': 'auto', 'HM-T1': 'truck' };
-    if (!types[code]) throw new AppError(404, `Vehicle ${req.params.id} not found.`, 'VEHICLE_NOT_FOUND');
-    const labels = code === 'HM-A2'
-      ? ['A1', 'A2', 'A3', 'B1', 'B2', 'B3']
-      : ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C1', 'C2', 'C3', 'C4'];
-    const held = new Set(['A2', 'B3', 'C1']);
-    return res.json({
-      vehicle: { code, type: types[code] },
-      lockers: labels.map((label) => ({ label, status: held.has(label) ? 'holding' : 'free' }))
-    });
+  if (!isDb()) {
+    const v = await findVehicle(req.params.id);
+    return res.json({ vehicle: { code: v.code, type: v.type }, lockers: memFleet.lockersOf(v._id).map((l) => ({ label: l.label, status: l.status })) });
   }
   const vehicle = await findVehicle(req.params.id);
   const lockers = await Locker.find({ vehicle: vehicle._id }).select('label status').lean();
@@ -90,10 +83,12 @@ exports.updateLocation = async (req, res) => {
   vehicle.lastSeenAt = at;
   if (vehicle.status !== 'active') vehicle.status = 'active';
   await vehicle.save();
-  await LocationPing.create({ vehicle: vehicle._id, location: toPoint(lat, lng), speed, heading, at });
+  if (isDb()) await LocationPing.create({ vehicle: vehicle._id, location: toPoint(lat, lng), speed, heading, at });
 
   // Broadcast to everyone tracking a booking on this vehicle
-  const active = await Booking.find({ vehicle: vehicle._id, status: { $in: svc.ACTIVE } }).select('bookingId status pickup drop');
+  const active = isDb()
+    ? await Booking.find({ vehicle: vehicle._id, status: { $in: svc.ACTIVE } }).select('bookingId status pickup drop')
+    : Array.from(memBookings.values()).filter((b) => b.vehicle && b.vehicle.code === vehicle.code && svc.ACTIVE.includes(b.status));
   active.forEach((b) => {
     realtime.emitToBooking(b.bookingId, 'vehicle:location', {
       bookingId: b.bookingId,

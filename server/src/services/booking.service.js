@@ -4,11 +4,13 @@
 const mongoose = require('mongoose');
 const { Vehicle, Locker, Booking } = require('../models');
 const { memBookings } = require('../models/memStore');
+const memFleet = require('../models/memFleet');
 const { VEHICLE_TYPES, VEHICLE_NAMES, DEFAULT_LOCKERS, AVG_SPEED_KMH, LIMITS } = require('../config/pricing');
 const { suggestVehicle } = require('./pricing.service');
 const { roadKm, fromPoint, round1 } = require('../utils/geo');
 const { byLabel } = require('../utils/ids');
 const AppError = require('../utils/AppError');
+const settings = require('./settings.service');
 const notif = require('./notification.service');
 
 const ACTIVE = Booking.ACTIVE_STATUSES;
@@ -35,16 +37,18 @@ function resolveSchedule({ pickupTime, dropTime, holdHours }) {
     if (diffMs <= 0) {
       throw new AppError(422, 'Drop-off time must be later than pickup time.', 'BAD_TIME');
     }
-    if (diffMs < 55 * 60 * 1000) {
-      throw new AppError(422, 'Minimum storage & drop-off duration is 1 hour.', 'BAD_TIME');
+    const { minHours, maxHours } = settings.get().limits;
+    if (diffMs < minHours * 3600000 - 5 * 60 * 1000) {
+      throw new AppError(422, `Minimum storage & drop-off duration is ${minHours} hour${minHours === 1 ? '' : 's'}.`, 'BAD_TIME');
     }
     const derivedHours = Math.max(1, Math.ceil(diffMs / 3600000));
-    if (derivedHours > 48) {
-      throw new AppError(422, 'Hold duration between pickup and drop-off cannot exceed 48 hours.', 'BAD_TIME');
+    if (derivedHours > maxHours) {
+      throw new AppError(422, `Hold duration between pickup and drop-off cannot exceed ${maxHours} hours.`, 'BAD_TIME');
     }
     return { pickupTime: start, dropTime: end, holdHours: derivedHours, holdUntil: end };
   }
-  const hours = Math.max(1, Math.min(48, Math.round(Number(holdHours) || 4)));
+  const lim = settings.get().limits;
+  const hours = Math.max(lim.minHours, Math.min(lim.maxHours, Math.round(Number(holdHours) || 4)));
   const end = new Date(start.getTime() + hours * 3600000);
   return { pickupTime: start, dropTime: end, holdHours: hours, holdUntil: end };
 }
@@ -101,20 +105,7 @@ function lockerStatusFor(bookingStatus) {
  */
 async function claimLocker({ minType, vehicleId, bookingObjectId, lockerStatus = 'holding', pickupTime, dropTime, holdHours = 4 }) {
   if (mongoose.connection.readyState !== 1) {
-    const isSmall = minType === 'bike' || minType === 'auto';
-    return {
-      vehicle: {
-        _id: isSmall ? 'veh_a2' : 'veh_01',
-        code: isSmall ? 'HM-A2' : 'HM-01',
-        type: minType || 'van',
-        captain: isSmall ? 'usr_cap_priya' : 'usr_cap_kumar',
-        captainInfo: isSmall ? { name: 'Captain S. Priya', phone: '9000000003' } : { name: 'Captain R. Kumar', phone: '9000000002' },
-        model: 'Force Urbania EV',
-        regNumber: 'TN 38 HM 2041'
-      },
-      locker: { _id: 'lck_b3', label: 'B3', status: lockerStatus },
-      deferred: false
-    };
+    return memFleet.claim({ minType, vehicleId, bookingId: bookingObjectId, lockerStatus });
   }
   let vehicles;
   if (vehicleId) {
@@ -132,7 +123,7 @@ async function claimLocker({ minType, vehicleId, bookingObjectId, lockerStatus =
 
   for (const vehicle of vehicles) {
     const [candidates, overlapping] = await Promise.all([
-      Locker.find(immediate ? { vehicle: vehicle._id, status: 'free' } : { vehicle: vehicle._id }).select('_id label status').lean(),
+      Locker.find(immediate ? { vehicle: vehicle._id, status: 'free' } : { vehicle: vehicle._id, status: { $ne: 'disabled' } }).select('_id label status').lean(),
       Booking.find({
         _id: { $ne: bookingObjectId },
         vehicle: vehicle._id,
@@ -163,7 +154,8 @@ async function claimLocker({ minType, vehicleId, bookingObjectId, lockerStatus =
 
 async function releaseLocker(lockerId, bookingObjectId) {
   if (!lockerId) return;
-  const filter = { _id: lockerId._id || lockerId };
+  if (mongoose.connection.readyState !== 1) return memFleet.release(lockerId);
+  const filter = { _id: lockerId._id || lockerId, status: { $ne: 'disabled' } };
   if (bookingObjectId) filter.$or = [{ booking: bookingObjectId }, { booking: null }];
   await Locker.updateOne(filter, { $set: { status: 'free', booking: null } });
 }
@@ -268,6 +260,7 @@ async function syncLocker(booking) {
   if (!booking.locker) return;
   const status = lockerStatusFor(booking.status);
   if (status === 'free') return releaseLocker(booking.locker, booking._id);
+  if (mongoose.connection.readyState !== 1) return memFleet.setLockerStatus(booking.locker, status);
   const lockerId = booking.locker._id || booking.locker;
   const updated = await Locker.findOneAndUpdate(
     { _id: lockerId, $or: [{ booking: booking._id }, { booking: null }, { status: 'free' }] },
@@ -289,7 +282,7 @@ async function syncLocker(booking) {
 }
 
 function canCancel(booking) {
-  return booking.status === 'booked' && new Date(booking.pickupTime).getTime() - Date.now() >= LIMITS.cancelBeforeMinutes * 60 * 1000;
+  return booking.status === 'booked' && new Date(booking.pickupTime).getTime() - Date.now() >= settings.get().limits.cancelBeforeMinutes * 60 * 1000;
 }
 
 function isLive(vehicle) {

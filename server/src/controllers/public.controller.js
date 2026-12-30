@@ -9,12 +9,13 @@ const { memBookings } = require('../models/memStore');
 const AppError = require('../utils/AppError');
 const { calculateQuote } = require('../services/pricing.service');
 const { publicView, resolveSchedule } = require('../services/booking.service');
+const settings = require('../services/settings.service');
 const audit = require('../services/audit.service');
 
 // GET /api/places
 exports.places = (req, res) => {
   res.set('Cache-Control', 'public, max-age=3600');
-  res.json({ hub: env.HUB, radiusKm: env.SERVICE_RADIUS_KM, places: PLACES });
+  res.json({ hub: env.HUB, radiusKm: settings.get().serviceRadiusKm, places: PLACES });
 };
 
 // POST /api/quote
@@ -24,6 +25,8 @@ exports.quote = (req, res) => {
     const sched = resolveSchedule({ pickupTime: input.pickupTime, dropTime: input.dropTime, holdHours: input.hours });
     input.hours = sched.holdHours;
   }
+  const { minHours, maxHours } = settings.get().limits;
+  if (input.hours < minHours || input.hours > maxHours) throw new AppError(422, `Hold time must be between ${minHours} and ${maxHours} hours.`, 'BAD_TIME');
   const quote = calculateQuote(input);
   audit.recordFromReq(req, {
     category: 'quote',

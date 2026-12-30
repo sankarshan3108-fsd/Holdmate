@@ -21,6 +21,7 @@ const payment = require('../controllers/payment.controller');
 const partners = require('../controllers/partners.controller');
 const telemetry = require('../controllers/telemetry.controller');
 const growthCtrl = require('../controllers/growth.controller');
+const settingsCtrl = require('../controllers/settings.controller');
 
 const router = express.Router();
 const empty = z.object({}).strict();
@@ -93,6 +94,8 @@ router.post('/auth/logout', validate({ body: z.object({}).passthrough() }), a(au
 
 /* ---------- Places & pricing ---------- */
 router.get('/places', validate({ query: z.object({}).passthrough() }), pub.places);
+// Weight ranges, service radius, hold limits and rates, as set by the admin
+router.get('/settings', validate({ query: z.object({}).passthrough() }), settingsCtrl.publicSettings);
 router.post(
   '/quote',
   validate({
@@ -392,6 +395,15 @@ router.patch(
   a(admin.updateVehicle)
 );
 router.delete('/admin/vehicles/:id', ...adminOnly, validate({ params: vehicleParam }), a(admin.deleteVehicle));
+router.patch(
+  '/admin/vehicles/:id/lockers/:label',
+  ...adminOnly,
+  validate({
+    params: z.object({ id: s.vehicleRef, label: z.string().trim().toUpperCase().regex(/^[A-Z]\d{1,2}$/, 'Locker labels look like A1') }),
+    body: z.object({ disabled: z.boolean() }).strict()
+  }),
+  a(admin.setLocker)
+);
 
 router.get('/admin/captains', ...adminOnly, validate({ query: empty }), a(admin.listCaptains));
 router.post('/admin/captains', ...adminOnly, validate({ body: z.object({ name: z.string().trim().min(2).max(80), phone: s.phone }).strict() }), a(admin.createCaptain));
@@ -406,6 +418,42 @@ router.patch(
   a(admin.updateCaptain)
 );
 router.delete('/admin/captains/:id', ...adminOnly, validate({ params: objectIdParam }), a(admin.deleteCaptain));
+
+/* ---------- People: add staff and change roles ---------- */
+const userIdParam = z.object({ id: z.string().trim().min(1).max(80) });
+router.post(
+  '/admin/staff',
+  ...adminOnly,
+  validate({ body: z.object({ name: z.string().trim().min(2).max(80), phone: s.phone, role: z.enum(['captain', 'admin']) }).strict() }),
+  a(admin.createStaff)
+);
+router.patch(
+  '/admin/users/:id/role',
+  ...adminOnly,
+  validate({ params: userIdParam, body: z.object({ role: z.enum(['customer', 'captain', 'admin']) }).strict() }),
+  a(admin.setUserRole)
+);
+
+/* ---------- Business settings (prices, weight ranges, radius, limits) ---------- */
+const money = z.coerce.number().min(0).max(100000);
+const settingsBody = z.object({
+  rates: z.object({
+    base: money, perKm: money, perHour: money, perHourAfter24: money, freeKg: money, perKgOver: money, eventBase: money, eventPerBag: money,
+    multipliers: z.object({ standard: z.coerce.number(), scheduled: z.coerce.number(), express: z.coerce.number(), store: z.coerce.number(), events: z.coerce.number() }).partial().strict()
+  }).partial().strict().optional(),
+  weightRanges: z.array(z.object({
+    vehicle: z.enum(['bike', 'auto', 'van', 'truck']),
+    maxKg: z.coerce.number().int().min(1).max(999).nullable(),
+    maxBags: z.coerce.number().int().min(1).max(99).nullable()
+  }).passthrough()).length(4).optional(),
+  serviceRadiusKm: z.coerce.number().min(1).max(100).optional(),
+  limits: z.object({
+    minHours: z.coerce.number().int(), maxHours: z.coerce.number().int(), cancelBeforeMinutes: z.coerce.number().int()
+  }).partial().strict().optional()
+}).strict().refine((b) => Object.keys(b).length > 0, { message: 'Nothing to update' });
+router.get('/admin/settings', ...adminOnly, validate({ query: empty }), settingsCtrl.adminGet);
+router.put('/admin/settings', ...adminOnly, validate({ body: settingsBody }), a(settingsCtrl.adminUpdate));
+router.post('/admin/settings/reset', ...adminOnly, validate({ body: z.object({}).strict() }), a(settingsCtrl.adminReset));
 
 /* ---------- Customers & User Bookings Directory ---------- */
 router.get(

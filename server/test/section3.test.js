@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { simulateDb } = require('./helpers/db');
 const bcrypt = require('bcryptjs');
 
 process.env.MONGODB_URI = 'mongodb://localhost:27017/holdmate_test';
@@ -106,6 +107,7 @@ test('claimLocker uses time-window overlap so future bookings do not block physi
 });
 
 test('releaseLocker scopes clearing to the owning bookingId when provided', async (t) => {
+  simulateDb(t);
   const updates = [];
   t.mock.method(Locker, 'updateOne', async (filter, update) => {
     updates.push({ filter, update });
@@ -114,10 +116,12 @@ test('releaseLocker scopes clearing to the owning bookingId when provided', asyn
 
   await svc.releaseLocker('l1', 'booking_123');
   assert.equal(updates.length, 1);
-  assert.deepEqual(updates[0].filter, { _id: 'l1', $or: [{ booking: 'booking_123' }, { booking: null }] });
+  // Disabled lockers stay disabled; only the owning booking (or an unowned locker) is cleared
+  assert.deepEqual(updates[0].filter, { _id: 'l1', status: { $ne: 'disabled' }, $or: [{ booking: 'booking_123' }, { booking: null }] });
 });
 
 test('admin.unlockHandover resets attempts and optionally regenerates handover OTP', async (t) => {
+  simulateDb(t);
   const oldHash = await bcrypt.hash('1111', 10);
   const booking = {
     bookingId: 'HM-9K4P2X',

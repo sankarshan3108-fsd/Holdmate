@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { simulateDb } = require('./helpers/db');
 const bcrypt = require('bcryptjs');
 
 process.env.MONGODB_URI = 'mongodb://localhost:27017/holdmate_test';
@@ -31,6 +32,7 @@ function makeQuery(doc) {
 }
 
 test('admin.updateVehicle returns locker stats after update', async (t) => {
+  simulateDb(t);
   const veh = {
     _id: '507f1f77bcf86cd799439011',
     code: 'HM-01',
@@ -110,6 +112,7 @@ test('captain.updateStatus enforces transition order and captain.handover verifi
 });
 
 test('vehicles.updateLocation broadcasts live coordinates to active bookings', async (t) => {
+  simulateDb(t);
   const veh = {
     _id: 'v1',
     code: 'HM-01',

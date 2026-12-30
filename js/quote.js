@@ -48,7 +48,7 @@
    * Without onSubmit, submitting hands the booking to the dashboard (via sign-in if needed).
    */
   function quoteForm(cfg) {
-    const RANGES = HM.WEIGHT_RANGES;
+    const ranges = () => HM.WEIGHT_RANGES; // read live: an admin change can replace them
     const campus = cfg.campus || readCampus();
     const state = { from: '', to: '', pickup: null, drop: null, range: cfg.range || 'bike', places: [], hub: null, radiusKm: 15, quotes: {} };
     const placeByName = (n) => state.places.find((p) => p.name === n) || null;
@@ -73,7 +73,7 @@
       first.setMinutes(first.getMinutes() <= 30 ? 30 : 60);
       setTimes(first, new Date(first.getTime() + 4 * HOUR));
     }
-    if (init.range && RANGES.some((r) => r.id === init.range)) state.range = init.range;
+    if (init.range && ranges().some((r) => r.id === init.range)) state.range = init.range;
 
     function scheduleProblem() {
       if (!state.pickup || !state.drop) return 'Choose pickup and drop-off times.';
@@ -132,6 +132,7 @@
       const from = placeByName(state.from); const to = placeByName(state.to);
       const base = { serviceType: 'standard', hours: holdHours(), pickupTime: state.pickup.toISOString(), dropTime: state.drop.toISOString() };
       if (from && to) { base.pickup = { lat: from.lat, lng: from.lng }; base.drop = { lat: to.lat, lng: to.lng }; } else base.distanceKm = FALLBACK_KM;
+      const RANGES = ranges();
       const res = await Promise.all(RANGES.map((r) =>
         HM.api('/quote', { method: 'POST', body: { ...base, bags: r.bags, weightKg: r.weightKg }, silent: true }).then((d) => d.quote).catch(() => null)));
       if (mine !== seq) return; // a newer request is on its way
@@ -182,8 +183,8 @@
       window.location.href = user ? target : '/login.html?redirect=' + encodeURIComponent(target);
     });
 
-    // api.js only preloads places on some pages, so ask for them directly
-    (HM.ensurePlaces ? HM.ensurePlaces() : HM.placesReady).then((data) => {
+    // api.js only preloads places on some pages, so ask for them directly; wait for the admin's ranges too
+    Promise.all([HM.ensurePlaces ? HM.ensurePlaces() : HM.placesReady, HM.rangesReady || Promise.resolve()]).then(([data]) => {
       fillPlaces(data);
       fetchQuotes();
       if (cfg.onReady) cfg.onReady(api);

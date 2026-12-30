@@ -2,19 +2,17 @@
  * Server-side pricing. price = base + distance + time + weight, x speed multiplier.
  * Store-only: no distance charge. Events: Rs 1499 + Rs 20 per bag.
  */
-const { RATES, VEHICLE_NAMES } = require('../config/pricing');
+const { VEHICLE_NAMES } = require('../config/pricing');
+const settings = require('./settings.service');
 const { roadKm, kmFromHub, inZone, round1 } = require('../utils/geo');
-const env = require('../config/env');
 
+/** The vehicle a booking needs: the first admin-defined weight range it fits in. */
 function suggestVehicle({ serviceType, bags, weightKg }) {
-  if (serviceType === 'events' || bags > 20) return 'truck';
-  if (bags <= 2 && weightKg <= 15) return 'bike';
-  if (bags <= 8 && weightKg <= 80) return 'auto';
-  if (weightKg <= 250) return 'van';
-  return 'truck';
+  return settings.vehicleFor({ serviceType, bags, weightKg });
 }
 
 function timeCharge(hours) {
+  const RATES = settings.get().rates;
   return Math.min(hours, 24) * RATES.perHour + Math.max(0, hours - 24) * RATES.perHourAfter24;
 }
 
@@ -30,6 +28,7 @@ function zoneInfo(p) {
 function calculateQuote(q) {
   const serviceType = q.serviceType || 'standard';
   const { hours, bags, weightKg } = q;
+  const RATES = settings.get().rates;
 
   let distanceKm = 0;
   if (q.pickup && q.drop) distanceKm = roadKm(q.pickup, q.drop);
@@ -65,7 +64,7 @@ function calculateQuote(q) {
     price,
     vehicle: { type: vehicleType, name: VEHICLE_NAMES[vehicleType] },
     zone: {
-      radiusKm: env.SERVICE_RADIUS_KM,
+      radiusKm: settings.get().serviceRadiusKm,
       pickup: pickupZone,
       drop: dropZone,
       allInside: zones.length ? zones.every((z) => z.inside) : null

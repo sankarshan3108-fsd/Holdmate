@@ -7,7 +7,8 @@ const { Booking } = require('../models');
 const { memBookings } = require('../models/memStore');
 const AppError = require('../utils/AppError');
 const env = require('../config/env');
-const { LIMITS } = require('../config/pricing');
+const settings = require('../services/settings.service');
+const cancelMin = () => settings.get().limits.cancelBeforeMinutes;
 const { haversine, kmFromHub, inZone, round1 } = require('../utils/geo');
 const { randomDigits, newBookingId, newSealNumber } = require('../utils/ids');
 const { calculateQuote } = require('../services/pricing.service');
@@ -40,7 +41,7 @@ exports.create = async (req, res) => {
   // Zone checks (server-side, never trust the client)
   for (const [label, p] of [['Pickup', b.pickup], ['Drop-off', drop]]) {
     if (!inZone(p)) {
-      throw new AppError(422, `${label} "${p.name}" is ${round1(kmFromHub(p))} km from Coimbatore Junction, outside our ${env.SERVICE_RADIUS_KM} km service zone.`, 'OUTSIDE_ZONE');
+      throw new AppError(422, `${label} "${p.name}" is ${round1(kmFromHub(p))} km from Coimbatore Junction, outside our ${settings.get().serviceRadiusKm} km service zone.`, 'OUTSIDE_ZONE');
     }
   }
   if (['standard', 'scheduled', 'express'].includes(b.serviceType) && haversine(b.pickup, drop) < 0.05) {
@@ -304,7 +305,7 @@ exports.cancelMine = async (req, res) => {
     if (!isBookingOwnerOrStaff(b, req.user)) throw new AppError(404, `No booking ${req.params.id} found on your account.`, 'BOOKING_NOT_FOUND');
     if (b.status === 'cancelled') throw new AppError(409, 'This booking is already cancelled.', 'ALREADY_CANCELLED');
     if (b.status !== 'booked') throw new AppError(409, 'Your bags have already been picked up, so this booking can no longer be cancelled.', 'NOT_CANCELLABLE');
-    if (!svc.canCancel(b)) throw new AppError(409, `Free cancellation closes ${LIMITS.cancelBeforeMinutes} minutes before pickup. Please contact support.`, 'CANCEL_WINDOW_CLOSED');
+    if (!svc.canCancel(b)) throw new AppError(409, `Free cancellation closes ${cancelMin()} minutes before pickup. Please contact support.`, 'CANCEL_WINDOW_CLOSED');
     svc.pushStatus(b, 'cancelled', req.user._id, { actorName: req.user.name, actorRole: req.user.role || 'customer', note: 'Cancelled by customer' });
     if (b.payment && b.payment.status === 'paid') {
       b.payment.status = 'refunded';
@@ -317,7 +318,7 @@ exports.cancelMine = async (req, res) => {
   if (booking.status === 'cancelled') throw new AppError(409, 'This booking is already cancelled.', 'ALREADY_CANCELLED');
   if (booking.status !== 'booked') throw new AppError(409, 'Your bags have already been picked up, so this booking can no longer be cancelled.', 'NOT_CANCELLABLE');
   if (!svc.canCancel(booking)) {
-    throw new AppError(409, `Free cancellation closes ${LIMITS.cancelBeforeMinutes} minutes before pickup. Please contact support.`, 'CANCEL_WINDOW_CLOSED');
+    throw new AppError(409, `Free cancellation closes ${cancelMin()} minutes before pickup. Please contact support.`, 'CANCEL_WINDOW_CLOSED');
   }
   const prevStatus = booking.status;
   const prevPaymentStatus = booking.payment && booking.payment.status;
@@ -419,12 +420,12 @@ exports.modifyMine = async (req, res) => {
     throw new AppError(409, 'Only bookings that have not been picked up yet can be modified.', 'NOT_MODIFIABLE');
   }
   if (!svc.canCancel(booking)) {
-    throw new AppError(409, `Modifications close ${LIMITS.cancelBeforeMinutes} minutes before scheduled pickup.`, 'MODIFY_WINDOW_CLOSED');
+    throw new AppError(409, `Modifications close ${cancelMin()} minutes before scheduled pickup.`, 'MODIFY_WINDOW_CLOSED');
   }
 
   const nextPickupInput = patch.pickupTime ? new Date(patch.pickupTime) : new Date(booking.pickupTime);
-  if (nextPickupInput.getTime() < Date.now() + LIMITS.cancelBeforeMinutes * 60 * 1000) {
-    throw new AppError(422, `New pickup time must be at least ${LIMITS.cancelBeforeMinutes} minutes in the future.`, 'BAD_TIME');
+  if (nextPickupInput.getTime() < Date.now() + cancelMin() * 60 * 1000) {
+    throw new AppError(422, `New pickup time must be at least ${cancelMin()} minutes in the future.`, 'BAD_TIME');
   }
   // If user edits pickupTime without dropTime and omits holdHours, preserve existing holdHours unless dropTime explicitly provided
   const existingDropTime = patch.dropTime ? new Date(patch.dropTime) : (patch.holdHours !== undefined || patch.pickupTime ? undefined : svc.getDropTime(booking));
@@ -438,7 +439,7 @@ exports.modifyMine = async (req, res) => {
   const nextHoldHours = sched.holdHours;
   const nextDrop = patch.drop || booking.drop;
   if (!inZone(nextDrop)) {
-    throw new AppError(422, `Drop-off "${nextDrop.name}" is outside our ${env.SERVICE_RADIUS_KM} km service zone.`, 'OUTSIDE_ZONE');
+    throw new AppError(422, `Drop-off "${nextDrop.name}" is outside our ${settings.get().serviceRadiusKm} km service zone.`, 'OUTSIDE_ZONE');
   }
 
   const prevTotal = Number(booking.price && booking.price.total) || 0;
@@ -571,7 +572,7 @@ exports.createGroupBooking = async (req, res) => {
   const drop = b.drop || (b.serviceType === 'store' || b.serviceType === 'events' ? b.pickup : null);
   if (!drop) throw new AppError(400, 'Drop-off location is required.', 'VALIDATION_ERROR');
   for (const [label, p] of [['Pickup', b.pickup], ['Drop-off', drop]]) {
-    if (!inZone(p)) throw new AppError(422, `${label} "${p.name}" is outside our ${env.SERVICE_RADIUS_KM} km zone.`, 'OUTSIDE_ZONE');
+    if (!inZone(p)) throw new AppError(422, `${label} "${p.name}" is outside our ${settings.get().serviceRadiusKm} km zone.`, 'OUTSIDE_ZONE');
   }
   const groupBookingId = `GRP-${newBookingId().slice(3)}`;
   const members = Array.isArray(b.members) && b.members.length >= 2 ? b.members : [

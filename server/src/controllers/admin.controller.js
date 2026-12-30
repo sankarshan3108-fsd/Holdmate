@@ -3,7 +3,8 @@
  */
 const bcrypt = require('bcryptjs');
 const { User, Vehicle, Locker, Booking, LocationPing, AuditLog } = require('../models');
-const { isDbConnected, memUsers, memBookings, memAuditLogs } = require('../models/memStore');
+const { isDbConnected, memUsers, memBookings, memAuditLogs, createUser, findUserByPhone } = require('../models/memStore');
+const memFleet = require('../models/memFleet');
 const AppError = require('../utils/AppError');
 const { istDayRange } = require('../utils/time');
 const { inZone } = require('../utils/geo');
@@ -301,7 +302,49 @@ exports.stats = async (req, res) => {
 };
 
 // PATCH /api/admin/bookings/:id/assign { vehicleId }
+function notifyAssigned(req, booking, vehicle, lockerLabelText, oldVehicle) {
+  audit.recordFromReq(req, {
+    category: 'admin',
+    action: 'admin.booking_reassigned',
+    bookingId: booking.bookingId,
+    vehicleCode: vehicle.code,
+    target: { type: 'booking', id: booking.bookingId },
+    message: `Booking ${booking.bookingId} reassigned to ${vehicle.code} (${lockerLabelText})`,
+    changes: { before: { vehicleCode: oldVehicle ? oldVehicle.code : null }, after: { vehicleCode: vehicle.code, locker: lockerLabelText } }
+  });
+  realtime.emitToBooking(booking.bookingId, 'booking:assigned', { bookingId: booking.bookingId, vehicle: vehicle.code, locker: lockerLabelText });
+  realtime.emitSync({
+    event: 'sync:booking_assigned',
+    bookingId: booking.bookingId,
+    customerId: booking.user ? String(booking.user._id || booking.user) : null,
+    captainId: vehicle.captain ? String(vehicle.captain._id || vehicle.captain) : null,
+    vehicleCode: vehicle.code,
+    payload: { vehicle: vehicle.code, locker: lockerLabelText, booking: svc.staffView(booking) }
+  });
+  const oldCap = oldVehicle && oldVehicle.captain ? String(oldVehicle.captain._id || oldVehicle.captain) : null;
+  if (oldCap && oldCap !== String(vehicle.captain || '')) {
+    realtime.emitToCaptain(oldCap, 'sync:booking_assigned', { bookingId: booking.bookingId, reassignedAway: true });
+  }
+}
+
 exports.assign = async (req, res) => {
+  if (!isDbConnected()) {
+    const id = String(req.params.id || '').toUpperCase();
+    const booking = memBookings.get(id);
+    if (!booking) throw new AppError(404, `Booking ${req.params.id} not found.`, 'BOOKING_NOT_FOUND');
+    if (!svc.ACTIVE.includes(booking.status)) throw new AppError(409, `A ${booking.status} booking cannot be reassigned.`, 'NOT_ACTIVE');
+    const vehicle = await findVehicle(req.body.vehicleId);
+    if (booking.vehicle && booking.vehicle.code === vehicle.code) throw new AppError(409, `Booking is already on ${vehicle.code}.`, 'SAME_VEHICLE');
+    const claim = memFleet.claim({ vehicleId: vehicle._id, bookingId: booking._id, lockerStatus: svc.lockerStatusFor(booking.status) });
+    if (!claim) throw new AppError(409, `${vehicle.code} has no free lockers.`, 'NO_LOCKER');
+    const oldVehicle = booking.vehicle;
+    const oldLocker = booking.locker;
+    booking.vehicle = vehicle;
+    booking.locker = claim.locker;
+    memFleet.release(oldLocker);
+    notifyAssigned(req, booking, vehicle, claim.locker.label, oldVehicle);
+    return res.json({ booking: svc.staffView(booking) });
+  }
   const booking = await Booking.findOne({ bookingId: req.params.id });
   if (!booking) throw new AppError(404, `Booking ${req.params.id} not found.`, 'BOOKING_NOT_FOUND');
   if (!svc.ACTIVE.includes(booking.status)) throw new AppError(409, `A ${booking.status} booking cannot be reassigned.`, 'NOT_ACTIVE');
@@ -603,7 +646,9 @@ exports.sendBroadcast = async (req, res) => {
 
 // POST /api/admin/bookings/:id/unlock-handover { regenerateOtp? }
 exports.unlockHandover = async (req, res) => {
-  const booking = await populate(Booking.findOne({ bookingId: req.params.id }).select('+handoverAttempts +otpHash'));
+  const booking = isDbConnected()
+    ? await populate(Booking.findOne({ bookingId: req.params.id }).select('+handoverAttempts +otpHash'))
+    : memBookings.get(String(req.params.id || '').toUpperCase());
   if (!booking) throw new AppError(404, `Booking ${req.params.id} not found.`, 'BOOKING_NOT_FOUND');
   if (booking.status === 'delivered' || booking.status === 'cancelled') {
     throw new AppError(409, `A ${booking.status} booking cannot be unlocked.`, 'NOT_ACTIVE');
@@ -674,21 +719,19 @@ const vehicleAdminView = (v, lockerStats) => ({
   status: v.status,
   captain: v.captain && v.captain._id ? { id: v.captain._id, name: v.captain.name, phone: v.captain.phone } : null,
   lastSeenAt: v.lastSeenAt,
+  location: svc.vehicleLocation(v),
   lockers: lockerStats
 });
 
 // GET /api/admin/vehicles
+const memCaptainRef = (id) => {
+  const u = memUsers.find((x) => String(x._id) === String(id));
+  return u ? { _id: u._id, name: u.name, phone: u.phone } : null;
+};
+const memVehicleView = (v) => vehicleAdminView({ ...v, captain: memCaptainRef(v.captain) }, memFleet.lockerStats(v._id));
+
 exports.listVehicles = async (req, res) => {
-  if (!isDbConnected()) {
-    return res.json({
-      vehicles: [
-        { id: 'veh_b4', code: 'HM-B4', type: 'bike', lockerCount: 2, status: 'idle', captain: { name: 'Captain S. Priya', phone: '9000000003' }, lastSeenAt: null, lockers: { free: 2 } },
-        { id: 'veh_a2', code: 'HM-A2', type: 'auto', lockerCount: 8, status: 'idle', captain: { name: 'Captain S. Priya', phone: '9000000003' }, lastSeenAt: null, lockers: { free: 8 } },
-        { id: 'veh_01', code: 'HM-01', type: 'van', lockerCount: 20, status: 'active', captain: { name: 'Captain R. Kumar', phone: '9000000002' }, lastSeenAt: new Date(), lockers: { free: 20 } },
-        { id: 'veh_t1', code: 'HM-T1', type: 'truck', lockerCount: 48, status: 'idle', captain: { name: 'Captain R. Kumar', phone: '9000000002' }, lastSeenAt: null, lockers: { free: 48 } }
-      ]
-    });
-  }
+  if (!isDbConnected()) return res.json({ vehicles: memFleet.list().map(memVehicleView) });
   const [vehicles, counts] = await Promise.all([
     Vehicle.find().populate('captain', 'name phone').sort({ code: 1 }).lean(),
     Locker.aggregate([{ $group: { _id: { vehicle: '$vehicle', status: '$status' }, n: { $sum: 1 } } }])
@@ -701,6 +744,14 @@ exports.listVehicles = async (req, res) => {
 // POST /api/admin/vehicles { code, type, lockerCount?, captainId?, status? }
 exports.createVehicle = async (req, res) => {
   const { code, type, lockerCount, captainId, status } = req.body;
+  if (!isDbConnected()) {
+    if (memFleet.byRef(code)) throw new AppError(409, `Vehicle ${code} already exists.`, 'DUPLICATE');
+    if (captainId && !memUsers.some((u) => String(u._id) === String(captainId) && u.role === 'captain')) throw new AppError(400, 'captainId must be a user with the captain role.', 'NOT_A_CAPTAIN');
+    const v = memFleet.add({ code, type, lockerCount, captain: captainId || null, status: status || 'idle' });
+    audit.recordFromReq(req, { category: 'fleet', action: 'admin.vehicle_created', vehicleCode: v.code, target: { type: 'vehicle', id: v.code, label: v.type }, message: `Vehicle ${v.code} (${v.type}, ${v.lockerCount} lockers) registered`, changes: { after: { code: v.code, type: v.type, lockerCount: v.lockerCount, status: v.status } } });
+    realtime.emitSync({ event: 'sync:fleet_updated', vehicleCode: v.code, captainId: v.captain ? String(v.captain) : null, payload: { vehicleCode: v.code, action: 'created' } });
+    return res.status(201).json({ vehicle: memVehicleView(v) });
+  }
   const vehicle = await Vehicle.create({
     code, type, status,
     lockerCount: lockerCount || DEFAULT_LOCKERS[type],
@@ -727,6 +778,22 @@ exports.createVehicle = async (req, res) => {
 // PATCH /api/admin/vehicles/:id { type?, lockerCount?, captainId?, status? }
 exports.updateVehicle = async (req, res) => {
   const vehicle = await findVehicle(req.params.id);
+  if (!isDbConnected()) {
+    const before = { type: vehicle.type, status: vehicle.status, lockerCount: vehicle.lockerCount, captain: vehicle.captain ? String(vehicle.captain) : null };
+    const { type, lockerCount, captainId, status } = req.body;
+    if (captainId && !memUsers.some((u) => String(u._id) === String(captainId) && u.role === 'captain')) throw new AppError(400, 'captainId must be a user with the captain role.', 'NOT_A_CAPTAIN');
+    if (type) vehicle.type = type;
+    if (status) vehicle.status = status;
+    if (captainId !== undefined) vehicle.captain = captainId || null;
+    if (lockerCount && lockerCount !== vehicle.lockerCount) {
+      if (memFleet.lockersOf(vehicle._id).some((l) => l.status === 'holding' || l.status === 'out_for_delivery')) throw new AppError(409, 'Lockers can only be resized when all of them are free.', 'LOCKERS_BUSY');
+      memFleet.resize(vehicle, lockerCount);
+    }
+    audit.recordFromReq(req, { category: 'fleet', action: 'admin.vehicle_updated', vehicleCode: vehicle.code, target: { type: 'vehicle', id: vehicle.code }, message: `Vehicle ${vehicle.code} updated`, changes: { before, after: { type: vehicle.type, status: vehicle.status, lockerCount: vehicle.lockerCount, captain: vehicle.captain ? String(vehicle.captain) : null } } });
+    realtime.emitSync({ event: 'sync:fleet_updated', vehicleCode: vehicle.code, captainId: vehicle.captain ? String(vehicle.captain) : null, payload: { vehicleCode: vehicle.code, status: vehicle.status, action: 'updated' } });
+    if (before.captain && before.captain !== (vehicle.captain ? String(vehicle.captain) : null)) realtime.emitToCaptain(before.captain, 'sync:fleet_updated', { vehicleCode: vehicle.code, action: 'unassigned' });
+    return res.json({ vehicle: memVehicleView(vehicle) });
+  }
   const before = { type: vehicle.type, status: vehicle.status, lockerCount: vehicle.lockerCount, captain: vehicle.captain ? String(vehicle.captain) : null };
   const { type, lockerCount, captainId, status } = req.body;
   if (type) vehicle.type = type;
@@ -768,6 +835,14 @@ exports.updateVehicle = async (req, res) => {
 // DELETE /api/admin/vehicles/:id
 exports.deleteVehicle = async (req, res) => {
   const vehicle = await findVehicle(req.params.id);
+  if (!isDbConnected()) {
+    const active = Array.from(memBookings.values()).filter((b) => b.vehicle && b.vehicle.code === vehicle.code && svc.ACTIVE.includes(b.status)).length;
+    if (active) throw new AppError(409, `${vehicle.code} still has ${active} active booking(s). Reassign them first.`, 'VEHICLE_BUSY');
+    memFleet.remove(vehicle._id);
+    audit.recordFromReq(req, { category: 'fleet', action: 'admin.vehicle_deleted', severity: 'warn', vehicleCode: vehicle.code, target: { type: 'vehicle', id: vehicle.code }, message: `Vehicle ${vehicle.code} removed from fleet`, changes: { before: { code: vehicle.code, type: vehicle.type } } });
+    realtime.emitSync({ event: 'sync:fleet_updated', vehicleCode: vehicle.code, captainId: vehicle.captain ? String(vehicle.captain) : null, payload: { vehicleCode: vehicle.code, action: 'deleted' } });
+    return res.json({ ok: true, deleted: vehicle.code });
+  }
   const active = await Booking.countDocuments({ vehicle: vehicle._id, status: { $in: svc.ACTIVE } });
   if (active) throw new AppError(409, `${vehicle.code} still has ${active} active booking(s). Reassign them first.`, 'VEHICLE_BUSY');
   const snapshot = { id: String(vehicle._id), code: vehicle.code, type: vehicle.type, lockerCount: vehicle.lockerCount, status: vehicle.status, captain: vehicle.captain ? String(vehicle.captain) : null };
@@ -799,9 +874,7 @@ const captainView = (u, vehicles = []) => ({ id: u._id, name: u.name, phone: u.p
 exports.listCaptains = async (req, res) => {
   if (!isDbConnected()) {
     const caps = memUsers.filter((u) => u.role === 'captain');
-    return res.json({
-      captains: caps.map((c) => captainView(c, c.phone === '9000000002' ? ['HM-01', 'HM-T1'] : ['HM-B4', 'HM-A2']))
-    });
+    return res.json({ captains: caps.map((c) => captainView(c, memFleet.byCaptain(c._id).map((v) => v.code))) });
   }
   const captains = await User.find({ role: 'captain' }).sort({ name: 1 }).lean();
   const vehicles = captains.length
@@ -821,6 +894,14 @@ exports.listCaptains = async (req, res) => {
 // POST /api/admin/captains { name, phone }  (promotes an existing customer with that phone)
 exports.createCaptain = async (req, res) => {
   const { name, phone } = req.body;
+  if (!isDbConnected()) {
+    let u = memUsers.find((x) => x.phone === phone);
+    if (u && u.role !== 'customer') throw new AppError(409, `This phone already belongs to a ${u.role}.`, 'DUPLICATE');
+    if (u) { u.role = 'captain'; u.name = name; } else u = await createUser({ name, phone, role: 'captain' }, User);
+    audit.recordFromReq(req, { category: 'admin', action: 'admin.captain_created', target: { type: 'user', id: String(u._id), label: `${u.name} (${u.phone})` }, message: `Captain registered: ${u.name} (${u.phone})`, changes: { after: { id: String(u._id), name: u.name, phone: u.phone, role: u.role } } });
+    realtime.emitSync({ event: 'sync:fleet_updated', captainId: String(u._id), payload: { action: 'captain_created' } });
+    return res.status(201).json({ captain: captainView(u) });
+  }
   let user = await User.findOne({ phone });
   if (user && user.role !== 'customer') throw new AppError(409, `This phone already belongs to a ${user.role}.`, 'DUPLICATE');
   if (user) { user.role = 'captain'; user.name = name; await user.save(); }
@@ -837,6 +918,13 @@ exports.createCaptain = async (req, res) => {
 };
 
 async function findCaptain(id) {
+  if (!isDbConnected()) {
+    const u = memUsers.find((x) => String(x._id) === String(id) && x.role === 'captain');
+    if (!u) throw new AppError(404, 'Captain not found.', 'CAPTAIN_NOT_FOUND');
+    if (typeof u.save !== 'function') u.save = async function save() { return this; };
+    if (typeof u.deleteOne !== 'function') u.deleteOne = async function deleteOne() { const i = memUsers.indexOf(this); if (i > -1) memUsers.splice(i, 1); };
+    return u;
+  }
   const user = await User.findOne({ _id: id, role: 'captain' });
   if (!user) throw new AppError(404, 'Captain not found.', 'CAPTAIN_NOT_FOUND');
   return user;
@@ -864,7 +952,8 @@ exports.updateCaptain = async (req, res) => {
 exports.deleteCaptain = async (req, res) => {
   const user = await findCaptain(req.params.id);
   const snapshot = { id: String(user._id), name: user.name, phone: user.phone, email: user.email || null, role: user.role };
-  await Vehicle.updateMany({ captain: user._id }, { $set: { captain: null } });
+  if (isDbConnected()) await Vehicle.updateMany({ captain: user._id }, { $set: { captain: null } });
+  else memFleet.byCaptain(user._id).forEach((v) => { v.captain = null; });
   await user.deleteOne();
   audit.recordFromReq(req, {
     category: 'admin',
@@ -1091,4 +1180,106 @@ exports.verifyUpiPayment = async (req, res) => {
   });
 
   res.json({ ok: true, booking: svc.staffView(booking) });
+};
+
+
+/* ---------------- People: staff and roles ---------------- */
+
+const userView = (u) => ({ id: u._id, name: u.name, phone: u.phone || null, email: u.email || null, role: u.role });
+
+async function loadUser(id) {
+  if (!isDbConnected()) {
+    const u = memUsers.find((x) => String(x._id) === String(id));
+    if (!u) throw new AppError(404, 'User not found.', 'USER_NOT_FOUND');
+    if (typeof u.save !== 'function') u.save = async function save() { return this; };
+    return u;
+  }
+  const u = await User.findById(id);
+  if (!u) throw new AppError(404, 'User not found.', 'USER_NOT_FOUND');
+  return u;
+}
+
+async function countAdmins() {
+  return isDbConnected() ? User.countDocuments({ role: 'admin' }) : memUsers.filter((u) => u.role === 'admin').length;
+}
+
+async function applyRole(req, user, role) {
+  if (String(user._id) === String(req.user._id) && role !== user.role) {
+    throw new AppError(400, "You can't change your own role. Ask another admin.", 'OWN_ROLE');
+  }
+  if (user.role === 'admin' && role !== 'admin' && (await countAdmins()) <= 1) {
+    throw new AppError(409, 'This is the only admin. Add another admin before changing this one.', 'LAST_ADMIN');
+  }
+  const before = user.role;
+  if (before === 'captain' && role !== 'captain') {
+    if (isDbConnected()) await Vehicle.updateMany({ captain: user._id }, { $set: { captain: null } });
+    else memFleet.byCaptain(user._id).forEach((v) => { v.captain = null; });
+  }
+  user.role = role;
+  await user.save();
+  audit.recordFromReq(req, {
+    category: 'admin',
+    action: 'admin.user_role_changed',
+    severity: role === 'admin' || before === 'admin' ? 'warn' : 'info',
+    target: { type: 'user', id: String(user._id), label: `${user.name} (${user.phone || user.email || ''})` },
+    message: `${user.name} changed from ${before} to ${role}`,
+    changes: { before: { role: before }, after: { role } }
+  });
+  realtime.emitToUser(String(user._id), 'account:role', { role });
+  realtime.emitSync({ event: 'sync:fleet_updated', captainId: role === 'captain' || before === 'captain' ? String(user._id) : null, payload: { action: 'role_changed', userId: String(user._id), role } });
+  return before;
+}
+
+// POST /api/admin/staff { name, phone, role: 'captain' | 'admin' }  (adds or promotes by mobile number)
+exports.createStaff = async (req, res) => {
+  const { name, phone, role } = req.body;
+  let user = isDbConnected() ? await User.findOne({ phone }) : await findUserByPhone(phone, User);
+  if (user && user.role === role) throw new AppError(409, `${user.name} is already a ${role}.`, 'DUPLICATE');
+  let created = false;
+  if (!user) {
+    user = await createUser({ name, phone, role: 'customer' }, User);
+    created = true;
+  } else if (name && (!user.name || user.name === 'HoldMate customer')) {
+    user.name = name;
+  }
+  if (typeof user.save !== 'function') user.save = async function save() { return this; };
+  await applyRole(req, user, role);
+  res.status(created ? 201 : 200).json({ user: userView(user), created });
+};
+
+// PATCH /api/admin/users/:id/role { role }
+exports.setUserRole = async (req, res) => {
+  const user = await loadUser(req.params.id);
+  if (user.role === req.body.role) return res.json({ user: userView(user), unchanged: true });
+  await applyRole(req, user, req.body.role);
+  res.json({ user: userView(user) });
+};
+
+/* ---------------- Lockers ---------------- */
+
+// PATCH /api/admin/vehicles/:id/lockers/:label { disabled }
+exports.setLocker = async (req, res) => {
+  const vehicle = await findVehicle(req.params.id);
+  const label = String(req.params.label || '').toUpperCase();
+  const disabled = Boolean(req.body.disabled);
+  let locker;
+  if (!isDbConnected()) locker = memFleet.lockersOf(vehicle._id).find((l) => l.label === label);
+  else locker = await Locker.findOne({ vehicle: vehicle._id, label });
+  if (!locker) throw new AppError(404, `Locker ${label} not found on ${vehicle.code}.`, 'LOCKER_NOT_FOUND');
+  if (locker.status === 'holding' || locker.status === 'out_for_delivery') {
+    throw new AppError(409, `Locker ${label} has bags in it right now. Disable it after it's emptied.`, 'LOCKER_BUSY');
+  }
+  const next = disabled ? 'disabled' : 'free';
+  if (!isDbConnected()) memFleet.setLockerStatus(locker._id, next);
+  else await Locker.updateOne({ _id: locker._id }, { $set: { status: next, booking: null } });
+  audit.recordFromReq(req, {
+    category: 'fleet',
+    action: disabled ? 'admin.locker_disabled' : 'admin.locker_enabled',
+    vehicleCode: vehicle.code,
+    target: { type: 'locker', id: `${vehicle.code}/${label}` },
+    message: `Locker ${label} on ${vehicle.code} ${disabled ? 'taken out of use' : 'back in use'}`,
+    changes: { before: { status: locker.status }, after: { status: next } }
+  });
+  realtime.emitSync({ event: 'sync:fleet_updated', vehicleCode: vehicle.code, payload: { vehicleCode: vehicle.code, action: 'locker', label, status: next } });
+  res.json({ ok: true, vehicle: vehicle.code, label, status: next });
 };

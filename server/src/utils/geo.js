@@ -13,11 +13,12 @@ function haversine(a, b) {
 }
 const roadKm = (a, b) => haversine(a, b) * ROAD_FACTOR;
 const kmFromHub = (p) => haversine(env.HUB, p);
-const inZone = (p) => kmFromHub(p) <= env.SERVICE_RADIUS_KM;
+const serviceRadiusKm = () => require('../services/settings.service').get().serviceRadiusKm;
+const inZone = (p) => kmFromHub(p) <= serviceRadiusKm();
 const round1 = (n) => Math.round(n * 10) / 10;
 
 /** GeoJSON helpers (GeoJSON stores [lng, lat]). */
 const toPoint = (lat, lng) => ({ type: 'Point', coordinates: [lng, lat] });
 const fromPoint = (pt) => (pt && Array.isArray(pt.coordinates) && pt.coordinates.length === 2 ? { lat: pt.coordinates[1], lng: pt.coordinates[0] } : null);
 
-module.exports = { haversine, roadKm, kmFromHub, inZone, round1, toPoint, fromPoint };
+module.exports = { haversine, roadKm, kmFromHub, inZone, serviceRadiusKm, round1, toPoint, fromPoint };

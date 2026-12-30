@@ -4,6 +4,7 @@
 const bcrypt = require('bcryptjs');
 const { Vehicle, Booking } = require('../models');
 const { isDbConnected, memBookings } = require('../models/memStore');
+const memFleet = require('../models/memFleet');
 const AppError = require('../utils/AppError');
 const { istDayRange } = require('../utils/time');
 const svc = require('../services/booking.service');
@@ -60,13 +61,11 @@ function broadcastStatus(booking, extra = {}) {
 // GET /api/captain/jobs  — active jobs plus anything scheduled for today (IST)
 exports.jobs = async (req, res) => {
   if (!isDbConnected()) {
-    const vehicles = req.user.role === 'admin'
-      ? [{ code: 'HM-01', type: 'van' }, { code: 'HM-A2', type: 'auto' }, { code: 'HM-B4', type: 'bike' }, { code: 'HM-T1', type: 'truck' }]
-      : req.user.phone === '9000000002'
-        ? [{ code: 'HM-01', type: 'van' }, { code: 'HM-T1', type: 'truck' }]
-        : [{ code: 'HM-B4', type: 'bike' }, { code: 'HM-A2', type: 'auto' }];
+    const own = req.user.role === 'admin' ? memFleet.list() : memFleet.byCaptain(req.user._id);
+    const vehicles = own.map((v) => ({ code: v.code, type: v.type }));
     const codes = new Set(vehicles.map((v) => v.code));
-    const list = Array.from(memBookings.values()).filter((b) => !b.vehicle || codes.has(b.vehicle.code) || req.user.role === 'admin');
+    // Only bookings on this captain's own vehicles (admins see every vehicle)
+    const list = Array.from(memBookings.values()).filter((b) => b.vehicle && codes.has(b.vehicle.code) && svc.ACTIVE.includes(b.status));
     const safeJobs = list.map((b) => {
       const v = svc.staffView(b);
       delete v.price;
@@ -134,7 +133,7 @@ exports.updateStatus = async (req, res) => {
   if (status === 'picked_up' && photos && photos.length) booking.photos.push(...photos);
   svc.pushStatus(booking, status, req.user._id, { actorName: req.user.name, actorRole: req.user.role || 'captain' });
   await booking.save();
-  if (isDbConnected()) await svc.syncLocker(booking);
+  await svc.syncLocker(booking);
   broadcastStatus(booking, {
     adminAlert: {
       category: 'captain',
@@ -212,7 +211,7 @@ exports.handover = async (req, res) => {
   });
   await growth.creditCompletedBooking(booking);
   await booking.save();
-  if (isDbConnected()) await svc.releaseLocker(booking.locker, booking._id);
+  await svc.releaseLocker(booking.locker, booking._id);
   broadcastStatus(booking, {
     adminAlert: {
       category: 'captain',

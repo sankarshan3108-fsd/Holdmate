@@ -18,7 +18,8 @@ const point = z.object({ lat, lng, name: z.string().trim().max(160).optional() }
 const place = z.object({ name: z.string().trim().min(1, 'Place name is required').max(160), lat, lng }).strict();
 
 const serviceType = z.enum(['standard', 'scheduled', 'express', 'store', 'events']);
-const hours = z.coerce.number().int().min(LIMITS.minHours).max(LIMITS.maxHours);
+// Hold limits are admin settings, checked when the schedule is resolved; this is only a sanity bound
+const hours = z.coerce.number().int().min(1).max(720);
 const bags = z.coerce.number().int().min(1).max(LIMITS.maxBags);
 const weightKg = z.coerce.number().min(1).max(LIMITS.maxWeightKg);
 

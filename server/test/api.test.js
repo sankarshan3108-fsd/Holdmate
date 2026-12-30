@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { simulateDb } = require('./helpers/db');
 const bcrypt = require('bcryptjs');
 
 process.env.MONGODB_URI = 'mongodb://localhost:27017/holdmate_test';
@@ -202,6 +203,7 @@ test('bookings.create rejects outside-zone, same-place, and full-fleet requests;
 });
 
 test('admin.deleteVehicle blocks when active bookings exist and admin.deleteCaptain unassigns vehicles', async (t) => {
+  simulateDb(t);
   t.mock.method(Vehicle, 'findOne', async () => ({ _id: 'v1', code: 'HM-01' }));
   t.mock.method(Booking, 'countDocuments', async () => 2);
   await assert.rejects(

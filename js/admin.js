@@ -1,1923 +1,686 @@
 /* ==========================================================================
-   HoldMate Admin Portal Logic
-   Executive Operations, Fleet Analytics & Immutable Audit Ledger
+   HoldMate — admin.js
+   The admin console: overview and live alerts, bookings (assign, status,
+   reschedule, cancel and refund, handover unlock, UPI checks, messages),
+   fleet and lockers, people and roles, business settings, coupons and
+   campuses, and the activity log. Every action is checked again by the
+   server; this page only shows what the API allows.
    ========================================================================== */
 (function () {
   'use strict';
 
-  let currentBookings = [];
-  let bookingsPage = 1;
-  let bookingsLimit = 50;
-  let bookingsPages = 1;
-
-  let currentVehicles = [];
-  let currentCaptains = [];
-  let currentCustomers = [];
-
-  let currentLogs = [];
-  let logsPage = 1;
-  let logsLimit = 50;
-  let logsPages = 1;
-  let logsTotal = 0;
-
-  let activeReassignBookingId = null;
-  let activeOverrideBookingId = null;
-  let activeInspectedBookingId = null;
-  let activeAssignCaptainVehicleCode = null;
-  let liveAlerts = [];
-  let syncRefreshTimer = null;
-  let adminSocket = null;
-
-  const $ = (sel) => document.querySelector(sel);
-  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
-
-  function esc(v) {
-    return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, (c) => ({
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;'
-    }[c]));
+  const HM = window.HM;
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  const esc = HM.esc;
+  const money = HM.rupees;
+  const F = HM.quote.fmt;
+  const STATUS = { booked: 'Booked', picked_up: 'Picked up', in_locker: 'In locker', on_the_way: 'On the way', arrived: 'Arrived', delivered: 'Delivered', cancelled: 'Cancelled' };
+  const PAY = { paid: 'Paid', pending: 'Not paid', pending_verification: 'UPI to check', refunded: 'Refunded', refund_pending: 'Refund pending', failed: 'Failed' };
+  const VEH = { bike: '2-wheeler', auto: 'Auto', van: 'Van', truck: 'Truck' };
+  const badge = (s) => `<span class="badge badge--${esc(s)}">${esc(STATUS[s] || s)}</span>`;
+  const payBadge = (p) => {
+    const s = (p && p.status) || 'pending';
+    const cls = s === 'paid' ? 'ok' : s === 'pending_verification' ? 'warn' : s.startsWith('refund') ? 'neutral' : 'neutral';
+    return `<span class="badge badge--${cls}">${esc(PAY[s] || s)}</span>`;
+  };
+  const when = (d) => (d ? F.fmtWhen(d) : '');
+  async function call(path, opts) {
+    try { return await HM.api(path, { silent: true, ...(opts || {}) }); } catch (err) { HM.toast(err.message, 'err', 5000); throw err; }
   }
 
-  function fmtDateTime(iso) {
-    if (!iso) return '—';
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return '—';
-    return d.toLocaleString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
-    });
+  let me = null;
+  let vehicles = [];
+  let captains = [];
+
+  /* ---------- Guard: admins only ---------- */
+  HM.auth.ready.then((u) => {
+    if (!u) { location.replace('/login.html?staff=1&redirect=' + encodeURIComponent('/admin.html')); return; }
+    if (u.role !== 'admin') { location.replace(u.role === 'captain' ? '/captain.html' : '/dashboard.html'); return; }
+    me = u;
+    $('#who').textContent = `${u.name || 'Admin'}${u.phone ? `, +91 ${u.phone}` : ''}`;
+    start();
+  });
+  $('#signout').addEventListener('click', async () => { await HM.auth.logout(); location.href = '/'; });
+
+  /* ---------- Navigation ---------- */
+  const VIEWS = ['overview', 'bookings', 'fleet', 'people', 'settings', 'growth', 'activity'];
+  const loaded = {};
+  function show(view) {
+    if (!VIEWS.includes(view)) view = 'overview';
+    VIEWS.forEach((v) => { $(`#v-${v}`).hidden = v !== view; });
+    $$('.con-nav__item').forEach((b) => (b.dataset.view === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+    if (location.hash !== `#${view}`) history.replaceState(null, '', `#${view}`);
+    const load = { overview: loadOverview, bookings: loadBookings, fleet: loadFleet, people: loadPeople, settings: loadSettings, growth: loadGrowth, activity: loadLogs }[view];
+    if (!loaded[view] || view === 'overview') { loaded[view] = true; load(); }
+    if (view === 'overview' && fleetMap) fleetMap.then((m) => m && m.resize());
+  }
+  $$('.con-nav__item').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
+  document.addEventListener('click', (e) => { const j = e.target.closest('[data-jump]'); if (j) show(j.dataset.jump); });
+
+  async function loadRefs() {
+    const [v, c] = await Promise.all([call('/admin/vehicles').catch(() => ({ vehicles: [] })), call('/admin/captains').catch(() => ({ captains: [] }))]);
+    vehicles = v.vehicles || [];
+    captains = c.captains || [];
   }
 
-  function showToast(msg, isError = false) {
-    const toasts = $('#toasts');
-    if (!toasts) return;
-    const el = document.createElement('div');
-    el.className = 'toast toast--' + (isError ? 'err' : 'ok');
-    el.textContent = msg;
-    toasts.appendChild(el);
-    setTimeout(() => { el.remove(); }, 4000);
-  }
-
-  async function init() {
-    setupAuthListeners();
-    setupTabListeners();
-    setupModalListeners();
-
-    const user = await HM.auth.ready;
-    if (user && user.role === 'admin') {
-      onAdminAuthenticated(user);
-    } else {
-      showAuth();
-    }
-  }
-
-  function showAuth() {
-    $('#admin-auth').hidden = false;
-    $('#admin-main').hidden = true;
-    $('#admin-user-name').textContent = 'Guest';
-  }
-
-  function setAuthErr(msg) {
-    const el = $('#adm-auth-err');
-    if (!el) return;
-    el.textContent = msg || '';
-    el.hidden = !msg;
-  }
-
-  function setupAuthListeners() {
-    $('#btn-adm-send-otp').addEventListener('click', async () => {
-      const phone = $('#adm-phone').value.trim();
-      setAuthErr('');
-      if (!phone) { setAuthErr('Please enter mobile number.'); return showToast('Please enter mobile number', true); }
-      try {
-        $('#btn-adm-send-otp').disabled = true;
-        await HM.auth.requestOtp(phone);
-        $('#admin-step-phone').hidden = true;
-        $('#admin-step-otp').hidden = false;
-        showToast('Verification code sent to ' + phone);
-      } catch (err) {
-        setAuthErr(err.message);
-        showToast(err.message, true);
-      } finally {
-        $('#btn-adm-send-otp').disabled = false;
-      }
-    });
-
-    $('#btn-adm-verify-otp').addEventListener('click', async () => {
-      const phone = $('#adm-phone').value.trim();
-      const otp = $('#adm-otp').value.trim();
-      setAuthErr('');
-      if (!otp || otp.length !== 6) { setAuthErr('Enter the 6-digit OTP.'); return showToast('Enter 6-digit OTP', true); }
-      try {
-        $('#btn-adm-verify-otp').disabled = true;
-        const user = await HM.auth.verifyOtp(phone, otp);
-        if (user.role !== 'admin') {
-          const msg = `Access denied: ${phone} has role "${user.role}", not admin.`;
-          setAuthErr(msg);
-          showToast(msg, true);
-          await HM.auth.logout();
-          return;
-        }
-        onAdminAuthenticated(user);
-      } catch (err) {
-        setAuthErr(err.message);
-        showToast(err.message, true);
-      } finally {
-        $('#btn-adm-verify-otp').disabled = false;
-      }
-    });
-
-    const quickDemoBtn = $('#btn-adm-quick-demo');
-    if (quickDemoBtn) {
-      quickDemoBtn.addEventListener('click', async () => {
-        setAuthErr('');
-        try {
-          quickDemoBtn.disabled = true;
-          quickDemoBtn.textContent = 'Authenticating Admin...';
-          const res = await HM.api('/auth/quick-role', {
-            method: 'POST',
-            body: { role: 'admin', phone: '9000000001' }
-          });
-          if (res && res.user) {
-            if (res.user.role !== 'admin') {
-              throw new Error(`Account role "${res.user.role}" cannot open Admin Portal.`);
-            }
-            if (HM.auth.setSession) HM.auth.setSession(res.user, res.token);
-            else HM.auth.user = res.user;
-            showToast('Authenticated as HoldMate Operations Admin!', false);
-            onAdminAuthenticated(res.user);
-          }
-        } catch (e) {
-          setAuthErr(e.message);
-          showToast('Failed to authenticate: ' + e.message, true);
-        } finally {
-          quickDemoBtn.disabled = false;
-          quickDemoBtn.textContent = '1-Click Instant Admin Access (Demo)';
-        }
-      });
-    }
-
-    $('#btn-admin-logout').addEventListener('click', async () => {
-      if (adminSocket) {
-        try { adminSocket.disconnect(); } catch (e) {}
-      }
-      await HM.auth.logout();
-      location.reload();
-    });
-  }
-
-  function connectLiveAuditStream() {
-    if (typeof window.io !== 'function') return;
+  /* ==================== Overview ==================== */
+  let fleetMap = null;
+  async function loadOverview() {
     try {
-      const token = sessionStorage.getItem('hm_bearer') || '';
-      adminSocket = window.io({ auth: token ? { token } : undefined, withCredentials: true });
-      const pill = $('#admin-live-pill');
-
-      adminSocket.on('connect', () => {
-        adminSocket.emit('admin:join', token, (ack) => {
-          if (pill && ack && ack.ok) {
-            pill.textContent = '● Live Audit Stream';
-            pill.style.background = 'rgba(16,185,129,0.16)';
-            pill.style.color = '#34d399';
-            pill.style.borderColor = 'rgba(16,185,129,0.35)';
-          }
-        });
-      });
-
-      adminSocket.on('disconnect', () => {
-        if (pill) {
-          pill.textContent = '● Stream Reconnecting';
-          pill.style.background = 'rgba(245,158,11,0.16)';
-          pill.style.color = '#f59e0b';
-          pill.style.borderColor = 'rgba(245,158,11,0.35)';
-        }
-      });
-
-      adminSocket.on('audit:event', (ev) => {
-        if (!ev) return;
-        const totalEl = $('#stat-audit-total');
-        if (totalEl) {
-          const cur = parseInt((totalEl.textContent || '0').replace(/,/g, ''), 10) || 0;
-          totalEl.textContent = (cur + 1).toLocaleString('en-IN');
-        }
-        const liveToggle = $('#log-live-toggle');
-        const logsPane = $('#pane-logs');
-        if (liveToggle && liveToggle.checked && logsPane && !logsPane.hidden && logsPage === 1 && !hasActiveLogFilters()) {
-          currentLogs.unshift(ev);
-          if (currentLogs.length > logsLimit) currentLogs.length = logsLimit;
-          logsTotal += 1;
-          renderLogs(currentLogs);
-        }
-      });
-
-      adminSocket.on('admin:alert', (alert) => {
-        if (!alert) return;
-        liveAlerts.unshift(alert);
-        if (liveAlerts.length > 50) liveAlerts.length = 50;
-        renderLiveAlerts();
-        showToast(`${alert.title}: ${alert.message}`, alert.severity === 'critical' || alert.severity === 'warn');
-      });
-
-      adminSocket.on('sync:vehicle_location', (loc) => {
-        if (!loc || !loc.vehicleCode) return;
-        const cell = document.querySelector(`[data-veh-loc="${loc.vehicleCode}"]`);
-        if (cell) {
-          cell.textContent = `${Number(loc.lat).toFixed(4)}° N, ${Number(loc.lng).toFixed(4)}° E (${loc.speed || 0} km/h · LIVE)`;
-        }
-      });
-
-      adminSocket.on('sync:update', (data) => {
-        clearTimeout(syncRefreshTimer);
-        syncRefreshTimer = setTimeout(() => {
-          loadStats();
-          loadBookings();
-          loadFleet();
-          loadCustomers();
-          if ($('#pane-partners') && !$('#pane-partners').hidden) loadPartners();
-          if ($('#pane-growth') && !$('#pane-growth').hidden) loadAdminReviews();
-          if ($('#pane-bi') && !$('#pane-bi').hidden) loadBIAnalytics();
-          if (activeInspectedBookingId && $('#modal-customer-ticket') && !$('#modal-customer-ticket').hidden && data && data.bookingId === activeInspectedBookingId) {
-            openTicketModal(activeInspectedBookingId);
-          }
-        }, 300);
-      });
-    } catch (e) {
-      console.warn('Live audit socket unavailable:', e);
-    }
+      const [s, late, upi] = await Promise.all([
+        call('/admin/stats'),
+        call('/admin/bookings?sla=overdue&limit=20').catch(() => ({ bookings: [] })),
+        call('/admin/bookings?search=&limit=100').catch(() => ({ bookings: [] }))
+      ]);
+      const by = (s.bookings && s.bookings.byStatus) || {};
+      const active = ['booked', 'picked_up', 'in_locker', 'on_the_way', 'arrived'].reduce((n, k) => n + (by[k] || 0), 0);
+      const lk = s.lockers || {};
+      const veh = s.vehicles || {};
+      $('#ov-stats').innerHTML = [
+        [s.bookings && s.bookings.today, 'Pickups today'],
+        [active, 'Bookings in progress'],
+        [by.delivered || 0, 'Delivered'],
+        [money(s.revenue && s.revenue.bookedValue), 'Booked value'],
+        [money(s.revenue && s.revenue.byPaymentStatus && s.revenue.byPaymentStatus.paid), 'Paid'],
+        [s.customers, 'Customers'],
+        [`${veh.active || 0} / ${(veh.active || 0) + (veh.idle || 0) + (veh.offline || 0)}`, 'Vehicles active'],
+        [`${lk.free || 0}`, 'Lockers free']
+      ].map(([v, k]) => `<div class="stat-card"><b>${esc(v == null ? 0 : v)}</b><span>${k}</span></div>`).join('');
+      const items = [];
+      (upi.bookings || []).filter((b) => b.payment && b.payment.status === 'pending_verification').forEach((b) => items.push(`<li><b class="mono">${esc(b.bookingId)}</b>: UPI reference ${esc(b.payment.ref || '')} to check <button type="button" class="btn btn--sm btn--secondary" data-open="${esc(b.bookingId)}">Open</button></li>`));
+      (upi.bookings || []).filter((b) => b.handoverLocked).forEach((b) => items.push(`<li><b class="mono">${esc(b.bookingId)}</b>: handover locked after wrong OTPs <button type="button" class="btn btn--sm btn--secondary" data-open="${esc(b.bookingId)}">Open</button></li>`));
+      (late.bookings || []).forEach((b) => items.push(`<li><b class="mono">${esc(b.bookingId)}</b>: drop-off running late (${esc(b.drop && b.drop.name)}) <button type="button" class="btn btn--sm btn--secondary" data-open="${esc(b.bookingId)}">Open</button></li>`));
+      (upi.bookings || []).filter((b) => b.status === 'booked' && !b.vehicle).forEach((b) => items.push(`<li><b class="mono">${esc(b.bookingId)}</b>: no vehicle yet <button type="button" class="btn btn--sm btn--secondary" data-open="${esc(b.bookingId)}">Assign</button></li>`));
+      $('#ov-attention').innerHTML = items.length ? items.slice(0, 12).join('') : '<li>Nothing needs you right now.</li>';
+    } catch (e) { /* toast already shown */ }
+    await loadRefs();
+    if (!fleetMap) fleetMap = HM.trackMap($('#ov-map')).catch(() => { $('#ov-map-note').textContent = "The map couldn't load."; return null; });
+    fleetMap.then((m) => {
+      if (!m) return;
+      const withPos = vehicles.filter((v) => v.location);
+      m.fleet(withPos);
+      $('#ov-map-note').textContent = withPos.length ? `${withPos.length} vehicle${withPos.length === 1 ? '' : 's'} sharing location.` : 'Vehicles appear here once captains share their location.';
+    });
   }
 
-  function renderLiveAlerts() {
-    const badge = $('#admin-alerts-badge');
-    if (badge) badge.textContent = String(liveAlerts.length);
-    const list = $('#admin-alerts-list');
-    if (!list) return;
-    if (!liveAlerts.length) {
-      list.innerHTML = '<p class="muted small">No live alerts yet. Updates from Captain &amp; Customer pages appear here instantly.</p>';
-      return;
-    }
-    list.innerHTML = liveAlerts.map((a) => `
-      <div class="timeline-row">
-        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
-          <span class="badge sev-${esc(a.severity || 'info')}">${esc((a.severity || 'info').toUpperCase())}</span>
-          <span class="muted small mono">${esc(fmtDateTime(a.at))}</span>
+  function addAlert(a) {
+    const box = $('#ov-alerts');
+    if (box.firstElementChild && box.firstElementChild.classList.contains('muted')) box.innerHTML = '';
+    const li = document.createElement('li');
+    li.className = a.severity === 'critical' ? 'is-critical' : a.severity === 'warn' ? 'is-warn' : '';
+    li.innerHTML = `<time>${esc(new Date(a.at || Date.now()).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}</time><b>${esc(a.title || 'Update')}</b> ${esc(a.message || '')}`;
+    box.prepend(li);
+    while (box.children.length > 30) box.lastElementChild.remove();
+    if (a.severity === 'warn' || a.severity === 'critical') HM.toast(`${a.title}: ${a.message}`, a.severity === 'critical' ? 'err' : 'ok', 6000);
+  }
+
+  /* ==================== Bookings ==================== */
+  let bkPage = 1;
+  async function loadBookings(page) {
+    bkPage = page || bkPage;
+    const q = new URLSearchParams({ page: String(bkPage), limit: '25' });
+    const search = $('#f-search').value.trim(); if (search) q.set('search', search);
+    const st = $('#f-status').value; if (st) q.set('status', st);
+    const dt = $('#f-date').value; if (dt) q.set('date', dt);
+    const sla = $('#f-sla').value; if (sla) q.set('sla', sla);
+    try {
+      const d = await call(`/admin/bookings?${q.toString()}`);
+      const rows = d.bookings || [];
+      $('#bk-rows').innerHTML = rows.length ? rows.map((b) => `<tr>
+        <td data-label="Booking" class="mono">${esc(b.bookingId)}</td>
+        <td data-label="Customer">${esc((b.customer && b.customer.name) || '')}<br><span class="muted small">${esc((b.customer && b.customer.phone) || '')}</span></td>
+        <td data-label="Route">${esc(b.pickup && b.pickup.name)} to ${esc(b.drop && b.drop.name)}</td>
+        <td data-label="Pickup">${esc(when(b.pickupTime))}</td>
+        <td data-label="Status">${badge(b.status)}${b.handoverLocked ? ' <span class="badge badge--danger">Locked</span>' : ''}</td>
+        <td data-label="Vehicle">${esc((b.vehicle && b.vehicle.code) || 'None')}</td>
+        <td data-label="Payment">${payBadge(b.payment)}</td>
+        <td data-label="Total" class="num">${money(b.price && b.price.total)}</td>
+        <td><button type="button" class="btn btn--sm btn--secondary" data-open="${esc(b.bookingId)}">Open</button></td>
+      </tr>`).join('') : '<tr><td colspan="9"><div class="empty"><p class="empty__title">No bookings match</p><p class="empty__text">Try clearing the filters.</p></div></td></tr>';
+      $('#bk-pager').innerHTML = `<span>${d.total || 0} booking${d.total === 1 ? '' : 's'}, page ${d.page || 1} of ${d.pages || 1}</span><span class="row">${(d.page || 1) > 1 ? '<button type="button" class="btn btn--sm btn--secondary" data-bkpage="-1">Previous</button>' : ''}${(d.page || 1) < (d.pages || 1) ? '<button type="button" class="btn btn--sm btn--secondary" data-bkpage="1">Next</button>' : ''}</span>`;
+    } catch (e) { $('#bk-rows').innerHTML = '<tr><td colspan="9" class="muted">Could not load bookings.</td></tr>'; }
+  }
+  $('#bk-filters').addEventListener('submit', (e) => { e.preventDefault(); loadBookings(1); });
+  $('#bk-pager').addEventListener('click', (e) => { const b = e.target.closest('[data-bkpage]'); if (b) loadBookings(bkPage + Number(b.dataset.bkpage)); });
+  document.addEventListener('click', (e) => { const o = e.target.closest('[data-open]'); if (o) openBooking(o.dataset.open); });
+
+  /* ---------- Booking detail ---------- */
+  const dlg = $('#dlg-booking');
+  let open = null;
+  async function openBooking(id) {
+    $('#bd-title').textContent = id;
+    $('#bd-body').innerHTML = '<p class="muted">Loading</p>';
+    if (!dlg.open) dlg.showModal();
+    try {
+      if (!vehicles.length) await loadRefs();
+      const d = await call(`/admin/bookings/${encodeURIComponent(id)}/full`);
+      open = d.booking;
+      renderBooking(d);
+    } catch (e) { $('#bd-body').innerHTML = '<p class="notice notice--error">Could not load this booking.</p>'; }
+  }
+
+  function renderBooking(d) {
+    const b = d.booking;
+    const live = !['delivered', 'cancelled'].includes(b.status);
+    const step = ['booked', 'picked_up', 'in_locker', 'on_the_way', 'arrived', 'delivered'].indexOf(b.status);
+    const cust = b.customer || {};
+    const pay = b.payment || {};
+    const facts = [
+      ['Customer', cust.name], ['Phone', cust.phone ? `+91 ${cust.phone}` : ''], ['Email', cust.email],
+      ['From', b.pickup && b.pickup.name], ['To', b.drop && b.drop.name],
+      ['Pickup', when(b.pickupTime)], ['Drop-off', `${when(b.dropTime)}${b.dropWindow ? `, ${b.dropWindow === 'exact' ? 'within 10 min' : b.dropWindow === '1hr' ? 'within 1 hour' : 'within 30 min'}` : ''}`],
+      ['Weight', `${b.weightKg} kg, ${b.bags} bag${b.bags === 1 ? '' : 's'}`], ['Seal', b.sealNumber], ['Locker', b.locker],
+      ['Vehicle', b.vehicle ? `${b.vehicle.code}${b.vehicle.captain ? `, ${b.vehicle.captain.name}` : ''}` : 'Not assigned'],
+      ['Total', money(b.price && b.price.total)], ['Payment', `${PAY[pay.status] || pay.status || 'Not paid'}${pay.ref ? ` (${pay.ref})` : ''}`],
+      ['Handover OTP', b.handoverLocked ? 'Locked after 5 wrong tries' : `${b.handoverAttempts || 0} wrong tries so far`],
+      ['Receiver', b.dropContact ? `${b.dropContact.name}, ${b.dropContact.phone}` : ''], ['Gate note', b.dropInstructions], ['Notes', b.notes]
+    ].filter(([, v]) => v);
+    const photos = (b.photos || []).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Seal photo" loading="lazy" /></a>`).join('');
+    const history = [...(b.statusHistory || []).map((h) => ({ at: h.at, text: `${STATUS[h.status] || h.status}${h.actorName ? ` by ${h.actorName}` : ''}${h.note ? `: ${h.note}` : ''}` })),
+      ...(d.auditLogs || []).map((l) => ({ at: l.occurredAt, text: l.message }))]
+      .sort((x, y) => new Date(y.at) - new Date(x.at)).slice(0, 40);
+    const vehOpts = vehicles.filter((v) => v.status !== 'offline').map((v) => `<option value="${esc(v.code)}"${b.vehicle && b.vehicle.code === v.code ? ' selected' : ''}>${esc(v.code)} (${VEH[v.type] || v.type}${v.captain ? `, ${esc(v.captain.name)}` : ', no captain'}, ${(v.lockers && v.lockers.free) || 0} free)</option>`).join('');
+    const statusOpts = Object.keys(STATUS).map((s) => `<option value="${s}"${s === b.status ? ' selected' : ''}>${STATUS[s]}</option>`).join('');
+
+    $('#bd-title').textContent = `${b.bookingId}: ${STATUS[b.status] || b.status}`;
+    $('#bd-body').innerHTML = `
+      ${b.status === 'cancelled' ? '' : `<ol class="progress">${['Booked', 'Picked up', 'Held', 'On the way', 'Arrived', 'Delivered'].map((s, i) => `<li class="${i < step ? 'is-done' : i === step ? 'is-now' : ''}">${s}</li>`).join('')}</ol>`}
+      <div class="bd-grid">
+        <div>
+          <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+          ${photos ? `<h3 style="margin-top:16px;font-size:1rem">Seal photos</h3><div class="photos">${photos}</div>` : '<p class="muted small" style="margin-top:14px">No seal photos yet.</p>'}
+          <h3 style="margin-top:16px;font-size:1rem">History</h3>
+          <ul class="history">${history.map((h) => `<li><time>${esc(when(h.at))}</time>${esc(h.text)}</li>`).join('')}</ul>
         </div>
-        <div style="font-weight:700;margin-top:4px;">${esc(a.title || 'Update')}</div>
-        <div class="small">${esc(a.message || '')}</div>
-        ${a.bookingId ? `<button type="button" class="btn btn--light btn--sm" data-alert-booking="${esc(a.bookingId)}" style="margin-top:6px;padding:3px 8px;font-size:0.72rem;">Inspect ${esc(a.bookingId)}</button>` : ''}
-      </div>
-    `).join('');
-    list.querySelectorAll('[data-alert-booking]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        $('#admin-alerts-panel').hidden = true;
-        openTicketModal(btn.getAttribute('data-alert-booking'));
-      });
-    });
-  }
-
-  function onAdminAuthenticated(user) {
-    $('#admin-auth').hidden = true;
-    $('#admin-main').hidden = false;
-    $('#admin-user-name').textContent = `${user.name} (Admin)`;
-    connectLiveAuditStream();
-    // Prioritize visible Overview tab requests first, then warm secondary tabs without choking browser connection pool
-    Promise.all([loadStats(), loadBookings(), loadFleet(), loadCaptains()]).finally(() => {
-      setTimeout(() => {
-        loadCustomers();
-        loadLogs();
-        loadPartners();
-      }, 100);
-    });
-  }
-
-  function setupTabListeners() {
-    $$('.tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        $$('.tab-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        const tab = btn.getAttribute('data-tab');
-        $$('.tab-pane').forEach((p) => (p.hidden = true));
-        $(`#pane-${tab}`).hidden = false;
-        if (tab === 'logs') loadLogs();
-        if (tab === 'customers') loadCustomers();
-        if (tab === 'partners') loadPartners();
-        if (tab === 'bi') loadBIAnalytics();
-        if (tab === 'growth') loadGrowthManagement();
-      });
-    });
-
-    const btnAlerts = $('#btn-admin-alerts');
-    if (btnAlerts) btnAlerts.addEventListener('click', () => { $('#admin-alerts-panel').hidden = !$('#admin-alerts-panel').hidden; });
-    const btnCloseAlerts = $('#btn-close-alerts');
-    if (btnCloseAlerts) btnCloseAlerts.addEventListener('click', () => { $('#admin-alerts-panel').hidden = true; });
-    const btnClearAlerts = $('#btn-clear-alerts');
-    if (btnClearAlerts) btnClearAlerts.addEventListener('click', () => { liveAlerts = []; renderLiveAlerts(); });
-    const btnRefreshPartners = $('#btn-refresh-partners');
-    if (btnRefreshPartners) btnRefreshPartners.addEventListener('click', loadPartners);
-
-    const btnRefreshBi = $('#btn-refresh-bi');
-    if (btnRefreshBi) btnRefreshBi.addEventListener('click', loadBIAnalytics);
-    const btnExportBi = $('#btn-export-bi-csv');
-    if (btnExportBi) btnExportBi.addEventListener('click', exportBIReport);
-
-    const revFilter = $('#admin-reviews-filter');
-    if (revFilter) revFilter.addEventListener('change', loadAdminReviews);
-    const btnRefreshReviews = $('#btn-refresh-reviews');
-    if (btnRefreshReviews) btnRefreshReviews.addEventListener('click', loadAdminReviews);
-
-    const formCollege = $('#form-add-college');
-    if (formCollege) formCollege.addEventListener('submit', submitAdminCollege);
-    const formCoupon = $('#form-create-coupon');
-    if (formCoupon) formCoupon.addEventListener('submit', submitAdminCoupon);
-    const formBulk = $('#form-bulk-coupons');
-    if (formBulk) formBulk.addEventListener('submit', submitBulkCoupons);
-
-    // Bookings filters & pagination
-    let bkSearchTimer = null;
-    const bkSearch = $('#bk-search-input');
-    if (bkSearch) {
-      bkSearch.addEventListener('input', () => {
-        clearTimeout(bkSearchTimer);
-        bkSearchTimer = setTimeout(() => { bookingsPage = 1; loadBookings(); }, 250);
-      });
-    }
-    const filterDate = $('#filter-date');
-    if (filterDate) filterDate.addEventListener('change', () => { bookingsPage = 1; loadBookings(); });
-    const filterDropDate = $('#filter-drop-date');
-    if (filterDropDate) filterDropDate.addEventListener('change', () => { bookingsPage = 1; loadBookings(); });
-    const filterSla = $('#filter-sla');
-    if (filterSla) filterSla.addEventListener('change', () => { bookingsPage = 1; loadBookings(); });
-    const filterSort = $('#filter-sort');
-    if (filterSort) filterSort.addEventListener('change', () => { bookingsPage = 1; loadBookings(); });
-    $('#filter-status').addEventListener('change', () => { bookingsPage = 1; loadBookings(); });
-    $('#btn-refresh-admin-bookings').addEventListener('click', () => {
-      loadStats();
-      loadBookings();
-    });
-    const bkLimitSel = $('#bk-limit-select');
-    if (bkLimitSel) {
-      bkLimitSel.addEventListener('change', () => {
-        bookingsLimit = parseInt(bkLimitSel.value, 10) || 50;
-        bookingsPage = 1;
-        loadBookings();
-      });
-    }
-    const bkPrev = $('#bk-prev-btn');
-    const bkNext = $('#bk-next-btn');
-    if (bkPrev) bkPrev.addEventListener('click', () => { if (bookingsPage > 1) { bookingsPage--; loadBookings(); } });
-    if (bkNext) bkNext.addEventListener('click', () => { if (bookingsPage < bookingsPages) { bookingsPage++; loadBookings(); } });
-
-    // Customers search & role filter
-    const applyCustFilter = () => {
-      const q = ($('#cust-search-input')?.value || '').trim().toLowerCase();
-      const role = $('#cust-role-filter')?.value || '';
-      const filtered = currentCustomers.filter((c) => {
-        if (role && c.role !== role) return false;
-        if (!q) return true;
-        return (
-          (c.name && c.name.toLowerCase().includes(q)) ||
-          (c.phone && c.phone.includes(q)) ||
-          (c.email && c.email.toLowerCase().includes(q)) ||
-          (c.id && String(c.id).toLowerCase().includes(q)) ||
-          (c.bookings && c.bookings.some((b) => b.bookingId && b.bookingId.toLowerCase().includes(q)))
-        );
-      });
-      renderCustomers(filtered);
-    };
-
-    const custSearch = $('#cust-search-input');
-    if (custSearch) custSearch.addEventListener('input', applyCustFilter);
-    const custRole = $('#cust-role-filter');
-    if (custRole) custRole.addEventListener('change', applyCustFilter);
-
-    const btnRefreshCust = $('#btn-refresh-admin-customers');
-    if (btnRefreshCust) btnRefreshCust.addEventListener('click', loadCustomers);
-
-    // Logs filters & pagination
-    let logSearchTimer = null;
-    const logSearch = $('#log-search-input');
-    if (logSearch) {
-      logSearch.addEventListener('input', () => {
-        clearTimeout(logSearchTimer);
-        logSearchTimer = setTimeout(() => { logsPage = 1; loadLogs(); }, 250);
-      });
-    }
-    ['#log-source-filter', '#log-category-filter', '#log-severity-filter', '#log-from-date', '#log-to-date'].forEach((sel) => {
-      const el = $(sel);
-      if (el) el.addEventListener('change', () => { logsPage = 1; loadLogs(); });
-    });
-
-    $$('[data-log-preset]').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        $$('[data-log-preset]').forEach((c) => c.classList.remove('active'));
-        chip.classList.add('active');
-        const p = chip.getAttribute('data-log-preset');
-        $('#log-source-filter').value = '';
-        $('#log-category-filter').value = '';
-        $('#log-severity-filter').value = '';
-        if (p === 'client') $('#log-source-filter').value = 'client';
-        else if (p === 'bookings') $('#log-category-filter').value = 'booking';
-        else if (p === 'auth') $('#log-category-filter').value = 'auth';
-        else if (p === 'captain') $('#log-category-filter').value = 'captain';
-        else if (p === 'errors') $('#log-severity-filter').value = 'error';
-        logsPage = 1;
-        loadLogs();
-      });
-    });
-
-    const btnRefreshLogs = $('#btn-refresh-logs');
-    if (btnRefreshLogs) btnRefreshLogs.addEventListener('click', () => { loadStats(); loadLogs(); });
-
-    const logsLimitSel = $('#logs-limit-select');
-    if (logsLimitSel) {
-      logsLimitSel.addEventListener('change', () => {
-        logsLimit = parseInt(logsLimitSel.value, 10) || 50;
-        logsPage = 1;
-        loadLogs();
-      });
-    }
-    const logsPrev = $('#logs-prev-btn');
-    const logsNext = $('#logs-next-btn');
-    if (logsPrev) logsPrev.addEventListener('click', () => { if (logsPage > 1) { logsPage--; loadLogs(); } });
-    if (logsNext) logsNext.addEventListener('click', () => { if (logsPage < logsPages) { logsPage++; loadLogs(); } });
-
-    const btnCsv = $('#btn-export-logs-csv');
-    const btnJson = $('#btn-export-logs-json');
-    if (btnCsv) btnCsv.addEventListener('click', () => exportLogs('csv'));
-    if (btnJson) btnJson.addEventListener('click', () => exportLogs('json'));
-
-    // Modal close buttons
-    const btnCloseTicket = $('#btn-close-ticket');
-    if (btnCloseTicket) btnCloseTicket.addEventListener('click', () => { $('#modal-customer-ticket').hidden = true; });
-    const btnCloseUserLogs = $('#btn-close-user-logs');
-    if (btnCloseUserLogs) btnCloseUserLogs.addEventListener('click', () => { $('#modal-user-logs').hidden = true; });
-    const btnClosePayload = $('#btn-close-log-payload');
-    if (btnClosePayload) btnClosePayload.addEventListener('click', () => { $('#modal-log-payload').hidden = true; });
-  }
-
-  /* ---------- Executive Stats & Corridors Loader ---------- */
-  async function loadStats() {
-    try {
-      const data = await HM.api('/admin/stats');
-      const an = data.analytics || {};
-
-      const totalBags = an.totalBags || 0;
-      const totalWeightKg = an.totalWeightKg || 0;
-      $('#stat-bags').textContent = `${totalBags} Bags`;
-      $('#stat-weight').textContent = `${totalWeightKg} kg payload moved in Coimbatore`;
-
-      $('#stat-turnaround').innerHTML = `${an.avgDeliveryMins || 26.5} <span style="font-size:1.1rem;font-weight:600;">min</span>`;
-      $('#stat-accuracy').textContent = `${an.rateAccuracy || 99.4}%`;
-
-      const util = an.lockerUtilization || 0;
-      $('#stat-utilization').textContent = `${util}%`;
-      const occupiedLockers = (data.lockers && ((data.lockers.occupied || 0) + (data.lockers.reserved || 0) + (data.lockers.holding || 0) + (data.lockers.out_for_delivery || 0))) || 0;
-      const totalLockers = (data.lockers && Object.values(data.lockers).reduce((a, b) => a + b, 0)) || 0;
-      $('#stat-locker-detail').textContent = `${occupiedLockers} of ${totalLockers} Locker Compartments Occupied`;
-
-      const bookedRevenue = (data.revenue && data.revenue.bookedValue) || 0;
-      const totalTrips = (data.bookings && data.bookings.total) || 0;
-      $('#stat-revenue').textContent = '₹' + bookedRevenue.toLocaleString('en-IN');
-      $('#stat-trips-detail').textContent = `${totalTrips} Total Trips Dispatched`;
-
-      const au = data.audit || {};
-      if ($('#stat-audit-total')) {
-        $('#stat-audit-total').textContent = (au.totalEvents || 0).toLocaleString('en-IN');
-      }
-      if ($('#stat-audit-detail')) {
-        $('#stat-audit-detail').textContent = `${au.clientEvents || 0} Client · ${au.errors24h || 0} Errors (24h)`;
-      }
-
-      const totalKm = an.totalKm || 0;
-      $('#stat-total-km').textContent = `${totalKm} km`;
-
-      renderCorridors(an.topCorridors || []);
-    } catch (err) {
-      console.warn('Failed to load operations stats:', err);
-    }
-  }
-
-  function renderCorridors(corridors) {
-    const container = $('#admin-corridors-list');
-    if (!corridors || !corridors.length) {
-      container.innerHTML = '<p class="muted small">No corridors recorded yet.</p>';
-      return;
-    }
-
-    const maxTrips = Math.max(...corridors.map((c) => c.trips || 1), 1);
-
-    container.innerHTML = corridors.map((c) => {
-      const pct = Math.round(((c.trips || 1) / maxTrips) * 100);
-      return `
-        <div class="corridor-item">
-          <div class="corridor-title">${esc(c.route)}</div>
-          <div class="corridor-meta">
-            <span><b>${c.trips}</b> Trips Dispatched</span>
-            <span><b>${c.bags || c.trips * 2}</b> Bags Transferred</span>
-          </div>
-          <div class="corridor-bar">
-            <div class="corridor-fill" style="width:${Math.max(15, pct)}%;"></div>
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  /* ---------- Bookings Loader ---------- */
-  async function loadBookings() {
-    const params = new URLSearchParams();
-    params.set('page', String(bookingsPage));
-    params.set('limit', String(bookingsLimit));
-    const status = $('#filter-status')?.value;
-    const date = $('#filter-date')?.value;
-    const dropDate = $('#filter-drop-date')?.value;
-    const sla = $('#filter-sla')?.value;
-    const sortBy = $('#filter-sort')?.value;
-    const search = ($('#bk-search-input')?.value || '').trim();
-    if (status) params.set('status', status);
-    if (date) params.set('date', date);
-    if (dropDate) params.set('dropDate', dropDate);
-    if (sla) params.set('sla', sla);
-    if (sortBy && sortBy !== 'createdAt') params.set('sortBy', sortBy);
-    if (search) params.set('search', search);
-
-    try {
-      const data = await HM.api(`/admin/bookings?${params.toString()}`);
-      currentBookings = data.bookings || [];
-      bookingsPages = data.pages || Math.max(1, Math.ceil((data.total || 0) / bookingsLimit));
-      renderBookings(currentBookings, data.total || currentBookings.length);
-    } catch (err) {
-      showToast('Error loading bookings: ' + err.message, true);
-    }
-  }
-
-  function paymentBadgeHtml(p) {
-    const st = p && p.status ? p.status : 'pending';
-    if (st === 'paid') {
-      return `<span class="badge" style="background:rgba(34,197,94,0.15);color:#22c55e;border:1px solid rgba(34,197,94,0.3);">PAID (${esc((p.method || 'UPI').toUpperCase())})</span>` +
-        (p.ref ? `<div class="muted small mono" style="font-size:0.72rem;margin-top:2px;">${esc(p.ref)}</div>` : '');
-    }
-    if (st === 'pending_verification') {
-      return `<span class="badge" style="background:rgba(245,158,11,0.2);color:#f59e0b;border:1px solid rgba(245,158,11,0.45);">VERIFY UTR</span>` +
-        (p.ref ? `<div class="muted small mono" style="font-size:0.72rem;margin-top:2px;">${esc(p.ref)}</div>` : '');
-    }
-    if (st === 'refunded' || st === 'refund_pending') {
-      return `<span class="badge" style="background:rgba(56,189,248,0.15);color:#38bdf8;border:1px solid rgba(56,189,248,0.3);">${esc(st.toUpperCase())}</span>`;
-    }
-    if (st === 'failed') {
-      return `<span class="badge sev-error">FAILED</span>`;
-    }
-    return `<span class="badge" style="background:rgba(245,158,11,0.15);color:#f59e0b;border:1px solid rgba(245,158,11,0.3);">PENDING</span>`;
-  }
-
-  function renderBookings(bookings, totalCount) {
-    const tbody = $('#admin-bookings-rows');
-    const pageInfo = $('#bk-page-info');
-    if (pageInfo) {
-      pageInfo.textContent = `Page ${bookingsPage} of ${bookingsPages} · Showing ${bookings.length} of ${totalCount} total bookings`;
-    }
-    if ($('#bk-prev-btn')) $('#bk-prev-btn').disabled = bookingsPage <= 1;
-    if ($('#bk-next-btn')) $('#bk-next-btn').disabled = bookingsPage >= bookingsPages;
-
-    if (!bookings.length) {
-      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:24px;color:#64748b;">No bookings found for selected filter.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = bookings.map((b) => {
-      const photosCount = (b.photos && b.photos.length) || 0;
-      const lockedBadge = b.handoverLocked
-        ? '<span class="badge sev-error" style="margin-top:3px;">OTP LOCKED</span>'
-        : (b.handoverAttempts ? `<div class="muted small">OTP fails: ${b.handoverAttempts}/5</div>` : '');
-
-      const slaPill = (() => {
-        if (!b.dropSla || b.status === 'cancelled') return '';
-        if (b.dropSla.status === 'overdue') return '<div style="margin-top:3px;"><span class="badge sev-error">DROP OVERDUE</span></div>';
-        if (b.dropSla.status === 'due_soon') return `<div style="margin-top:3px;"><span class="badge" style="background:rgba(245,158,11,0.18);color:#f59e0b;border:1px solid rgba(245,158,11,0.35);">DUE IN ${b.dropSla.minutesRemaining || 0}m</span></div>`;
-        if (b.dropSla.status === 'completed_on_time') return '<div style="margin-top:3px;"><span class="badge" style="background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.3);">ON TIME</span></div>';
-        if (b.dropSla.status === 'completed_late') return `<div style="margin-top:3px;"><span class="badge" style="background:rgba(245,158,11,0.14);color:#f59e0b;border:1px solid rgba(245,158,11,0.3);">+${b.dropSla.delayMinutes || 0}m LATE</span></div>`;
-        return '';
-      })();
-
-      return `
-        <tr>
-          <td>
-            <b class="mono" style="color:var(--heading-color);">${esc(b.bookingId)}</b>
-            <div class="muted small">${esc((b.serviceType || 'TRANSIT').toUpperCase())}</div>
-            <div class="muted small" style="font-size:0.72rem;">${esc(fmtDateTime(b.createdAt))}</div>
-          </td>
-          <td>
-            <b>${esc(b.customer ? b.customer.name : 'Customer')}</b>
-            <div class="muted small mono">+91 ${esc(b.customer ? b.customer.phone : '—')}</div>
-            ${b.customer && b.customer.email ? `<div class="muted small" style="font-size:0.72rem;">${esc(b.customer.email)}</div>` : ''}
-          </td>
-          <td>
-            <div style="font-size:0.85rem;"><b>From:</b> ${esc(b.pickup ? b.pickup.name : 'Coimbatore')}</div>
-            <div style="font-size:0.85rem;color:var(--text-muted);"><b>To:</b> ${esc(b.drop ? b.drop.name : 'Destination')}</div>
-            <div class="muted small" style="font-size:0.72rem;">Pickup: ${esc(fmtDateTime(b.pickupTime))}</div>
-            <div class="muted small" style="font-size:0.72rem;">Drop: ${esc(fmtDateTime(b.dropTime || b.holdUntil))} (${esc(b.dropWindow || '30min')})</div>
-          </td>
-          <td>
-            <b>${b.bags || 1} Bag${(b.bags || 1) > 1 ? 's' : ''}</b>
-            <div class="muted small">${b.weightKg || 0} kg · ${esc(b.sealNumber || '—')}</div>
-            ${photosCount ? `<div class="muted small" style="color:#34d399;">${photosCount} seal photo${photosCount > 1 ? 's' : ''}</div>` : ''}
-          </td>
-          <td>
-            <b>${esc(b.vehicle ? b.vehicle.code : 'Unassigned')}</b>
-            <div class="muted small">Locker: <b>${esc(b.locker || '—')}</b></div>
-          </td>
-          <td><b>₹${b.price ? b.price.total : '—'}</b></td>
-          <td>${paymentBadgeHtml(b.payment)}</td>
-          <td>
-            <span class="badge badge-${esc(b.status)}">${esc(b.status.replace(/_/g, ' '))}</span>
-            ${slaPill}
-            ${lockedBadge}
-          </td>
-          <td>
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <button type="button" class="btn btn--light btn--sm" data-action="view-ticket" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;" title="Full Ticket & Audit Timeline">Audit</button>
-              <button type="button" class="btn btn--light btn--sm" data-action="override" data-id="${esc(b.bookingId)}" data-status="${esc(b.status)}" style="padding:4px 8px;font-size:0.75rem;" title="Override Booking Status">Status</button>
-              ${b.status !== 'delivered' && b.status !== 'cancelled' ? `<button type="button" class="btn btn--light btn--sm" data-action="reschedule" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;" title="Reschedule Pickup / Drop-off">Schedule</button>` : ''}
-              ${b.payment && b.payment.status === 'pending_verification' ? `<button type="button" class="btn btn--primary btn--sm" data-action="verify-upi" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;" title="Confirm bank UTR receipt">✓ Verify UPI</button>` : ''}
-              <button type="button" class="btn btn--light btn--sm" data-action="reassign" data-id="${esc(b.bookingId)}" style="padding:4px 8px;font-size:0.75rem;">Reassign</button>
-              <button type="button" class="btn btn--sm" data-action="whatsapp" data-id="${esc(b.bookingId)}" style="background:#22c55e;color:#fff;border-radius:6px;padding:4px 8px;border:none;font-weight:700;font-size:0.75rem;cursor:pointer;" title="Send WhatsApp alert to customer">WA</button>
+        <div class="bd-actions">
+          ${live ? `<form class="bd-action" data-act="assign"><h3>Vehicle and captain</h3><div class="fld"><label for="ba-veh">Vehicle</label><select id="ba-veh">${vehOpts}</select></div><button type="submit" class="btn btn--sm">Assign vehicle</button></form>` : ''}
+          ${pay.status === 'pending_verification' ? `<form class="bd-action" data-act="upi"><h3>UPI payment to check</h3><p class="small">Reference <b class="mono">${esc(pay.ref || '')}</b>. Check it in your bank app, then confirm.</p><div class="row"><button type="submit" class="btn btn--sm" data-approve="1">Mark as paid</button><button type="submit" class="btn btn--sm btn--secondary" data-approve="0">Reject</button></div></form>` : ''}
+          ${live ? `<form class="bd-action" data-act="schedule"><h3>Reschedule</h3><div class="fields">
+              <div class="fld"><label for="bs-pick">Pickup</label><input id="bs-pick" type="datetime-local" value="${b.pickupTime ? F.toLocalInput(new Date(b.pickupTime)) : ''}" ${b.status === 'booked' ? '' : 'disabled'} /></div>
+              <div class="fld"><label for="bs-drop">Drop-off</label><input id="bs-drop" type="datetime-local" value="${b.dropTime ? F.toLocalInput(new Date(b.dropTime)) : ''}" /></div>
+              <div class="fld"><label for="bs-place">Drop-off place</label><select id="bs-place"><option value="">Keep ${esc(b.drop && b.drop.name)}</option></select></div>
+              <div class="fld"><label for="bs-note">Note</label><input id="bs-note" maxlength="300" placeholder="Why it changed" /></div>
+            </div><button type="submit" class="btn btn--sm">Save new times</button></form>` : ''}
+          <form class="bd-action" data-act="status"><h3>Change status</h3><div class="fields">
+              <div class="fld"><label for="bt-status">Status</label><select id="bt-status">${statusOpts}</select></div>
+              <div class="fld"><label for="bt-note">Note</label><input id="bt-note" maxlength="300" /></div>
             </div>
-          </td>
-        </tr>
-      `;
-    }).join('');
-
-    tbody.querySelectorAll('[data-action="reschedule"]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const b = bookings.find((x) => x.bookingId === btn.getAttribute('data-id'));
-        if (b) openRescheduleModal(b);
+            ${pay.status === 'paid' ? '<label class="check" style="margin-top:8px"><input type="checkbox" id="bt-refund" /> Refund the payment if cancelling</label>' : ''}
+            <button type="submit" class="btn btn--sm">Update status</button></form>
+          ${live ? `<form class="bd-action" data-act="unlock"><h3>Handover OTP</h3><p class="small">Reset the wrong-OTP counter if the customer was locked out.</p><label class="check"><input type="checkbox" id="bu-regen" /> Also make a new OTP and send it to the customer</label><button type="submit" class="btn btn--sm btn--secondary">Unlock handover</button><p class="otp-card__code mono" id="bu-otp" hidden></p></form>` : ''}
+          <form class="bd-action" data-act="message"><h3>Message the customer</h3><div class="fld"><label for="bm-text">Message</label><textarea id="bm-text" maxlength="500" placeholder="Your captain is 10 minutes away."></textarea></div><button type="submit" class="btn btn--sm btn--secondary">Send</button></form>
+        </div>
+      </div>`;
+    if (live) {
+      (HM.ensurePlaces ? HM.ensurePlaces() : HM.placesReady).then((p) => {
+        const sel = $('#bs-place');
+        if (!sel || !p) return;
+        sel.insertAdjacentHTML('beforeend', (p.places || []).map((x) => `<option value="${esc(x.name)}">${esc(x.name)}</option>`).join(''));
+        sel._places = p.places || [];
       });
-    });
-
-    tbody.querySelectorAll('[data-action="view-ticket"]').forEach((btn) => {
-      btn.addEventListener('click', () => openTicketModal(btn.getAttribute('data-id')));
-    });
-
-    tbody.querySelectorAll('[data-action="override"]').forEach((btn) => {
-      btn.addEventListener('click', () => openOverrideModal(btn.getAttribute('data-id'), btn.getAttribute('data-status')));
-    });
-
-    tbody.querySelectorAll('[data-action="reassign"]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        activeReassignBookingId = btn.getAttribute('data-id');
-        openReassignModal(activeReassignBookingId);
-      });
-    });
-
-    tbody.querySelectorAll('[data-action="whatsapp"]').forEach((btn) => {
-      btn.addEventListener('click', () => triggerWhatsApp(btn.getAttribute('data-id')));
-    });
-
-    tbody.querySelectorAll('[data-action="verify-upi"]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const id = btn.getAttribute('data-id');
-        try {
-          await HM.api(`/admin/bookings/${encodeURIComponent(id)}/verify-upi`, {
-            method: 'POST',
-            body: { approve: true, note: 'Verified by Admin' }
-          });
-          showToast(`UPI UTR approved and marked Paid for ${id}`);
-          loadBookings();
-          loadStats();
-        } catch (err) {
-          showToast(err.message, true);
-        }
-      });
-    });
-  }
-
-  async function triggerWhatsApp(id) {
-    const win = window.open('about:blank', '_blank');
-    try {
-      showToast('Generating WhatsApp itinerary for ' + id + '...');
-      const res = await HM.api(`/bookings/${encodeURIComponent(id)}/whatsapp`);
-      if (res && res.whatsappUrl) {
-        if (win) win.location.href = res.whatsappUrl;
-        else window.location.href = res.whatsappUrl;
-      } else {
-        if (win) win.close();
-        showToast('No WhatsApp details found.', true);
-      }
-    } catch (e) {
-      if (win) win.close();
-      showToast('Could not open WhatsApp: ' + e.message, true);
     }
   }
 
-  /* ---------- Fleet Loader ---------- */
+  $('#bd-body').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target.closest('[data-act]');
+    if (!f || !open) return;
+    const id = encodeURIComponent(open.bookingId);
+    const btn = e.submitter || f.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+      if (f.dataset.act === 'assign') {
+        await call(`/admin/bookings/${id}/assign`, { method: 'PATCH', body: { vehicleId: $('#ba-veh').value } });
+        HM.toast('Vehicle assigned. The captain sees it now.');
+      } else if (f.dataset.act === 'upi') {
+        const approve = btn && btn.dataset.approve === '1';
+        await call(`/admin/bookings/${id}/verify-upi`, { method: 'POST', body: { approve } });
+        HM.toast(approve ? 'Marked as paid.' : 'UPI reference rejected.');
+      } else if (f.dataset.act === 'schedule') {
+        const body = {};
+        const p = F.fromLocalInput($('#bs-pick').value);
+        const dr = F.fromLocalInput($('#bs-drop').value);
+        if (p && open.status === 'booked' && Math.abs(p - new Date(open.pickupTime)) > 60000) body.pickupTime = p.toISOString();
+        if (dr && Math.abs(dr - new Date(open.dropTime)) > 60000) body.dropTime = dr.toISOString();
+        const pl = ($('#bs-place')._places || []).find((x) => x.name === $('#bs-place').value);
+        if (pl) body.drop = { name: pl.name, lat: pl.lat, lng: pl.lng };
+        const note = $('#bs-note').value.trim(); if (note) body.note = note;
+        if (!body.pickupTime && !body.dropTime && !body.drop) { HM.toast('Change a time or the drop-off place first.'); return; }
+        await call(`/admin/bookings/${id}/schedule`, { method: 'PATCH', body });
+        HM.toast('Rescheduled. The captain and customer have been updated.');
+      } else if (f.dataset.act === 'status') {
+        const status = $('#bt-status').value;
+        if (status === open.status) { HM.toast('Choose a different status.'); return; }
+        if (status === 'cancelled') {
+          const ok = await HM.confirm({ title: `Cancel ${open.bookingId}?`, message: 'The customer and captain will be told straight away.', confirmText: 'Cancel booking', cancelText: 'Keep it', danger: true });
+          if (!ok) return;
+        }
+        const body = { status };
+        const note = $('#bt-note').value.trim(); if (note) body.note = note;
+        if ($('#bt-refund') && $('#bt-refund').checked) body.refund = true;
+        await call(`/admin/bookings/${id}/status`, { method: 'PATCH', body });
+        HM.toast(`Status changed to ${STATUS[status]}.`);
+      } else if (f.dataset.act === 'unlock') {
+        const d = await call(`/admin/bookings/${id}/unlock-handover`, { method: 'POST', body: { regenerateOtp: $('#bu-regen').checked } });
+        HM.toast(d.message || 'Handover unlocked.');
+        if (d.handoverOtp) { const o = $('#bu-otp'); o.hidden = false; o.textContent = d.handoverOtp; return; }
+      } else if (f.dataset.act === 'message') {
+        const message = $('#bm-text').value.trim();
+        if (message.length < 2) { HM.toast('Write a message first.'); return; }
+        await call('/admin/broadcast', { method: 'POST', body: { target: 'booking', bookingId: open.bookingId, title: `About your booking ${open.bookingId}`, message } });
+        HM.toast('Message sent.');
+        $('#bm-text').value = '';
+        return;
+      }
+      await openBooking(open.bookingId);
+      if (loaded.bookings) loadBookings();
+    } catch (err) { /* toast shown */ } finally { if (btn) btn.disabled = false; }
+  });
+
+  /* ==================== Fleet ==================== */
   async function loadFleet() {
-    try {
-      const data = await HM.api('/admin/vehicles');
-      currentVehicles = data.vehicles || [];
-      renderFleet(currentVehicles);
-    } catch (err) {
-      console.warn('Failed to load fleet:', err);
-    }
+    await loadRefs();
+    $('#fl-rows').innerHTML = vehicles.length ? vehicles.map((v) => `<tr>
+      <td data-label="Vehicle" class="mono">${esc(v.code)}</td>
+      <td data-label="Type">${esc(VEH[v.type] || v.type)}</td>
+      <td data-label="Captain">${v.captain ? `${esc(v.captain.name)}<br><span class="muted small">${esc(v.captain.phone || '')}</span>` : '<span class="muted">No captain</span>'}</td>
+      <td data-label="Status"><span class="badge badge--${v.status === 'active' ? 'ok' : v.status === 'offline' ? 'danger' : 'neutral'}">${v.status === 'offline' ? 'Off duty' : esc(v.status)}</span></td>
+      <td data-label="Lockers">${(v.lockers && v.lockers.free) || 0} free of ${v.lockerCount}${v.lockers && v.lockers.disabled ? `, ${v.lockers.disabled} disabled` : ''}</td>
+      <td data-label="Last seen">${v.lastSeenAt ? esc(when(v.lastSeenAt)) : '<span class="muted">Not yet</span>'}</td>
+      <td><span class="row-actions"><button type="button" class="btn btn--sm btn--secondary" data-veh-edit="${esc(v.code)}">Edit</button><button type="button" class="btn btn--sm btn--secondary" data-veh-lockers="${esc(v.code)}">Lockers</button><button type="button" class="btn btn--sm btn--ghost" data-veh-del="${esc(v.code)}">Remove</button></span></td>
+    </tr>`).join('') : '<tr><td colspan="7"><div class="empty"><p class="empty__title">No vehicles yet</p><p class="empty__text">Add your first vehicle to start taking bookings.</p></div></td></tr>';
   }
 
-  function renderFleet(vehicles) {
-    const tbody = $('#admin-fleet-rows');
-    if (!vehicles.length) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;">No vehicles found.</td></tr>';
-      return;
+  const dlgVeh = $('#dlg-vehicle');
+  let editingVeh = null;
+  function openVehicle(v) {
+    editingVeh = v || null;
+    $('#vh-title').textContent = v ? `Edit ${v.code}` : 'Add a vehicle';
+    $('#vh-code').value = v ? v.code : '';
+    $('#vh-code').disabled = Boolean(v);
+    $('#vh-type').value = v ? v.type : 'van';
+    $('#vh-lockers').value = v ? v.lockerCount : '';
+    $('#vh-status').value = v ? v.status : 'idle';
+    $('#vh-captain').innerHTML = '<option value="">No captain</option>' + captains.map((c) => `<option value="${esc(c.id)}"${v && v.captain && String(v.captain.id) === String(c.id) ? ' selected' : ''}>${esc(c.name)} (${esc(c.phone || '')})</option>`).join('');
+    $('#vh-err').textContent = '';
+    dlgVeh.showModal();
+  }
+  $('#fl-add').addEventListener('click', async () => { if (!captains.length) await loadRefs(); openVehicle(null); });
+  $('#vh-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = { type: $('#vh-type').value, status: $('#vh-status').value, captainId: $('#vh-captain').value || null };
+    const n = Number($('#vh-lockers').value);
+    if (n) body.lockerCount = n;
+    try {
+      if (editingVeh) {
+        if (body.lockerCount === editingVeh.lockerCount) delete body.lockerCount;
+        await HM.api(`/admin/vehicles/${encodeURIComponent(editingVeh.code)}`, { method: 'PATCH', body, silent: true });
+      } else {
+        body.code = $('#vh-code').value.trim().toUpperCase();
+        if (!/^HM-[A-Z0-9]{1,6}$/.test(body.code)) { $('#vh-err').textContent = 'Vehicle codes look like HM-05.'; return; }
+        await HM.api('/admin/vehicles', { method: 'POST', body, silent: true });
+      }
+      dlgVeh.close();
+      HM.toast('Vehicle saved.');
+      loadFleet();
+    } catch (err) { $('#vh-err').textContent = err.message; }
+  });
+
+  let lockersFor = null;
+  async function showLockers(code) {
+    lockersFor = code;
+    const box = $('#fl-lockers');
+    box.hidden = false;
+    box.innerHTML = '<p class="muted">Loading lockers</p>';
+    try {
+      const d = await call(`/vehicles/${encodeURIComponent(code)}/lockers`);
+      box.innerHTML = `<h2 class="panel__title">Lockers on ${esc(code)}</h2><p class="muted small">Select an empty locker to take it out of use (for repairs), or a disabled one to bring it back. Lockers with bags can't be changed.</p>
+        <div class="locker-grid">${(d.lockers || []).map((l) => `<button type="button" class="locker" data-locker="${esc(l.label)}" data-status="${esc(l.status)}" ${l.status === 'holding' || l.status === 'out_for_delivery' ? 'disabled' : ''}>${esc(l.label)}<small>${l.status === 'free' ? 'Empty' : l.status === 'disabled' ? 'Disabled' : 'Has bags'}</small></button>`).join('')}</div>`;
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (err) { box.innerHTML = '<p class="notice notice--error">Could not load lockers.</p>'; }
+  }
+  $('#fl-lockers').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-locker]');
+    if (!b || b.disabled || !lockersFor) return;
+    const disable = b.dataset.status === 'free';
+    try {
+      await call(`/admin/vehicles/${encodeURIComponent(lockersFor)}/lockers/${b.dataset.locker}`, { method: 'PATCH', body: { disabled: disable } });
+      showLockers(lockersFor);
+      loadFleet();
+    } catch (err) { /* toast shown */ }
+  });
+  $('#fl-rows').addEventListener('click', async (e) => {
+    const ed = e.target.closest('[data-veh-edit]');
+    const lk = e.target.closest('[data-veh-lockers]');
+    const del = e.target.closest('[data-veh-del]');
+    if (ed) openVehicle(vehicles.find((v) => v.code === ed.dataset.vehEdit));
+    if (lk) showLockers(lk.dataset.vehLockers);
+    if (del) {
+      const ok = await HM.confirm({ title: `Remove ${del.dataset.vehDel}?`, message: 'Its lockers are removed too. Vehicles with active bookings cannot be removed.', confirmText: 'Remove vehicle', danger: true });
+      if (!ok) return;
+      try { await call(`/admin/vehicles/${encodeURIComponent(del.dataset.vehDel)}`, { method: 'DELETE' }); HM.toast('Vehicle removed.'); loadFleet(); } catch (err) { /* toast */ }
     }
+  });
 
-    tbody.innerHTML = vehicles.map((v) => {
-      const loc = v.currentLocation && v.currentLocation.coordinates
-        ? `${v.currentLocation.coordinates[1].toFixed(4)}° N, ${v.currentLocation.coordinates[0].toFixed(4)}° E (${v.speed || 0} km/h)`
-        : (v.lastSeenAt ? `Last ping: ${fmtDateTime(v.lastSeenAt)}` : 'Stationary / Hub');
+  /* ==================== People ==================== */
+  let ptab = 'captain';
+  async function loadPeople() {
+    $$('[data-ptab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.ptab === ptab)));
+    $('#pp-search-form').hidden = ptab !== 'customer';
+    const rows = $('#pp-rows');
+    rows.innerHTML = '<tr><td class="muted">Loading</td></tr>';
+    try {
+      if (ptab === 'captain') {
+        await loadRefs();
+        $('#pp-head').innerHTML = '<tr><th>Captain</th><th>Mobile</th><th>Vehicles</th><th><span class="visually-hidden">Actions</span></th></tr>';
+        rows.innerHTML = captains.length ? captains.map((c) => `<tr>
+          <td data-label="Captain">${esc(c.name)}</td><td data-label="Mobile">${esc(c.phone || '')}</td>
+          <td data-label="Vehicles">${(c.vehicles || []).length ? esc(c.vehicles.join(', ')) : '<span class="muted">None, assign one in Fleet</span>'}</td>
+          <td><span class="row-actions"><button type="button" class="btn btn--sm btn--secondary" data-role="${esc(c.id)}" data-to="admin" data-name="${esc(c.name)}">Make admin</button><button type="button" class="btn btn--sm btn--ghost" data-role="${esc(c.id)}" data-to="customer" data-name="${esc(c.name)}">Remove captain role</button></span></td>
+        </tr>`).join('') : '<tr><td colspan="4"><div class="empty"><p class="empty__title">No captains yet</p><p class="empty__text">Add a captain with their mobile number, then give them a vehicle in Fleet.</p></div></td></tr>';
+      } else {
+        const q = new URLSearchParams({ role: ptab });
+        const search = $('#pp-search').value.trim();
+        if (ptab === 'customer' && search) q.set('search', search);
+        const d = await call(`/admin/customers?${q.toString()}`);
+        const list = (d.customers || []).slice(0, 200);
+        if (ptab === 'admin') {
+          $('#pp-head').innerHTML = '<tr><th>Admin</th><th>Mobile</th><th>Email</th><th><span class="visually-hidden">Actions</span></th></tr>';
+          rows.innerHTML = list.map((u) => `<tr><td data-label="Admin">${esc(u.name)}${String(u.id) === String(me._id || me.id) ? ' <span class="badge badge--neutral">You</span>' : ''}</td><td data-label="Mobile">${esc(u.phone || '')}</td><td data-label="Email">${esc(u.email || '')}</td>
+            <td>${String(u.id) === String(me._id || me.id) ? '' : `<button type="button" class="btn btn--sm btn--ghost" data-role="${esc(u.id)}" data-to="customer" data-name="${esc(u.name)}">Remove admin role</button>`}</td></tr>`).join('');
+        } else {
+          $('#pp-head').innerHTML = '<tr><th>Customer</th><th>Mobile</th><th>Email</th><th class="num">Bookings</th><th class="num">Spent</th><th>Last sign-in</th><th><span class="visually-hidden">Actions</span></th></tr>';
+          rows.innerHTML = list.length ? list.map((u) => `<tr><td data-label="Customer">${esc(u.name)}</td><td data-label="Mobile">${esc(u.phone || '')}</td><td data-label="Email">${esc(u.email || '')}</td>
+            <td data-label="Bookings" class="num">${Number(u.totalBookings) || 0}</td><td data-label="Spent" class="num">${money(u.totalSpent)}</td><td data-label="Last sign-in">${u.lastLoginAt ? esc(when(u.lastLoginAt)) : ''}</td>
+            <td><span class="row-actions"><button type="button" class="btn btn--sm btn--secondary" data-role="${esc(u.id)}" data-to="captain" data-name="${esc(u.name)}">Make captain</button><button type="button" class="btn btn--sm btn--ghost" data-role="${esc(u.id)}" data-to="admin" data-name="${esc(u.name)}">Make admin</button></span></td></tr>`).join('') : '<tr><td colspan="7" class="muted">No customers found.</td></tr>';
+        }
+      }
+    } catch (err) { rows.innerHTML = '<tr><td class="muted">Could not load people.</td></tr>'; }
+  }
+  $$('[data-ptab]').forEach((t) => t.addEventListener('click', () => { ptab = t.dataset.ptab; loadPeople(); }));
+  $('#pp-search-form').addEventListener('submit', (e) => { e.preventDefault(); loadPeople(); });
+  $('#pp-rows').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-role]');
+    if (!b) return;
+    const to = b.dataset.to;
+    const words = { admin: 'an admin (full control of HoldMate)', captain: 'a captain', customer: 'a customer (no staff access)' };
+    const ok = await HM.confirm({ title: `Change ${b.dataset.name}'s role?`, message: `They will become ${words[to]}. This applies the next time they open a page.`, confirmText: 'Change role', danger: to !== 'captain' });
+    if (!ok) return;
+    try { await call(`/admin/users/${encodeURIComponent(b.dataset.role)}/role`, { method: 'PATCH', body: { role: to } }); HM.toast('Role changed.'); loadPeople(); } catch (err) { /* toast */ }
+  });
+  $('#pp-add').addEventListener('click', () => { $('#sf-err').textContent = ''; $('#sf-form').reset(); $('#dlg-staff').showModal(); });
+  $('#sf-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const phone = $('#sf-phone').value.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+    const name = $('#sf-name').value.trim();
+    if (name.length < 2) { $('#sf-err').textContent = 'Enter their name.'; return; }
+    if (!/^[6-9]\d{9}$/.test(phone)) { $('#sf-err').textContent = 'Enter a 10-digit Indian mobile number.'; return; }
+    try {
+      const role = $('#sf-role').value;
+      await HM.api('/admin/staff', { method: 'POST', body: { name, phone, role }, silent: true });
+      $('#dlg-staff').close();
+      HM.toast(`${name} can now sign in as ${role === 'admin' ? 'an admin' : 'a captain'}.`);
+      ptab = role;
+      loadPeople();
+    } catch (err) { $('#sf-err').textContent = err.message; }
+  });
 
-      return `
-        <tr>
-          <td><b class="mono" style="font-size:1.05rem;color:var(--heading-color);">${esc(v.code)}</b></td>
-          <td><span class="badge" style="background:rgba(255,255,255,0.06);color:inherit;">${esc(v.type.toUpperCase())}</span></td>
-          <td><b>${v.lockerCount || 0}</b> Compartments</td>
-          <td>${v.captain ? esc(v.captain.name) : '<span class="muted">Unassigned</span>'}</td>
-          <td style="font-size:0.85rem;" class="mono" data-veh-loc="${esc(v.code)}">${esc(loc)}</td>
-          <td><span class="badge badge-${esc(v.status)}">${esc(v.status)}</span></td>
-          <td>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn--light btn--sm" data-v-toggle="${esc(v.code)}" data-status="${esc(v.status)}" style="padding:4px 8px;font-size:0.75rem;">Toggle Status</button>
-              <button type="button" class="btn btn--light btn--sm" data-v-captain="${esc(v.code)}" data-captain-id="${esc(v.captain ? v.captain.id || '' : '')}" style="padding:4px 8px;font-size:0.75rem;">Assign Captain</button>
-              <button type="button" class="btn btn--sm" data-v-delete="${esc(v.code)}" style="background:rgba(239,68,68,0.16);color:#f87171;border:1px solid rgba(239,68,68,0.35);border-radius:6px;padding:4px 8px;font-size:0.75rem;cursor:pointer;">Delete</button>
-            </div>
-          </td>
-        </tr>
-      `;
+  /* ==================== Settings ==================== */
+  let settingsDirty = false;
+  function rangeRows(ranges) {
+    $('#st-ranges').innerHTML = ranges.map((r, i) => {
+      const last = i === ranges.length - 1;
+      return `<div class="range-row" data-i="${i}">
+        ${HM.vehicleSvg(r.vehicle)}
+        <div class="fld"><label for="sr-veh-${i}">Vehicle</label><select id="sr-veh-${i}" data-k="vehicle">${Object.keys(VEH).map((v) => `<option value="${v}"${v === r.vehicle ? ' selected' : ''}>${VEH[v]}</option>`).join('')}</select></div>
+        <div class="fld"><label for="sr-kg-${i}">Up to (kg)</label><input id="sr-kg-${i}" data-k="maxKg" type="number" min="1" max="999" step="1" value="${last ? '' : r.maxKg}" ${last ? 'disabled placeholder="No limit"' : ''} /></div>
+        <div class="fld"><label for="sr-bags-${i}">Up to (bags)</label><input id="sr-bags-${i}" data-k="maxBags" type="number" min="1" max="99" step="1" value="${last ? '' : r.maxBags}" ${last ? 'disabled placeholder="No limit"' : ''} /></div>
+        <p class="range-row__label" data-label></p>
+      </div>`;
     }).join('');
-
-    $$('[data-v-toggle]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const code = btn.getAttribute('data-v-toggle');
-        const curr = btn.getAttribute('data-status');
-        const nextStatus = curr === 'active' ? 'idle' : curr === 'idle' ? 'offline' : 'active';
-        btn.disabled = true;
-        try {
-          await HM.api(`/admin/vehicles/${encodeURIComponent(code)}`, {
-            method: 'PATCH',
-            body: { status: nextStatus }
-          });
-          showToast(`Vehicle ${code} status changed to ${nextStatus.toUpperCase()}`);
-          loadFleet();
-          loadStats();
-        } catch (e) {
-          showToast(e.message, true);
-        }
-      });
-    });
-
-    $$('[data-v-captain]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        openAssignCaptainVehicleModal(btn.getAttribute('data-v-captain'), btn.getAttribute('data-captain-id'));
-      });
-    });
-
-    $$('[data-v-delete]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const code = btn.getAttribute('data-v-delete');
-        if (!(await HM.confirm({
-          title: 'Remove Vehicle',
-          message: `Remove vehicle ${code} from active fleet? Full snapshot will remain preserved in Audit Logs.`,
-          confirmText: 'Remove Vehicle',
-          danger: true,
-        }))) return;
-        try {
-          await HM.api(`/admin/vehicles/${encodeURIComponent(code)}`, { method: 'DELETE' });
-          showToast(`Vehicle ${code} deleted (snapshot preserved in audit log).`);
-          loadFleet();
-          loadStats();
-        } catch (e) {
-          showToast(e.message, true);
-        }
-      });
+    labelRanges();
+  }
+  function readRanges() {
+    return $$('.range-row').map((row, i, all) => {
+      const last = i === all.length - 1;
+      return { vehicle: $('[data-k="vehicle"]', row).value, maxKg: last ? null : Number($('[data-k="maxKg"]', row).value) || null, maxBags: last ? null : Number($('[data-k="maxBags"]', row).value) || null };
     });
   }
+  function labelRanges() {
+    const rs = readRanges();
+    $$('.range-row').forEach((row, i) => {
+      const prev = rs[i - 1];
+      const r = rs[i];
+      const lbl = r.maxKg == null ? `Over ${prev ? prev.maxKg : 0} kg` : prev ? `${prev.maxKg} to ${r.maxKg} kg` : `Up to ${r.maxKg} kg`;
+      $('[data-label]', row).textContent = `${lbl}: ${VEH[r.vehicle]}`;
+      const svg = row.querySelector('svg');
+      if (svg) svg.outerHTML = HM.vehicleSvg(r.vehicle);
+    });
+  }
+  $('#st-ranges').addEventListener('input', () => { settingsDirty = true; labelRanges(); });
+  $('#st-form').addEventListener('input', () => { settingsDirty = true; });
 
-  /* ---------- Captains Loader ---------- */
-  async function loadCaptains() {
+  function fillSettings(s) {
+    $$('[data-rate]').forEach((el) => { el.value = s.rates[el.dataset.rate]; });
+    $$('[data-mult]').forEach((el) => { el.value = s.rates.multipliers[el.dataset.mult]; });
+    $('#st-radius').value = s.serviceRadiusKm;
+    $('#st-minH').value = s.limits.minHours;
+    $('#st-maxH').value = s.limits.maxHours;
+    $('#st-cancel').value = s.limits.cancelBeforeMinutes;
+    rangeRows(s.weightRanges);
+    $('#st-updated').textContent = s.updatedAt ? `Last changed ${when(s.updatedAt)}${s.updatedBy && s.updatedBy.name ? ` by ${s.updatedBy.name}` : ''}` : 'Using the default values';
+    settingsDirty = false;
+  }
+  async function loadSettings() {
+    try { const d = await call('/admin/settings'); fillSettings(d.settings); } catch (e) { /* toast */ }
+  }
+  $('#st-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#st-err').textContent = '';
+    const rates = { multipliers: {} };
+    $$('[data-rate]').forEach((el) => { rates[el.dataset.rate] = Number(el.value); });
+    $$('[data-mult]').forEach((el) => { rates.multipliers[el.dataset.mult] = Number(el.value); });
+    const body = {
+      rates,
+      weightRanges: readRanges(),
+      serviceRadiusKm: Number($('#st-radius').value),
+      limits: { minHours: Number($('#st-minH').value), maxHours: Number($('#st-maxH').value), cancelBeforeMinutes: Number($('#st-cancel').value) }
+    };
+    const btn = $('#st-save');
+    btn.disabled = true;
     try {
-      const data = await HM.api('/admin/captains');
-      currentCaptains = data.captains || [];
-      renderCaptains(currentCaptains);
-    } catch (err) {
-      console.warn('Failed to load captains:', err);
-    }
-  }
+      const d = await HM.api('/admin/settings', { method: 'PUT', body, silent: true });
+      fillSettings(d.settings);
+      HM.toast('Saved. The website, dashboards and pricing now use these values.');
+    } catch (err) { $('#st-err').textContent = err.message; } finally { btn.disabled = false; }
+  });
+  $('#st-reset').addEventListener('click', async () => {
+    const ok = await HM.confirm({ title: 'Reset all settings?', message: 'Prices, weight ranges, radius and limits go back to the original values.', confirmText: 'Reset', danger: true });
+    if (!ok) return;
+    try { const d = await call('/admin/settings/reset', { method: 'POST', body: {} }); fillSettings(d.settings); HM.toast('Settings reset.'); } catch (err) { /* toast */ }
+  });
 
-  function renderCaptains(captains) {
-    const tbody = $('#admin-captains-rows');
-    if (!captains.length) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;">No captains registered.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = captains.map((c) => {
-      const vCodes = (c.vehicles || []).map((v) => (typeof v === 'string' ? v : v.code)).join(', ') || 'None';
-      return `
-        <tr>
-          <td><b>${esc(c.name)}</b></td>
-          <td class="mono">+91 ${esc(c.phone)}</td>
-          <td><span class="badge" style="background:rgba(56,189,248,0.15);color:#38bdf8;border:1px solid rgba(56,189,248,0.3);">${esc(vCodes)}</span></td>
-          <td style="font-size:0.85rem;">${c.createdAt ? new Date(c.createdAt).toLocaleDateString() : '—'}</td>
-          <td>
-            <button type="button" class="btn btn--sm" data-cap-delete="${esc(c.id)}" data-cap-name="${esc(c.name)}" style="background:rgba(239,68,68,0.16);color:#f87171;border:1px solid rgba(239,68,68,0.35);border-radius:6px;padding:4px 8px;font-size:0.75rem;cursor:pointer;">Remove</button>
-          </td>
-        </tr>
-      `;
-    }).join('');
-
-    tbody.querySelectorAll('[data-cap-delete]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const id = btn.getAttribute('data-cap-delete');
-        const name = btn.getAttribute('data-cap-name');
-        if (!(await HM.confirm({
-          title: 'Remove Captain',
-          message: `Remove captain ${name}? Assigned vehicles will be unassigned and the snapshot remains in Audit Logs.`,
-          confirmText: 'Remove Captain',
-          danger: true,
-        }))) return;
-        try {
-          await HM.api(`/admin/captains/${encodeURIComponent(id)}`, { method: 'DELETE' });
-          showToast(`Captain ${name} removed.`);
-          loadCaptains();
-          loadFleet();
-        } catch (e) {
-          showToast(e.message, true);
-        }
-      });
-    });
-  }
-
-  /* ---------- Partner Enquiries Loader ---------- */
-  async function loadPartners() {
-    const tbody = $('#admin-partners-rows');
-    if (!tbody) return;
+  /* ==================== Coupons, campuses, reviews, partners, messages ==================== */
+  let gtab = 'coupons';
+  async function loadGrowth() {
+    $$('[data-gtab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.gtab === gtab)));
+    const box = $('#g-body');
+    box.innerHTML = '<p class="muted">Loading</p>';
     try {
-      const data = await HM.api('/admin/partners', { silent: true });
-      const items = (data && data.enquiries) || [];
-      if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:#64748b;">No partner enquiries received yet.</td></tr>';
+      if (gtab === 'coupons') {
+        const d = await call('/admin/coupons');
+        const list = d.coupons || [];
+        box.innerHTML = `
+          <form class="panel panel--soft g-form" id="cp-form" novalidate><h2 class="panel__title">New coupon</h2><div class="fields">
+            <div class="fld"><label for="cp-code">Code</label><input id="cp-code" maxlength="32" placeholder="DIWALI15" /></div>
+            <div class="fld"><label for="cp-title">Title</label><input id="cp-title" maxlength="120" placeholder="Diwali offer" /></div>
+            <div class="fld"><label for="cp-type">Discount</label><select id="cp-type"><option value="percent">Percent off</option><option value="flat">Rupees off</option></select></div>
+            <div class="fld"><label for="cp-value">Amount</label><input id="cp-value" type="number" min="1" max="5000" /></div>
+            <div class="fld"><label for="cp-max">Maximum discount (₹)</label><input id="cp-max" type="number" min="1" /></div>
+            <div class="fld"><label for="cp-min">Minimum order (₹)</label><input id="cp-min" type="number" min="0" /></div>
+            <div class="fld"><label for="cp-college">Campus code</label><input id="cp-college" maxlength="24" placeholder="Optional" /></div>
+            <div class="fld"><label for="cp-uses">Uses allowed</label><input id="cp-uses" type="number" min="1" placeholder="No limit" /></div>
+            <div class="fld"><label for="cp-exp">Expires</label><input id="cp-exp" type="date" /></div>
+          </div><label class="check"><input type="checkbox" id="cp-first" /> First booking only</label><p class="fld__error" id="cp-err"></p><button type="submit" class="btn btn--sm">Create coupon</button></form>
+          <div class="table-wrap"><table class="table table--stack"><thead><tr><th>Code</th><th>Discount</th><th>Campus</th><th class="num">Used</th><th>Expires</th><th>Status</th><th></th></tr></thead><tbody>
+          ${list.map((c) => `<tr><td data-label="Code" class="mono">${esc(c.code)}<br><span class="muted small">${esc(c.title || '')}</span></td>
+            <td data-label="Discount">${c.discountType === 'percent' ? `${c.discountValue}%` : money(c.discountValue)}${c.maxDiscount ? `, max ${money(c.maxDiscount)}` : ''}</td>
+            <td data-label="Campus">${esc(c.collegeCode || '')}</td><td data-label="Used" class="num">${Number(c.usedCount) || 0}${c.maxUses ? ` / ${c.maxUses}` : ''}</td>
+            <td data-label="Expires">${c.expiresAt ? esc(when(c.expiresAt)) : ''}</td>
+            <td data-label="Status"><span class="badge badge--${c.active ? 'ok' : 'neutral'}">${c.active ? 'Active' : 'Paused'}</span></td>
+            <td><button type="button" class="btn btn--sm btn--secondary" data-coupon="${esc(c.code)}" data-active="${c.active}">${c.active ? 'Pause' : 'Turn on'}</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No coupons yet.</td></tr>'}
+          </tbody></table></div>`;
+      } else if (gtab === 'colleges') {
+        const d = await call('/colleges');
+        const list = d.colleges || [];
+        box.innerHTML = `
+          <form class="panel panel--soft g-form" id="cl-form" novalidate><h2 class="panel__title">Add a campus</h2><div class="fields">
+            <div class="fld"><label for="cl-code">Code</label><input id="cl-code" maxlength="24" placeholder="PSGTECH" /></div>
+            <div class="fld"><label for="cl-name">Full name</label><input id="cl-name" maxlength="160" /></div>
+            <div class="fld"><label for="cl-short">Short name</label><input id="cl-short" maxlength="60" /></div>
+            <div class="fld"><label for="cl-addr">Address</label><input id="cl-addr" maxlength="240" /></div>
+            <div class="fld"><label for="cl-lat">Latitude</label><input id="cl-lat" type="number" step="0.0001" placeholder="11.0247" /></div>
+            <div class="fld"><label for="cl-lng">Longitude</label><input id="cl-lng" type="number" step="0.0001" placeholder="77.0028" /></div>
+            <div class="fld"><label for="cl-coupon">Default coupon</label><input id="cl-coupon" maxlength="32" placeholder="Optional" /></div>
+            <div class="fld"><label for="cl-note">Event pricing note</label><input id="cl-note" maxlength="240" placeholder="Optional" /></div>
+          </div><p class="fld__error" id="cl-err"></p><button type="submit" class="btn btn--sm">Add campus</button></form>
+          <div class="table-wrap"><table class="table table--stack"><thead><tr><th>Campus</th><th>Code</th><th>Default coupon</th><th class="num">Bookings</th><th></th></tr></thead><tbody>
+          ${list.map((c) => `<tr><td data-label="Campus">${esc(c.name)}</td><td data-label="Code" class="mono">${esc(c.code)}</td><td data-label="Coupon" class="mono">${esc(c.defaultCouponCode || '')}</td><td data-label="Bookings" class="num">${Number(c.bookingCount) || 0}</td>
+            <td><span class="row-actions"><a class="btn btn--sm btn--secondary" href="/college.html?code=${encodeURIComponent(c.code)}" target="_blank" rel="noopener">View page</a><button type="button" class="btn btn--sm btn--ghost" data-college-del="${esc(c.code)}">Remove</button></span></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No campuses yet.</td></tr>'}
+          </tbody></table></div>`;
+      } else if (gtab === 'reviews') {
+        const d = await call('/admin/reviews');
+        const list = d.reviews || [];
+        box.innerHTML = list.length ? `<div class="table-wrap"><table class="table table--stack"><thead><tr><th>Booking</th><th>Rating</th><th>Review</th><th>Status</th><th></th></tr></thead><tbody>
+          ${list.map((r) => `<tr><td data-label="Booking" class="mono">${esc(r.bookingId)}</td><td data-label="Rating">${Number(r.rating) || 0} of 5</td><td data-label="Review">${esc(r.comment || '')}</td>
+            <td data-label="Status"><span class="badge badge--${r.status === 'approved' ? 'ok' : r.status === 'rejected' ? 'danger' : 'warn'}">${esc(r.status)}</span></td>
+            <td><span class="row-actions"><button type="button" class="btn btn--sm btn--secondary" data-review="${esc(r._id || r.id)}" data-to="approved">Approve</button><button type="button" class="btn btn--sm btn--ghost" data-review="${esc(r._id || r.id)}" data-to="rejected">Hide</button></span></td></tr>`).join('')}
+          </tbody></table></div>` : '<div class="empty"><p class="empty__title">No reviews yet</p><p class="empty__text">Customers can rate a trip after delivery.</p></div>';
+      } else if (gtab === 'partners') {
+        const d = await call('/admin/partners');
+        const list = d.enquiries || [];
+        box.innerHTML = list.length ? `<div class="table-wrap"><table class="table table--stack"><thead><tr><th>Name</th><th>Organisation</th><th>Email</th><th>Received</th><th>Status</th></tr></thead><tbody>
+          ${list.map((p) => `<tr><td data-label="Name">${esc(p.name)}</td><td data-label="Organisation">${esc(p.organisation)}</td><td data-label="Email"><a href="mailto:${esc(p.email)}">${esc(p.email)}</a></td><td data-label="Received">${esc(when(p.createdAt))}</td>
+            <td data-label="Status"><select class="select" data-partner="${esc(p.id)}" aria-label="Status for ${esc(p.name)}">${['new', 'contacted', 'closed'].map((s) => `<option value="${s}"${s === p.status ? ' selected' : ''}>${s === 'new' ? 'New' : s === 'contacted' ? 'Contacted' : 'Closed'}</option>`).join('')}</select></td></tr>`).join('')}
+          </tbody></table></div>` : '<div class="empty"><p class="empty__title">No enquiries yet</p><p class="empty__text">Enquiries from the contact page land here.</p></div>';
+      } else if (gtab === 'broadcast') {
+        box.innerHTML = `<form class="panel panel--soft g-form" id="bc-form" novalidate><h2 class="panel__title">Send a message</h2><p class="muted small">Shows up straight away for everyone in the group who has HoldMate open.</p><div class="fields">
+          <div class="fld"><label for="bc-target">Send to</label><select id="bc-target"><option value="captains">All captains</option><option value="customers">All customers</option><option value="all">Everyone</option></select></div>
+          <div class="fld"><label for="bc-sev">Type</label><select id="bc-sev"><option value="info">Information</option><option value="warn">Important</option><option value="critical">Urgent</option></select></div>
+          <div class="fld"><label for="bc-title">Title</label><input id="bc-title" maxlength="120" /></div></div>
+          <div class="fld"><label for="bc-msg">Message</label><textarea id="bc-msg" maxlength="500"></textarea></div><p class="fld__error" id="bc-err"></p><button type="submit" class="btn btn--sm">Send message</button></form>`;
+      }
+    } catch (err) { box.innerHTML = '<p class="notice notice--error">Could not load this section.</p>'; }
+  }
+  $$('[data-gtab]').forEach((t) => t.addEventListener('click', () => { gtab = t.dataset.gtab; loadGrowth(); }));
+  const num = (id) => { const v = $(id).value; return v === '' ? undefined : Number(v); };
+  $('#g-body').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      if (f.id === 'cp-form') {
+        const body = { code: $('#cp-code').value.trim().toUpperCase(), discountType: $('#cp-type').value, discountValue: num('#cp-value'), firstBookingOnly: $('#cp-first').checked };
+        const t = $('#cp-title').value.trim(); if (t) body.title = t;
+        if (num('#cp-max')) body.maxDiscount = num('#cp-max');
+        if (num('#cp-min') !== undefined) body.minOrderTotal = num('#cp-min');
+        const cc = $('#cp-college').value.trim().toUpperCase(); if (cc) body.collegeCode = cc;
+        if (num('#cp-uses')) body.maxUses = num('#cp-uses');
+        if ($('#cp-exp').value) body.expiresAt = new Date($('#cp-exp').value + 'T23:59:59').toISOString();
+        if (!/^[A-Z0-9_-]{3,32}$/.test(body.code) || !body.discountValue) { $('#cp-err').textContent = 'Add a code (3 to 32 letters or numbers) and an amount.'; return; }
+        await HM.api('/admin/coupons', { method: 'POST', body, silent: true });
+        HM.toast(`Coupon ${body.code} created.`);
+      } else if (f.id === 'cl-form') {
+        const body = { code: $('#cl-code').value.trim().toUpperCase(), name: $('#cl-name').value.trim(), shortName: $('#cl-short').value.trim(), lat: num('#cl-lat'), lng: num('#cl-lng') };
+        const a = $('#cl-addr').value.trim(); if (a) body.address = a;
+        const c = $('#cl-coupon').value.trim().toUpperCase(); if (c) body.defaultCouponCode = c;
+        const n = $('#cl-note').value.trim(); if (n) body.eventPricingNote = n;
+        if (!body.code || body.name.length < 2 || body.shortName.length < 2 || body.lat == null || body.lng == null) { $('#cl-err').textContent = 'Fill in the code, names and location.'; return; }
+        await HM.api('/admin/colleges', { method: 'POST', body, silent: true });
+        HM.toast(`${body.shortName} added.`);
+      } else if (f.id === 'bc-form') {
+        const body = { target: $('#bc-target').value, severity: $('#bc-sev').value, title: $('#bc-title').value.trim(), message: $('#bc-msg').value.trim() };
+        if (body.title.length < 2 || body.message.length < 2) { $('#bc-err').textContent = 'Add a title and a message.'; return; }
+        await HM.api('/admin/broadcast', { method: 'POST', body, silent: true });
+        HM.toast('Message sent.');
+        f.reset();
         return;
       }
-      tbody.innerHTML = items.map((p) => `
-        <tr>
-          <td class="mono small">${esc(fmtDateTime(p.createdAt))}</td>
-          <td><b>${esc(p.name)}</b></td>
-          <td>${esc(p.organisation)}</td>
-          <td class="mono small">${esc(p.email)}</td>
-          <td><span class="badge sev-${p.status === 'new' ? 'warn' : p.status === 'contacted' ? 'info' : 'info'}">${esc(p.status.toUpperCase())}</span></td>
-          <td>
-            <div style="display:flex;gap:6px;align-items:center;">
-              <select data-partner-status="${esc(p.id)}" style="padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg-canvas);color:inherit;font-size:0.78rem;">
-                <option value="new" ${p.status === 'new' ? 'selected' : ''}>New</option>
-                <option value="contacted" ${p.status === 'contacted' ? 'selected' : ''}>Contacted</option>
-                <option value="closed" ${p.status === 'closed' ? 'selected' : ''}>Closed</option>
-              </select>
-            </div>
-          </td>
-        </tr>
-      `).join('');
-      tbody.querySelectorAll('[data-partner-status]').forEach((sel) => {
-        sel.addEventListener('change', async () => {
-          const id = sel.getAttribute('data-partner-status');
-          try {
-            await HM.api(`/admin/partners/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: sel.value } });
-            showToast('Partner enquiry status updated.');
-            loadPartners();
-          } catch (e) {
-            showToast(e.message, true);
-          }
-        });
-      });
-    } catch (e) {
-      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:#64748b;">Partner enquiries unavailable while offline.</td></tr>';
-    }
-  }
-
-  /* ---------- Modals Logic ---------- */
-  function setupModalListeners() {
-    $('#btn-cancel-reassign').addEventListener('click', () => { $('#modal-reassign').hidden = true; });
-    $('#btn-confirm-reassign').addEventListener('click', async () => {
-      const vehicleId = $('#reassign-select').value;
-      if (!vehicleId || !activeReassignBookingId) return;
-      $('#btn-confirm-reassign').disabled = true;
-      try {
-        await HM.api(`/admin/bookings/${encodeURIComponent(activeReassignBookingId)}/assign`, {
-          method: 'PATCH',
-          body: { vehicleId }
-        });
-        $('#modal-reassign').hidden = true;
-        showToast(`Vehicle reassigned to ${activeReassignBookingId}`);
-        loadBookings();
-      } catch (err) {
-        showToast(err.message, true);
-      } finally {
-        $('#btn-confirm-reassign').disabled = false;
-      }
-    });
-
-    $('#btn-open-add-vehicle').addEventListener('click', () => { $('#modal-add-vehicle').hidden = false; });
-    $('#btn-cancel-add-v').addEventListener('click', () => { $('#modal-add-vehicle').hidden = true; });
-    $('#btn-confirm-add-v').addEventListener('click', async () => {
-      const code = $('#v-code').value.trim().toUpperCase();
-      const type = $('#v-type').value;
-      const lockerCount = parseInt($('#v-lockers').value, 10);
-      if (!code) return showToast('Vehicle code is required', true);
-      $('#btn-confirm-add-v').disabled = true;
-      try {
-        await HM.api('/admin/vehicles', {
-          method: 'POST',
-          body: { code, type, lockerCount, status: 'idle' }
-        });
-        $('#modal-add-vehicle').hidden = true;
-        showToast(`Vehicle ${code} registered with ${lockerCount} lockers.`);
-        loadFleet();
-        loadStats();
-      } catch (err) {
-        showToast(err.message, true);
-      } finally {
-        $('#btn-confirm-add-v').disabled = false;
-      }
-    });
-
-    $('#btn-open-add-captain').addEventListener('click', () => { $('#modal-add-captain').hidden = false; });
-    $('#btn-cancel-add-c').addEventListener('click', () => { $('#modal-add-captain').hidden = true; });
-    $('#btn-confirm-add-c').addEventListener('click', async () => {
-      const name = $('#cap-name').value.trim();
-      const phone = $('#cap-phone').value.trim();
-      if (!name || !phone) return showToast('Name and phone are required', true);
-      $('#btn-confirm-add-c').disabled = true;
-      try {
-        await HM.api('/admin/captains', {
-          method: 'POST',
-          body: { name, phone }
-        });
-        $('#modal-add-captain').hidden = true;
-        showToast(`Captain ${name} registered.`);
-        loadCaptains();
-      } catch (err) {
-        showToast(err.message, true);
-      } finally {
-        $('#btn-confirm-add-c').disabled = false;
-      }
-    });
-
-    // Superior Admin: Override Status modal
-    $('#btn-cancel-override').addEventListener('click', () => { $('#modal-status-override').hidden = true; });
-    $('#btn-confirm-override').addEventListener('click', async () => {
-      if (!activeOverrideBookingId) return;
-      const status = $('#override-status-select').value;
-      const note = $('#override-note').value.trim();
-      const refund = $('#override-refund').checked;
-      $('#btn-confirm-override').disabled = true;
-      try {
-        await HM.api(`/admin/bookings/${encodeURIComponent(activeOverrideBookingId)}/status`, {
-          method: 'PATCH',
-          body: { status, ...(note ? { note } : {}), refund }
-        });
-        $('#modal-status-override').hidden = true;
-        showToast(`Status updated to ${status.toUpperCase()} & synced to Customer + Captain!`);
-        loadBookings();
-        loadStats();
-        loadFleet();
-        if (activeInspectedBookingId === activeOverrideBookingId && !$('#modal-customer-ticket').hidden) {
-          openTicketModal(activeOverrideBookingId);
-        }
-      } catch (err) {
-        showToast(err.message, true);
-      } finally {
-        $('#btn-confirm-override').disabled = false;
-      }
-    });
-
-    // Admin Reschedule Pickup / Drop-Off Modal
-    const rPickup = $('#resched-pickup');
-    const rDrop = $('#resched-drop-time');
-    const rHrs = $('#resched-hours');
-    if (rHrs) {
-      rHrs.addEventListener('change', () => {
-        const p = new Date(rPickup.value);
-        if (!Number.isNaN(p.getTime())) rDrop.value = toLocalInput(new Date(p.getTime() + Math.max(1, Math.min(48, Number(rHrs.value) || 4)) * 3600000));
-      });
-    }
-    if (rDrop) {
-      rDrop.addEventListener('change', () => {
-        const p = new Date(rPickup.value), d = new Date(rDrop.value);
-        if (!Number.isNaN(p.getTime()) && !Number.isNaN(d.getTime()) && d > p) rHrs.value = String(Math.max(1, Math.min(48, Math.ceil((d - p) / 3600000))));
-      });
-    }
-    if ($('#btn-cancel-resched')) $('#btn-cancel-resched').addEventListener('click', () => { $('#modal-reschedule').hidden = true; });
-    if ($('#btn-confirm-resched')) {
-      $('#btn-confirm-resched').addEventListener('click', async () => {
-        if (!activeReschedId) return;
-        const btn = $('#btn-confirm-resched');
-        btn.disabled = true;
-        try {
-          await HM.api(`/admin/bookings/${encodeURIComponent(activeReschedId)}/schedule`, {
-            method: 'PATCH',
-            body: {
-              pickupTime: new Date(rPickup.value).toISOString(),
-              dropTime: new Date(rDrop.value).toISOString(),
-              holdHours: Number(rHrs.value) || 4,
-              dropWindow: $('#resched-drop-win').value,
-              dropInstructions: $('#resched-drop-instr').value.trim()
-            }
-          });
-          $('#modal-reschedule').hidden = true;
-          showToast(`Updated pickup/drop-off schedule for ${activeReschedId}.`);
-          loadBookings();
-          if (activeInspectedBookingId === activeReschedId && !$('#modal-customer-ticket').hidden) {
-            openTicketModal(activeReschedId);
-          }
-        } catch (err) {
-          showToast(err.message, true);
-        } finally {
-          btn.disabled = false;
-        }
-      });
-    }
-
-    // Superior Admin: Broadcast modal
-    $('#btn-open-broadcast').addEventListener('click', () => { $('#modal-broadcast').hidden = false; });
-    $('#btn-cancel-bc').addEventListener('click', () => { $('#modal-broadcast').hidden = true; });
-    $('#bc-target').addEventListener('change', () => {
-      $('#bc-booking-wrap').hidden = $('#bc-target').value !== 'booking';
-    });
-    $('#btn-confirm-bc').addEventListener('click', async () => {
-      const target = $('#bc-target').value;
-      const bookingId = $('#bc-booking-id').value.trim().toUpperCase();
-      const severity = $('#bc-severity').value;
-      const title = $('#bc-title').value.trim();
-      const message = $('#bc-message').value.trim();
-      if (!title || !message) return showToast('Title and message are required.', true);
-      $('#btn-confirm-bc').disabled = true;
-      try {
-        await HM.api('/admin/broadcast', {
-          method: 'POST',
-          body: {
-            target,
-            ...(target === 'booking' && bookingId ? { bookingId } : {}),
-            severity,
-            title,
-            message
-          }
-        });
-        $('#modal-broadcast').hidden = true;
-        $('#bc-title').value = '';
-        $('#bc-message').value = '';
-        showToast(`Live alert broadcasted to ${target.toUpperCase()}!`);
-      } catch (err) {
-        showToast(err.message, true);
-      } finally {
-        $('#btn-confirm-bc').disabled = false;
-      }
-    });
-
-    // Superior Admin: Assign Captain to Vehicle modal
-    $('#btn-cancel-vc').addEventListener('click', () => { $('#modal-veh-captain').hidden = true; });
-    $('#btn-confirm-vc').addEventListener('click', async () => {
-      if (!activeAssignCaptainVehicleCode) return;
-      const captainId = $('#vc-captain-select').value || null;
-      $('#btn-confirm-vc').disabled = true;
-      try {
-        await HM.api(`/admin/vehicles/${encodeURIComponent(activeAssignCaptainVehicleCode)}`, {
-          method: 'PATCH',
-          body: { captainId }
-        });
-        $('#modal-veh-captain').hidden = true;
-        showToast(`Captain assignment saved for ${activeAssignCaptainVehicleCode}`);
-        loadFleet();
-        loadCaptains();
-      } catch (err) {
-        showToast(err.message, true);
-      } finally {
-        $('#btn-confirm-vc').disabled = false;
-      }
-    });
-  }
-
-  let activeReschedId = null;
-  function toLocalInput(dt) {
-    const d = dt ? new Date(dt) : new Date(Date.now() + 3600000);
-    if (Number.isNaN(d.getTime())) return '';
-    const p = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-  }
-  function openRescheduleModal(booking) {
-    if (!booking) return;
-    activeReschedId = booking.bookingId;
-    $('#resched-booking-id').textContent = booking.bookingId;
-    $('#resched-pickup').value = toLocalInput(booking.pickupTime);
-    $('#resched-drop-time').value = toLocalInput(booking.dropTime || booking.holdUntil || (booking.pickupTime ? new Date(new Date(booking.pickupTime).getTime() + (booking.holdHours || 4) * 3600000) : Date.now() + 5 * 3600000));
-    $('#resched-hours').value = String(booking.holdHours || 4);
-    $('#resched-drop-win').value = booking.dropWindow || '30min';
-    $('#resched-drop-instr').value = booking.dropInstructions || '';
-    $('#modal-reschedule').hidden = false;
-  }
-
-  function openOverrideModal(bookingId, currentStatus) {
-    activeOverrideBookingId = bookingId;
-    $('#override-booking-id').textContent = bookingId;
-    if (currentStatus) $('#override-status-select').value = currentStatus;
-    $('#override-note').value = '';
-    $('#override-refund').checked = false;
-    $('#modal-status-override').hidden = false;
-  }
-
-  function openAssignCaptainVehicleModal(vehicleCode, currentCaptainId) {
-    activeAssignCaptainVehicleCode = vehicleCode;
-    $('#vc-vehicle-code').textContent = vehicleCode;
-    const sel = $('#vc-captain-select');
-    sel.innerHTML = '<option value="">— Unassigned —</option>' +
-      currentCaptains.map((c) => `<option value="${esc(c.id)}" ${String(c.id) === String(currentCaptainId) ? 'selected' : ''}>${esc(c.name)} (+91 ${esc(c.phone)})</option>`).join('');
-    $('#modal-veh-captain').hidden = false;
-  }
-
-  function openReassignModal(bookingId) {
-    $('#reassign-booking-id').textContent = bookingId;
-    const select = $('#reassign-select');
-    select.innerHTML = currentVehicles.map((v) => `<option value="${esc(v.code)}">${esc(v.code)} (${esc(v.type.toUpperCase())}) - ${esc(v.status.toUpperCase())}</option>`).join('');
-    $('#modal-reassign').hidden = false;
-  }
-
-  /* ---------- Customers & User Bookings Loader ---------- */
-  async function loadCustomers() {
-    try {
-      const data = await HM.api('/admin/customers');
-      currentCustomers = data.customers || [];
-      renderCustomers(currentCustomers);
+      loadGrowth();
     } catch (err) {
-      console.warn('Failed to load customers:', err);
-      const container = $('#admin-customers-container');
-      if (container) {
-        container.innerHTML = `<p class="muted" style="text-align:center;padding:24px;color:#ef4444;">Failed to load customers: ${esc(err.message)}</p>`;
+      const errEl = f.querySelector('.fld__error');
+      if (errEl) errEl.textContent = err.message; else HM.toast(err.message, 'err');
+    }
+  });
+  $('#g-body').addEventListener('click', async (e) => {
+    const cp = e.target.closest('[data-coupon]');
+    const rv = e.target.closest('[data-review]');
+    const cd = e.target.closest('[data-college-del]');
+    try {
+      if (cp) { await call(`/admin/coupons/${encodeURIComponent(cp.dataset.coupon)}`, { method: 'PATCH', body: { active: cp.dataset.active !== 'true' } }); loadGrowth(); }
+      if (rv) { await call(`/admin/reviews/${encodeURIComponent(rv.dataset.review)}`, { method: 'PATCH', body: { status: rv.dataset.to } }); loadGrowth(); }
+      if (cd) {
+        const ok = await HM.confirm({ title: `Remove ${cd.dataset.collegeDel}?`, message: 'Its campus page and link stop working.', confirmText: 'Remove campus', danger: true });
+        if (ok) { await call(`/admin/colleges/${encodeURIComponent(cd.dataset.collegeDel)}`, { method: 'DELETE' }); loadGrowth(); }
       }
-    }
+    } catch (err) { /* toast */ }
+  });
+  $('#g-body').addEventListener('change', async (e) => {
+    const s = e.target.closest('[data-partner]');
+    if (!s) return;
+    try { await call(`/admin/partners/${encodeURIComponent(s.dataset.partner)}`, { method: 'PATCH', body: { status: s.value } }); HM.toast('Updated.'); } catch (err) { /* toast */ }
+  });
+
+  /* ==================== Activity log ==================== */
+  let lgPage = 1;
+  async function loadLogs(page) {
+    lgPage = page || lgPage;
+    const q = new URLSearchParams({ page: String(lgPage), limit: '40' });
+    const s = $('#lg-search').value.trim(); if (s) q.set('search', s);
+    const c = $('#lg-cat').value; if (c) q.set('category', c);
+    const v = $('#lg-sev').value; if (v) q.set('severity', v);
+    $('#lg-export').href = `/api/admin/logs/export?${new URLSearchParams([...q].filter(([k]) => !['page', 'limit'].includes(k))).toString()}&format=csv`;
+    try {
+      const d = await call(`/admin/logs?${q.toString()}`);
+      const logs = d.logs || [];
+      $('#lg-rows').innerHTML = logs.length ? logs.map((l) => `<tr>
+        <td data-label="When">${esc(when(l.occurredAt))}</td>
+        <td data-label="Who">${esc((l.actor && l.actor.name) || (l.actor && l.actor.role) || 'System')}${l.actor && l.actor.role && l.actor.name ? `<br><span class="muted small">${esc(l.actor.role)}</span>` : ''}</td>
+        <td data-label="What">${l.severity === 'warn' || l.severity === 'error' || l.severity === 'critical' ? `<span class="badge badge--${l.severity === 'warn' ? 'warn' : 'danger'}">${esc(l.severity)}</span> ` : ''}${esc(l.message || l.action)}</td>
+        <td data-label="Booking" class="mono">${l.bookingId ? `<button type="button" class="link-btn" data-open="${esc(l.bookingId)}">${esc(l.bookingId)}</button>` : ''}</td>
+      </tr>`).join('') : '<tr><td colspan="4" class="muted">Nothing logged for these filters.</td></tr>';
+      $('#lg-pager').innerHTML = `<span>${d.total || 0} entries, page ${d.page || 1} of ${d.pages || 1}</span><span class="row">${(d.page || 1) > 1 ? '<button type="button" class="btn btn--sm btn--secondary" data-lgpage="-1">Newer</button>' : ''}${(d.page || 1) < (d.pages || 1) ? '<button type="button" class="btn btn--sm btn--secondary" data-lgpage="1">Older</button>' : ''}</span>`;
+    } catch (err) { $('#lg-rows').innerHTML = '<tr><td colspan="4" class="muted">Could not load the log.</td></tr>'; }
   }
+  $('#lg-filters').addEventListener('submit', (e) => { e.preventDefault(); loadLogs(1); });
+  $('#lg-pager').addEventListener('click', (e) => { const b = e.target.closest('[data-lgpage]'); if (b) loadLogs(lgPage + Number(b.dataset.lgpage)); });
 
-  function renderCustomers(customers) {
-    const container = $('#admin-customers-container');
-    if (!container) return;
-
-    if (!customers.length) {
-      container.innerHTML = '<p class="muted" style="text-align:center;padding:24px;">No user records found matching your search.</p>';
-      return;
-    }
-
-    container.innerHTML = customers.map((c) => {
-      const bookings = c.bookings || [];
-      const bookingsHtml = bookings.length ? bookings.map((b) => {
-        return `
-          <div class="user-booking-item">
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap;">
-                <b class="mono" style="font-size:1rem;color:var(--heading-color);">${esc(b.bookingId)}</b>
-                <span class="badge badge-${esc(b.status)}">${esc(b.status.replace(/_/g, ' '))}</span>
-                <span class="muted small">${esc(fmtDateTime(b.createdAt))}</span>
-              </div>
-              <div style="font-size:0.86rem;">
-                <b>Route:</b> ${esc(b.pickup ? b.pickup.name : '—')} ➔ ${esc(b.drop ? b.drop.name : '—')}
-              </div>
-              <div class="muted small" style="margin-top:2px;">
-                ${b.bags || 1} Bag${(b.bags || 1) > 1 ? 's' : ''} (${b.weightKg || 0} kg) · Locker ${esc(b.locker || '—')} (${esc(b.vehicle ? b.vehicle.code : '—')}) · Seal: ${esc(b.sealNumber || '—')}
-              </div>
-            </div>
-
-            <div style="display:flex;align-items:center;gap:10px;">
-              <div style="text-align:right;">
-                <b style="font-size:0.95rem;">₹${b.price ? b.price.total : '—'}</b>
-                <div class="muted small" style="color:${b.payment && b.payment.status === 'paid' ? '#22c55e' : '#f59e0b'};">${esc((b.payment && b.payment.status ? b.payment.status : 'pending').toUpperCase())}</div>
-              </div>
-              <button type="button" class="btn btn--light btn--sm" data-action="view-ticket" data-id="${esc(b.bookingId)}" style="padding:6px 12px;font-size:0.8rem;">
-                Full Audit
-              </button>
-              <button type="button" class="btn btn--sm" data-action="whatsapp" data-id="${esc(b.bookingId)}" style="background:#22c55e;color:#fff;border-radius:8px;padding:6px 10px;border:none;font-weight:700;font-size:0.8rem;cursor:pointer;">
-                
-              </button>
-            </div>
-          </div>
-        `;
-      }).join('') : `
-        <div style="padding:10px 0;font-size:0.85rem;color:var(--text-muted);">
-          No luggage dispatches placed yet by this user.
-        </div>
-      `;
-
-      return `
-        <div class="cust-card">
-          <div class="cust-header">
-            <div style="display:flex;align-items:center;gap:12px;">
-              <div style="width:40px;height:40px;border-radius:50%;background:rgba(36,211,181,0.15);display:flex;align-items:center;justify-content:center;font-size:1.2rem;"></div>
-              <div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <b style="font-size:1.05rem;">${esc(c.name)}</b>
-                  <span class="badge sev-info">${esc((c.role || 'customer').toUpperCase())}</span>
-                </div>
-                <div class="muted small mono">+91 ${esc(c.phone || '—')} ${c.email && c.email !== '—' ? '· ' + esc(c.email) : ''} ${c.gender ? '· ' + esc(c.gender) : ''}</div>
-                <div class="muted small" style="font-size:0.74rem;">Joined: ${esc(fmtDateTime(c.createdAt))} · Last Login: ${esc(fmtDateTime(c.lastLoginAt))} (${c.loginCount || 0} logins)</div>
-              </div>
-            </div>
-
-            <div class="cust-meta">
-              <span class="cust-badge">${c.totalBags || 0} Bags</span>
-              <span class="cust-badge">${c.totalBookings || 0} Bookings</span>
-              <span class="cust-badge" style="background:rgba(16,185,129,0.15);color:#22c55e;">₹${(c.totalSpent || 0).toLocaleString('en-IN')}</span>
-              <span class="cust-badge" style="background:rgba(139,92,246,0.15);color:#a78bfa;border-color:rgba(139,92,246,0.35);">${c.logCount || 0} Events</span>
-              <button type="button" class="btn btn--light btn--sm" data-action="user-logs" data-user-id="${esc(c.id)}" style="padding:6px 12px;font-size:0.8rem;">
-                Full Activity Log
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <div style="font-size:0.82rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);margin-bottom:6px;">
-              Bookings (${bookings.length})
-            </div>
-            ${bookingsHtml}
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    container.querySelectorAll('[data-action="view-ticket"]').forEach((btn) => {
-      btn.addEventListener('click', () => openTicketModal(btn.getAttribute('data-id')));
+  /* ==================== Live updates ==================== */
+  let refreshTimer = null;
+  function refreshVisible() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      if (!$('#v-bookings').hidden) loadBookings();
+      if (!$('#v-overview').hidden) loadOverview();
+      if (!$('#v-fleet').hidden) loadFleet();
+      if (dlg.open && open) openBooking(open.bookingId);
+    }, 400);
+  }
+  function startLive() {
+    HM.live.on('sync:update', refreshVisible);
+    HM.live.on('admin:alert', addAlert);
+    HM.live.on('sync:vehicle_location', (p) => {
+      const v = vehicles.find((x) => x.code === p.vehicle);
+      if (v) { v.location = { lat: p.lat, lng: p.lng }; v.lastSeenAt = p.at; }
+      if (fleetMap && !$('#v-overview').hidden) fleetMap.then((m) => m && m.fleet(vehicles.filter((x) => x.location)));
     });
-
-    container.querySelectorAll('[data-action="whatsapp"]').forEach((btn) => {
-      btn.addEventListener('click', () => triggerWhatsApp(btn.getAttribute('data-id')));
-    });
-
-    container.querySelectorAll('[data-action="user-logs"]').forEach((btn) => {
-      btn.addEventListener('click', () => openUserLogsModal(btn.getAttribute('data-user-id')));
-    });
+    HM.live.on('settings:updated', () => { if (!$('#v-settings').hidden && !settingsDirty) loadSettings(); });
+    HM.live.onStatus((on) => { $('#live-dot').hidden = !on; });
+    HM.live.start();
   }
 
-  /* ---------- Full User Activity & Bookings Modal ---------- */
-  async function openUserLogsModal(userId) {
-    const modal = $('#modal-user-logs');
-    const content = $('#user-logs-content');
-    $('#user-logs-title').textContent = 'User Full Activity & Bookings';
-    $('#user-logs-sub').textContent = `Loading permanent audit records for user ${userId}...`;
-    content.innerHTML = '<p class="muted" style="padding:20px;text-align:center;">Fetching complete activity timeline...</p>';
-    modal.hidden = false;
-
-    try {
-      const data = await HM.api(`/admin/customers/${encodeURIComponent(userId)}/logs?limit=150`);
-      const u = data.customer;
-      const logs = data.logs || [];
-      $('#user-logs-title').textContent = `${u.name} (${u.role.toUpperCase()})`;
-      $('#user-logs-sub').textContent = `+91 ${u.phone} · ${u.email} · ${data.bookings.length} Bookings · ${data.totalLogs} Retained Events`;
-
-      content.innerHTML = `
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px;padding:12px;border:1px solid var(--line);border-radius:12px;">
-          <div><span class="muted small">User ID</span><div class="mono small"><b>${esc(u.id)}</b></div></div>
-          <div><span class="muted small">Joined</span><div class="small"><b>${esc(fmtDateTime(u.createdAt))}</b></div></div>
-          <div><span class="muted small">Last Login</span><div class="small"><b>${esc(fmtDateTime(u.lastLoginAt))}</b></div></div>
-          <div><span class="muted small">Total Logins</span><div class="small"><b>${u.loginCount || 0}</b></div></div>
-        </div>
-        <h4 style="margin:0 0 10px;font-size:0.95rem;">Chronological Activity &amp; Webpage Telemetry (${logs.length} of ${data.totalLogs})</h4>
-        <div style="max-height:52vh;overflow-y:auto;">
-          ${logs.length ? logs.map((l) => `
-            <div class="timeline-row">
-              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-                <div>
-                  <span class="badge src-${esc(l.source)}">${esc(l.source)}</span>
-                  <span class="badge sev-${esc(l.severity)}">${esc(l.severity)}</span>
-                  <b class="mono" style="margin-left:6px;">${esc(l.action)}</b>
-                  ${l.bookingId ? `<span class="cust-badge" style="margin-left:6px;">${esc(l.bookingId)}</span>` : ''}
-                </div>
-                <span class="muted small mono">${esc(fmtDateTime(l.occurredAt))}</span>
-              </div>
-              <div>${esc(l.message || '—')}</div>
-              ${l.page && l.page.path ? `<div class="muted small mono" style="margin-top:3px;">Page: ${esc(l.page.path)}</div>` : ''}
-              ${l.request && l.request.path ? `<div class="muted small mono" style="margin-top:2px;">API: ${esc(l.request.method || '')} ${esc(l.request.path)} (${esc(l.request.statusCode || '')}) · IP: ${esc(l.request.ip || '—')}</div>` : ''}
-            </div>
-          `).join('') : '<p class="muted small">No events recorded for this user yet.</p>'}
-        </div>
-      `;
-    } catch (err) {
-      content.innerHTML = `<p style="color:#ef4444;padding:16px;">Failed to load user logs: ${esc(err.message)}</p>`;
-    }
+  function start() {
+    show((location.hash || '#overview').slice(1));
+    startLive();
   }
-
-  /* ---------- Full Booking Ticket & Audit Inspector Modal ---------- */
-  async function openTicketModal(bookingId) {
-    activeInspectedBookingId = bookingId;
-    const content = $('#ticket-modal-content');
-    content.innerHTML = '<p class="muted" style="text-align:center;padding:24px;">Loading complete booking voucher, status history, and audit trail...</p>';
-    $('#modal-customer-ticket').hidden = false;
-
-    try {
-      const data = await HM.api(`/admin/bookings/${encodeURIComponent(bookingId)}/full`);
-      const booking = data.booking;
-      const auditLogs = data.auditLogs || [];
-      const pings = data.locationPings || [];
-
-      const p = booking.payment || {};
-      const st = p.status || 'pending';
-      const paymentLabel = st === 'paid'
-        ? `<span style="color:#22c55e;font-weight:700;">✓ PAID (${esc((p.method || 'UPI').toUpperCase())} · ${esc(p.provider || 'razorpay')})</span>`
-        : `<span style="color:#f59e0b;font-weight:700;">${esc(st.toUpperCase())}</span>`;
-
-      const photosHtml = (booking.photos && booking.photos.length)
-        ? `<div style="margin-bottom:14px;">
-            <span class="muted small" style="text-transform:uppercase;font-weight:700;display:block;margin-bottom:6px;">Uploaded Seal &amp; Luggage Photos (${booking.photos.length})</span>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              ${booking.photos.map((url) => `<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="Seal photo" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line);" /></a>`).join('')}
-            </div>
-          </div>`
-        : '';
-
-      const historyHtml = (booking.statusHistory || []).map((h) => `
-        <div class="timeline-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <div>
-            <span class="badge badge-${esc(h.status)}">${esc(h.status.replace(/_/g, ' '))}</span>
-            ${h.actorName ? `<span class="small" style="margin-left:8px;">by <b>${esc(h.actorName)}</b> (${esc(h.actorRole || 'user')})</span>` : ''}
-            ${h.note ? `<div class="muted small">${esc(h.note)}</div>` : ''}
-          </div>
-          <span class="muted small mono">${esc(fmtDateTime(h.at))}</span>
-        </div>
-      `).join('');
-
-      const auditHtml = auditLogs.length ? auditLogs.map((l) => `
-        <div class="timeline-row">
-          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <div>
-              <span class="badge src-${esc(l.source)}">${esc(l.source)}</span>
-              <b class="mono" style="margin-left:6px;">${esc(l.action)}</b>
-              ${l.actor && l.actor.name ? `<span class="muted small"> · ${esc(l.actor.name)} (${esc(l.actor.role || '')})</span>` : ''}
-            </div>
-            <span class="muted small mono">${esc(fmtDateTime(l.occurredAt))}</span>
-          </div>
-          <div style="margin-top:3px;">${esc(l.message || '')}</div>
-        </div>
-      `).join('') : '<p class="muted small">No audit events recorded for this booking yet.</p>';
-
-      content.innerHTML = `
-        <div style="padding:14px 18px;border-radius:14px;background:rgba(36,211,181,0.08);border:1px solid rgba(36,211,181,0.25);margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-          <div>
-            <span class="muted small" style="text-transform:uppercase;font-weight:700;display:block;">Booking Reference</span>
-            <b class="mono" style="font-size:1.4rem;color:var(--heading-color);">${esc(booking.bookingId)}</b>
-            <div class="muted small">Created: ${esc(fmtDateTime(booking.createdAt))}</div>
-          </div>
-          <div style="text-align:right;">
-            <span class="badge badge-${esc(booking.status)}">${esc(booking.status.replace(/_/g, ' '))}</span>
-            <div class="muted small mono" style="margin-top:4px;">Seal: ${esc(booking.sealNumber || '—')}</div>
-          </div>
-        </div>
-
-        <div style="margin-bottom:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;font-size:0.9rem;">
-          <div>
-            <span class="muted small" style="display:block;text-transform:uppercase;">Customer</span>
-            <b>${esc(booking.customer ? booking.customer.name : 'Registered Member')}</b>
-            <div class="mono muted small">+91 ${esc(booking.customer ? booking.customer.phone : '—')}</div>
-            ${booking.customer && booking.customer.email ? `<div class="muted small">${esc(booking.customer.email)}</div>` : ''}
-          </div>
-          <div>
-            <span class="muted small" style="display:block;text-transform:uppercase;">Assigned Cloakroom</span>
-            <b>Locker ${esc(booking.locker || '—')} · ${esc(booking.vehicle ? booking.vehicle.code : 'Unassigned')}</b>
-            <div class="muted small">${booking.bags || 1} Bags · ${booking.weightKg || 0} kg · ${booking.distanceKm || 0} km</div>
-          </div>
-          <div>
-            <span class="muted small" style="display:block;text-transform:uppercase;">Payment Audit</span>
-            <div>${paymentLabel}</div>
-            <div class="muted small mono">Order: ${esc(p.orderId || '—')}</div>
-            <div class="muted small mono">Ref: ${esc(p.ref || '—')}${p.refundId ? ' · Refund: ' + esc(p.refundId) : ''}</div>
-          </div>
-        </div>
-
-        <div style="padding:12px;border-radius:12px;border:1px solid var(--line);margin-bottom:14px;font-size:0.86rem;">
-          <div><span style="color:#22c55e;">●</span> <b>Pickup:</b> ${esc(booking.pickup ? booking.pickup.name : '—')} · Scheduled: ${esc(fmtDateTime(booking.pickupTime))}${booking.actualPickedUpAt ? ` · Actual: ${esc(fmtDateTime(booking.actualPickedUpAt))}` : ''}</div>
-          <div style="margin-top:4px;"><span style="color:#ef4444;">●</span> <b>Drop-off:</b> ${esc(booking.drop ? booking.drop.name : '—')} · Target: ${esc(fmtDateTime(booking.dropTime || booking.holdUntil))} (${booking.holdHours || 4}h · Window: ${esc(booking.dropWindow || '30min')})${booking.actualDeliveredAt ? ` · Delivered: ${esc(fmtDateTime(booking.actualDeliveredAt))}` : ''}</div>
-          ${booking.dropInstructions ? `<div class="muted small" style="margin-top:4px;">Drop Note: <b>${esc(booking.dropInstructions)}</b></div>` : ''}
-          ${booking.dropContact && booking.dropContact.name ? `<div class="muted small" style="margin-top:4px;">Authorized Drop Receiver: <b>${esc(booking.dropContact.name)}</b> (+91 ${esc(booking.dropContact.phone || '—')})</div>` : ''}
-          <div class="muted small" style="margin-top:6px;">Drop SLA: <b>${esc(booking.dropSla ? booking.dropSla.status.replace(/_/g, ' ').toUpperCase() : 'SCHEDULED')}</b> · Handover OTP Failures: <b>${booking.handoverAttempts || 0}/5</b> ${booking.handoverLocked ? '· LOCKED' : ''} · GPS Pings Retained: <b>${pings.length}</b></div>
-        </div>
-
-        ${photosHtml}
-
-        <div style="margin-bottom:14px;">
-          <span class="muted small" style="text-transform:uppercase;font-weight:700;display:block;margin-bottom:6px;">Status Lifecycle (${(booking.statusHistory || []).length})</span>
-          ${historyHtml}
-        </div>
-
-        <div style="margin-bottom:14px;">
-          <span class="muted small" style="text-transform:uppercase;font-weight:700;display:block;margin-bottom:6px;">Full Audit &amp; Client Telemetry Events (${auditLogs.length})</span>
-          <div style="max-height:240px;overflow-y:auto;">${auditHtml}</div>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:12px;flex-wrap:wrap;gap:10px;">
-          <div>
-            <span class="muted small">Total Fare:</span>
-            <b style="font-size:1.1rem;margin-left:4px;">₹${booking.price ? booking.price.total : '—'}</b>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn--light btn--sm" id="btn-ticket-override" data-id="${esc(booking.bookingId)}" data-status="${esc(booking.status)}">Override Status</button>
-            ${(booking.status !== 'delivered' && booking.status !== 'cancelled') ? `
-              <button type="button" class="btn btn--light btn--sm" id="btn-ticket-resched" data-id="${esc(booking.bookingId)}">Reschedule</button>
-              <button type="button" class="btn btn--light btn--sm" id="btn-ticket-unlock" data-id="${esc(booking.bookingId)}">Reset OTP Lock &amp; New OTP</button>
-            ` : ''}
-            <button type="button" class="btn btn--sm" data-action="whatsapp" data-id="${esc(booking.bookingId)}" style="background:#22c55e;color:#fff;border-radius:8px;padding:8px 14px;border:none;font-weight:700;font-size:0.82rem;cursor:pointer;">
-              WhatsApp Voucher
-            </button>
-          </div>
-        </div>
-      `;
-
-      content.querySelectorAll('[data-action="whatsapp"]').forEach((btn) => {
-        btn.addEventListener('click', () => triggerWhatsApp(btn.getAttribute('data-id')));
-      });
-      const overrideBtn = content.querySelector('#btn-ticket-override');
-      if (overrideBtn) {
-        overrideBtn.addEventListener('click', () => openOverrideModal(booking.bookingId, booking.status));
-      }
-      const reschedBtn = content.querySelector('#btn-ticket-resched');
-      if (reschedBtn) {
-        reschedBtn.addEventListener('click', () => openRescheduleModal(booking));
-      }
-      const unlockBtn = content.querySelector('#btn-ticket-unlock');
-      if (unlockBtn) {
-        unlockBtn.addEventListener('click', async () => {
-          unlockBtn.disabled = true;
-          try {
-            const res = await HM.api(`/admin/bookings/${encodeURIComponent(booking.bookingId)}/unlock-handover`, {
-              method: 'POST',
-              body: { regenerateOtp: true }
-            });
-            showToast(res.message || 'Handover unlocked.');
-            openTicketModal(booking.bookingId);
-            loadBookings();
-          } catch (e) {
-            showToast(e.message, true);
-            unlockBtn.disabled = false;
-          }
-        });
-      }
-    } catch (err) {
-      content.innerHTML = `<p style="color:#ef4444;padding:16px;">Could not load booking audit trail: ${esc(err.message)}</p>`;
-    }
-  }
-
-  /* ---------- Full Immutable Audit Logs Explorer ---------- */
-  function buildLogQueryParams(forExport = false) {
-    const p = new URLSearchParams();
-    const search = ($('#log-search-input')?.value || '').trim();
-    const source = $('#log-source-filter')?.value || '';
-    const category = $('#log-category-filter')?.value || '';
-    const severity = $('#log-severity-filter')?.value || '';
-    const from = $('#log-from-date')?.value || '';
-    const to = $('#log-to-date')?.value || '';
-    if (search) p.set('search', search);
-    if (source) p.set('source', source);
-    if (category) p.set('category', category);
-    if (severity) p.set('severity', severity);
-    if (from) p.set('from', new Date(from).toISOString());
-    if (to) p.set('to', new Date(to).toISOString());
-    if (!forExport) {
-      p.set('page', String(logsPage));
-      p.set('limit', String(logsLimit));
-    }
-    return p;
-  }
-
-  function hasActiveLogFilters() {
-    return Boolean(
-      ($('#log-search-input')?.value || '').trim() ||
-      $('#log-source-filter')?.value ||
-      $('#log-category-filter')?.value ||
-      $('#log-severity-filter')?.value ||
-      $('#log-from-date')?.value ||
-      $('#log-to-date')?.value
-    );
-  }
-
-  async function loadLogs() {
-    try {
-      const p = buildLogQueryParams(false);
-      const data = await HM.api(`/admin/logs?${p.toString()}`);
-      currentLogs = data.logs || [];
-      logsTotal = data.total || 0;
-      logsPages = data.pages || 1;
-      renderLogSummary(data.facets || {}, logsTotal);
-      renderLogs(currentLogs);
-    } catch (err) {
-      const tbody = $('#admin-logs-rows');
-      if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:24px;color:#ef4444;">Failed to load logs: ${esc(err.message)}</td></tr>`;
-    }
-  }
-
-  function renderLogSummary(facets, total) {
-    const el = $('#logs-summary-strip');
-    if (!el) return;
-    const bySrc = facets.bySource || {};
-    const bySev = facets.bySeverity || {};
-    const errCount = (bySev.error || 0) + (bySev.critical || 0);
-    el.innerHTML = `
-      <span>Total Matched: <b>${total.toLocaleString('en-IN')}</b></span>
-      <span>· Server: <b>${bySrc.server || 0}</b></span>
-      <span>· Client Webpage: <b>${bySrc.client || 0}</b></span>
-      <span>· Webhook/Socket: <b>${(bySrc.webhook || 0) + (bySrc.socket || 0)}</b></span>
-      <span>· Warnings: <b style="color:#f59e0b;">${bySev.warn || 0}</b></span>
-      <span>· Errors: <b style="color:#f87171;">${errCount}</b></span>
-    `;
-  }
-
-  function renderLogs(logs) {
-    const tbody = $('#admin-logs-rows');
-    const pageInfo = $('#logs-page-info');
-    if (pageInfo) {
-      pageInfo.textContent = `Page ${logsPage} of ${logsPages} · Showing ${logs.length} of ${logsTotal.toLocaleString('en-IN')} immutable events`;
-    }
-    if ($('#logs-prev-btn')) $('#logs-prev-btn').disabled = logsPage <= 1;
-    if ($('#logs-next-btn')) $('#logs-next-btn').disabled = logsPage >= logsPages;
-
-    if (!logs.length) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;color:#64748b;">No audit events match the current filters.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = logs.map((l, idx) => {
-      const actor = l.actor || {};
-      const actorLabel = actor.name || actor.email || actor.phone || (actor.role === 'anonymous' ? 'Anonymous Visitor' : 'System');
-      const actorSub = [actor.role, actor.phone, actor.email].filter(Boolean).join(' · ');
-      const targetBtn = l.bookingId
-        ? `<button type="button" class="btn btn--light btn--sm" data-log-booking="${esc(l.bookingId)}" style="padding:3px 8px;font-size:0.74rem;">${esc(l.bookingId)}</button>`
-        : (l.target && l.target.id ? `<span class="mono small">${esc(l.target.type || '')}: ${esc(l.target.id)}</span>` : '<span class="muted">—</span>');
-
-      const routeInfo = l.page && l.page.path
-        ? `Page: ${l.page.path}`
-        : (l.request && l.request.path ? `${l.request.method || ''} ${l.request.path} (${l.request.statusCode || '—'}${l.request.durationMs != null ? ', ' + l.request.durationMs + 'ms' : ''})` : '');
-
-      return `
-        <tr>
-          <td class="mono small" style="white-space:nowrap;">${esc(fmtDateTime(l.occurredAt))}</td>
-          <td>
-            <span class="badge src-${esc(l.source)}">${esc(l.source)}</span>
-            <span class="badge sev-${esc(l.severity)}" style="margin-left:4px;">${esc(l.severity)}</span>
-          </td>
-          <td>
-            <div class="small" style="font-weight:700;text-transform:uppercase;">${esc(l.category)}</div>
-            <div class="mono small" style="color:var(--heading-color);">${esc(l.action)}</div>
-          </td>
-          <td>
-            <b style="font-size:0.85rem;">${esc(actorLabel)}</b>
-            ${actorSub ? `<div class="muted small" style="font-size:0.74rem;">${esc(actorSub)}</div>` : ''}
-            ${l.sessionId ? `<div class="muted small mono" style="font-size:0.7rem;">${esc(l.sessionId.slice(0, 22))}</div>` : ''}
-          </td>
-          <td>${targetBtn}</td>
-          <td style="max-width:340px;">
-            <div style="font-size:0.84rem;">${esc(l.message || '—')}</div>
-            ${routeInfo ? `<div class="muted small mono" style="font-size:0.72rem;margin-top:2px;">${esc(routeInfo)}</div>` : ''}
-          </td>
-          <td>
-            <button type="button" class="btn btn--light btn--sm" data-log-idx="${idx}" style="padding:4px 8px;font-size:0.74rem;">JSON</button>
-          </td>
-        </tr>
-      `;
-    }).join('');
-
-    tbody.querySelectorAll('[data-log-booking]').forEach((btn) => {
-      btn.addEventListener('click', () => openTicketModal(btn.getAttribute('data-log-booking')));
-    });
-
-    tbody.querySelectorAll('[data-log-idx]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const ev = currentLogs[parseInt(btn.getAttribute('data-log-idx'), 10)];
-        if (!ev) return;
-        $('#log-payload-title').textContent = `${ev.action} (${ev.source})`;
-        $('#log-payload-sub').textContent = `${ev.eventId || ''} · ${fmtDateTime(ev.occurredAt)}`;
-        $('#log-payload-json').textContent = JSON.stringify(ev, null, 2);
-        $('#modal-log-payload').hidden = false;
-      });
-    });
-  }
-
-  async function exportLogs(format) {
-    try {
-      const p = buildLogQueryParams(true);
-      p.set('format', format);
-      const headers = {};
-      const bearer = sessionStorage.getItem('hm_bearer') || '';
-      if (bearer) headers.Authorization = `Bearer ${bearer}`;
-      const base = typeof HM.API_BASE === 'string' ? HM.API_BASE : '';
-      const res = await fetch(`${base}/api/admin/logs/export?${p.toString()}`, {
-        credentials: 'include',
-        headers
-      });
-      if (!res.ok) throw new Error(`Export failed (${res.status})`);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `holdmate-audit-logs.${format}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showToast(`Exported audit logs as ${format.toUpperCase()}`);
-    } catch (e) {
-      showToast('Failed to export logs: ' + e.message, true);
-    }
-  }
-
-  /* ==================== BI ANALYTICS & GROWTH MANAGEMENT ==================== */
-  async function loadBIAnalytics() {
-    const kpiEl = $('#bi-kpi-grid');
-    if (!kpiEl) return;
-    try {
-      const res = await HM.api('/admin/analytics');
-      const bi = (res && res.analytics) || {};
-      const w = bi.windows || {};
-      const cust = bi.customers || {};
-      const fin = bi.financials || {};
-      const rat = bi.ratings || {};
-      const sla = bi.sla || {};
-
-      const cards = [
-        { k: 'Daily / Weekly / 30d', v: `${w.daily || 0} / ${w.weekly || 0} / ${w.monthly || 0}`, sub: `Total all-time: ${w.total || 0}` },
-        { k: 'Repeat Customer Rate', v: `${cust.repeatBookingPct || 0}%`, sub: `${cust.returningCustomers || 0} returning · ${cust.newCustomers || 0} new` },
-        { k: 'Avg Order Value', v: `₹${fin.avgOrderValue || 0}`, sub: `Gross: ₹${Number(fin.grossRevenue || 0).toLocaleString('en-IN')}` },
-        { k: 'Paid Settlement (Net)', v: `₹${Number(fin.netSettlementInr || 0).toLocaleString('en-IN')}`, sub: `Paid ₹${Number(fin.paidRevenue || 0).toLocaleString('en-IN')} − ₹${fin.gatewayFeesInr || 0} fees` },
-        { k: 'Cancellation Rate', v: `${fin.cancellationPct || 0}%`, sub: `${fin.cancelledCount || 0} cancelled bookings` },
-        { k: 'On-Time Drop SLA', v: `${sla.onTimePct ?? 100}%`, sub: `${sla.onTimeDelivered || 0} on-time · ${sla.delayedDelivered || 0} delayed · ${sla.activeOverdue || 0} overdue` },
-        { k: 'Customer Rating', v: rat.average ? `${rat.average} ★` : 'No reviews', sub: `${rat.approvedCount || 0} approved · ${rat.pendingModerationCount || 0} pending` }
-      ];
-      kpiEl.innerHTML = cards.map((c) => `
-        <div style="background:var(--bg-surface-elevated);border:1px solid var(--line);border-radius:12px;padding:14px;">
-          <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;">${esc(c.k)}</div>
-          <div style="font-size:1.3rem;font-weight:800;color:var(--sky);margin:4px 0;">${esc(c.v)}</div>
-          <div class="muted small" style="font-size:0.76rem;">${esc(c.sub)}</div>
-        </div>
-      `).join('');
-
-      const hrEl = $('#bi-hour-chart');
-      const hours = bi.demandByHour || [];
-      const maxH = Math.max(1, ...hours.map((h) => h.count || 0));
-      if (hrEl) {
-        hrEl.innerHTML = hours.map((h) => {
-          const pct = Math.max(6, Math.round(((h.count || 0) / maxH) * 100));
-          return `<div title="${String(h.hour).padStart(2, '0')}:00 — ${h.count} bookings" style="flex:1;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;">
-            <div style="width:100%;min-width:5px;height:${h.count ? pct : 4}%;background:${h.count ? 'var(--sky)' : 'var(--line)'};border-radius:4px 4px 0 0;"></div>
-            ${h.hour % 4 === 0 ? `<span class="muted" style="font-size:0.62rem;margin-top:4px;">${h.hour}h</span>` : '<span style="font-size:0.62rem;margin-top:4px;">&nbsp;</span>'}
-          </div>`;
-        }).join('');
-      }
-
-      const dayEl = $('#bi-day-chart');
-      const days = bi.demandByDay || [];
-      const maxD = Math.max(1, ...days.map((d) => d.count || 0));
-      if (dayEl) {
-        dayEl.innerHTML = days.map((d) => {
-          const pct = Math.max(6, Math.round(((d.count || 0) / maxD) * 100));
-          return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;">
-            <span class="small mono" style="font-size:0.7rem;margin-bottom:3px;">${d.count || 0}</span>
-            <div style="width:100%;max-width:34px;height:${d.count ? pct : 6}%;background:${d.count ? '#10B981' : 'var(--line)'};border-radius:6px 6px 0 0;"></div>
-            <span class="muted" style="font-size:0.72rem;margin-top:4px;">${esc(d.day)}</span>
-          </div>`;
-        }).join('');
-      }
-
-      const pkEl = $('#bi-pickup-list');
-      const picks = bi.topPickups || [];
-      if (pkEl) {
-        pkEl.innerHTML = picks.length
-          ? picks.map((p) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);"><span>${esc(p.name)}</span><b class="mono">${p.count}</b></div>`).join('')
-          : '<p class="muted">No booking locations recorded yet.</p>';
-      }
-
-      const colEl = $('#bi-college-chart');
-      const cols = bi.colleges || [];
-      if (colEl) {
-        colEl.innerHTML = cols.length
-          ? cols.map((c) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);"><span>${esc(c.name)} <small class="muted">(${esc(c.code)})</small></span><span class="mono"><b>${c.bookings}</b> · ₹${Number(c.revenue || 0).toLocaleString('en-IN')}</span></div>`).join('')
-          : '<p class="muted">No partner college traffic yet.</p>';
-      }
-    } catch (e) {
-      showToast('Failed to load BI analytics: ' + e.message, true);
-    }
-  }
-
-  async function exportBIReport() {
-    try {
-      const headers = {};
-      const bearer = sessionStorage.getItem('hm_bearer') || '';
-      if (bearer) headers.Authorization = `Bearer ${bearer}`;
-      const base = typeof HM.API_BASE === 'string' ? HM.API_BASE : '';
-      const res = await fetch(`${base}/api/admin/analytics/export?format=csv`, { credentials: 'include', headers });
-      if (!res.ok) throw new Error(`Export failed (${res.status})`);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `holdmate-bi-report-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showToast('BI Report exported as CSV!');
-    } catch (e) {
-      showToast('Export failed: ' + e.message, true);
-    }
-  }
-
-  async function loadGrowthManagement() {
-    await Promise.all([loadAdminReviews(), loadAdminColleges(), loadAdminCoupons()]);
-  }
-
-  async function loadAdminReviews() {
-    const tbody = $('#admin-reviews-tbody');
-    if (!tbody) return;
-    try {
-      const status = $('#admin-reviews-filter')?.value || '';
-      const qs = status ? `?status=${encodeURIComponent(status)}` : '';
-      const res = await HM.api('/admin/reviews' + qs);
-      const rows = (res && res.reviews) || [];
-      if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="6" class="muted">No customer reviews match this filter.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = rows.map((r) => {
-        const isAnon = Boolean(r.isAnonymous) || r.consentToPublish === false;
-        return `
-        <tr>
-          <td class="mono">${esc(r.bookingId)}<div class="muted small" style="font-size:0.7rem;">${esc(fmtDateTime(r.createdAt))}</div></td>
-          <td><b>${esc(r.reviewerName || 'Verified Traveller')}</b><div class="small muted">${isAnon ? 'Anonymous Requested' : 'Show Profile Name'}</div></td>
-          <td style="max-width:280px;"><b>${'★'.repeat(r.rating || 5)}</b><div class="small muted">${esc(r.comment || 'No written comment')}</div></td>
-          <td>${r.photoUrl ? `<a href="${esc(r.photoUrl)}" target="_blank" rel="noopener">View Photo</a>` : '<span class="muted">None</span>'}</td>
-          <td><span class="badge">${esc(r.status)}</span></td>
-          <td style="white-space:nowrap;">
-            ${r.status !== 'approved' ? `<button type="button" class="btn btn--primary btn--sm" data-rev-id="${esc(r._id || r.bookingId)}" data-rev-status="approved" style="padding:4px 8px;font-size:0.74rem;">✓ Post to Homepage</button>` : ''}
-            ${r.status !== 'rejected' ? `<button type="button" class="btn btn--ghost btn--sm" data-rev-id="${esc(r._id || r.bookingId)}" data-rev-status="rejected" style="padding:4px 8px;font-size:0.74rem;margin-left:4px;">✕ Hide / Reject</button>` : ''}
-          </td>
-        </tr>
-      `;
-      }).join('');
-      tbody.querySelectorAll('[data-rev-id]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const id = btn.getAttribute('data-rev-id');
-          const st = btn.getAttribute('data-rev-status');
-          try {
-            await HM.api(`/admin/reviews/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: st } });
-            showToast(`Review ${id} marked ${st}.`);
-            loadAdminReviews();
-          } catch (e) {
-            showToast(e.message, true);
-          }
-        });
-      });
-    } catch (e) {
-      tbody.innerHTML = `<tr><td colspan="6" style="color:#ef4444;">${esc(e.message)}</td></tr>`;
-    }
-  }
-
-  async function loadAdminColleges() {
-    const tbody = $('#admin-colleges-tbody');
-    if (!tbody) return;
-    try {
-      const res = await HM.api('/colleges');
-      const cols = (res && res.colleges) || [];
-      tbody.innerHTML = cols.length ? cols.map((c) => `
-        <tr>
-          <td class="mono"><b>${esc(c.code)}</b></td>
-          <td>${esc(c.shortName || c.name)}<div class="muted small">Coupon: ${esc(c.defaultCouponCode || '—')}</div></td>
-          <td>${c.bookingCount || 0}</td>
-          <td>
-            <a href="/college.html?college=${encodeURIComponent(c.code)}" target="_blank" rel="noopener" class="btn btn--light btn--sm" style="padding:3px 7px;font-size:0.72rem;">QR Hub</a>
-            <button type="button" class="btn btn--ghost btn--sm" data-del-college="${esc(c.code)}" style="padding:3px 7px;font-size:0.72rem;margin-left:4px;">Remove</button>
-          </td>
-        </tr>
-      `).join('') : '<tr><td colspan="4" class="muted">No partner colleges configured.</td></tr>';
-      tbody.querySelectorAll('[data-del-college]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const code = btn.getAttribute('data-del-college');
-          try {
-            await HM.api(`/admin/colleges/${encodeURIComponent(code)}`, { method: 'DELETE' });
-            showToast(`Removed college ${code}`);
-            loadAdminColleges();
-          } catch (e) {
-            showToast(e.message, true);
-          }
-        });
-      });
-    } catch (e) {
-      tbody.innerHTML = `<tr><td colspan="4" style="color:#ef4444;">${esc(e.message)}</td></tr>`;
-    }
-  }
-
-  async function submitAdminCollege(e) {
-    e.preventDefault();
-    const code = ($('#adm-col-code').value || '').trim().toUpperCase();
-    const name = ($('#adm-col-name').value || '').trim();
-    const shortName = ($('#adm-col-short').value || '').trim() || name.slice(0, 24);
-    const lat = parseFloat($('#adm-col-lat').value);
-    const lng = parseFloat($('#adm-col-lng').value);
-    const defaultCouponCode = ($('#adm-col-coupon').value || '').trim().toUpperCase() || null;
-    const eventPricingNote = ($('#adm-col-note').value || '').trim() || undefined;
-    try {
-      await HM.api('/admin/colleges', {
-        method: 'POST',
-        body: { code, name, shortName, lat, lng, defaultCouponCode, eventPricingNote }
-      });
-      showToast(`Partner college ${code} added!`);
-      e.target.reset();
-      loadAdminColleges();
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  }
-
-  async function loadAdminCoupons() {
-    const tbody = $('#admin-coupons-tbody');
-    if (!tbody) return;
-    try {
-      const res = await HM.api('/admin/coupons');
-      const cps = (res && res.coupons) || [];
-      tbody.innerHTML = cps.length ? cps.map((c) => {
-        const offer = c.discountType === 'percent' ? `${c.discountValue}%` : `₹${c.discountValue}`;
-        return `
-          <tr>
-            <td class="mono"><b>${esc(c.code)}</b>${c.collegeCode ? `<div class="muted small">${esc(c.collegeCode)}</div>` : ''}</td>
-            <td>${esc(offer)}</td>
-            <td>${c.usedCount || 0}${c.maxUses ? '/' + c.maxUses : ''}</td>
-            <td>${c.active ? '<span class="badge" style="color:#10b981;">Active</span>' : '<span class="badge">Paused</span>'}</td>
-            <td>
-              <button type="button" class="btn btn--light btn--sm" data-toggle-coupon="${esc(c.code)}" data-next-active="${!c.active}" style="padding:3px 8px;font-size:0.72rem;">${c.active ? 'Pause' : 'Activate'}</button>
-            </td>
-          </tr>
-        `;
-      }).join('') : '<tr><td colspan="5" class="muted">No coupons created yet.</td></tr>';
-      tbody.querySelectorAll('[data-toggle-coupon]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const code = btn.getAttribute('data-toggle-coupon');
-          const active = btn.getAttribute('data-next-active') === 'true';
-          try {
-            await HM.api(`/admin/coupons/${encodeURIComponent(code)}`, { method: 'PATCH', body: { active } });
-            showToast(`Coupon ${code} ${active ? 'activated' : 'paused'}.`);
-            loadAdminCoupons();
-          } catch (err) {
-            showToast(err.message, true);
-          }
-        });
-      });
-    } catch (e) {
-      tbody.innerHTML = `<tr><td colspan="5" style="color:#ef4444;">${esc(e.message)}</td></tr>`;
-    }
-  }
-
-  async function submitAdminCoupon(e) {
-    e.preventDefault();
-    const code = ($('#adm-cp-code').value || '').trim().toUpperCase();
-    const collegeCode = ($('#adm-cp-college').value || '').trim().toUpperCase() || null;
-    const discountType = $('#adm-cp-type').value;
-    const discountValue = parseFloat($('#adm-cp-val').value);
-    const maxUsesRaw = parseInt($('#adm-cp-max').value, 10);
-    const body = { code, collegeCode, discountType, discountValue, active: true };
-    if (!Number.isNaN(maxUsesRaw) && maxUsesRaw > 0) body.maxUses = maxUsesRaw;
-    try {
-      await HM.api('/admin/coupons', { method: 'POST', body });
-      showToast(`Coupon ${code} created!`);
-      e.target.reset();
-      loadAdminCoupons();
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  }
-
-  async function submitBulkCoupons(e) {
-    e.preventDefault();
-    const prefix = ($('#bulk-prefix').value || '').trim().toUpperCase();
-    const count = parseInt($('#bulk-count').value, 10) || 5;
-    const discountValue = parseFloat($('#bulk-val').value) || 15;
-    const collegeCode = ($('#bulk-college').value || '').trim().toUpperCase() || null;
-    const ambassadorCode = ($('#bulk-amb').value || '').trim().toUpperCase() || null;
-    try {
-      const res = await HM.api('/admin/coupons/bulk', {
-        method: 'POST',
-        body: { prefix, count, discountType: 'percent', discountValue, collegeCode, ambassadorCode }
-      });
-      const codes = (res && res.coupons ? res.coupons : []).map((c) => c.code);
-      const out = $('#bulk-coupons-out');
-      if (out) {
-        out.style.display = 'block';
-        out.textContent = `Generated (${res.batchTag || ''}): ${codes.join(', ')}`;
-      }
-      showToast(`Generated ${codes.length} unique student codes!`);
-      loadAdminCoupons();
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  }
-
-  document.addEventListener('DOMContentLoaded', init);
 })();
